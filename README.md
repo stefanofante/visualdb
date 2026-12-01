@@ -420,8 +420,8 @@ The authoritative specification lives in [docs/spec.md](docs/spec.md).
 [Live analysis, notebooks and the sample database](docs/live-analysis.md) lists
 the requirements LA-01 to LA-14 delivered in 1.2.2.0 and the decisions taken
 while implementing them; the [plan](docs/plans/live-analysis.md) holds the
-acceptance checks. [Verification](docs/verification.md) records which checks
-ran on which platform, and what is still to be verified on installed packages.
+acceptance checks. The checks still to be made on installed packages are listed
+in [packaging](docs/packaging.md#installed-product-acceptance).
 
 ---
 
