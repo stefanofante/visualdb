@@ -36,8 +36,9 @@ Use that entry as the GitHub release notes. Published changelogs contain version
 - Read and write DuckDB `DECIMAL` columns without rounding them through a
   floating-point value.
 - Ask before deleting a sheet, form, report, master-detail or application, and
-  name the saved views and webhooks removed with it. Ask before leaving an editor
-  with unsaved edits through Back, the menu or another master record.
+  name the saved views and webhooks removed with it. Ask the same question
+  wherever unsaved edits would be dropped: Back, the menu, another record or
+  page, new filters and the settings dialogs of sheets, forms and master-detail.
 - Report CSV export and snapshots contain the rows the grid shows, including
   column filters and sort order.
 - A saved connection opens an existing SQLite file only and no longer accepts an
@@ -65,6 +66,15 @@ Use that entry as the GitHub release notes. Published changelogs contain version
   accepts a single `CREATE TABLE` in return.
 - Check imported definitions the same way in the pages, the JSON editor and the
   REST API. An unusable definition is refused with the reason (HTTP 422).
+
+### Large tables
+
+- Reports load up to a row limit (50,000 by default, selectable) and say when the
+  query has more rows. Loading can be cancelled.
+- Master-detail loads master records a page at a time, so opening it no longer
+  depends on the size of the table.
+- Table export writes to a file batch by batch and CSV import streams its rows.
+  Both run in the background and can be stopped; a stopped import leaves no table.
 
 ### Added
 

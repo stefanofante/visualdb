@@ -3,9 +3,9 @@
 Reuses the Form field widgets (master), the Sheet grid component (details) and
 the core transactional save. Master + all detail edits commit atomically.
 
-The page loads every master record of the query to offer previous/next
-navigation, so it suits master tables of a size that is comfortable to step
-through; use a sheet with filters to work on a large table.
+Master records are loaded a page at a time (ordered by primary key) while the
+user steps through them, so opening the editor costs the same on a table of a
+hundred rows or of a million.
 """
 
 from __future__ import annotations
@@ -15,8 +15,8 @@ from typing import Any
 from nicegui import ui
 
 from dbvisual.app.components.common import (
-    DEFAULT_APPLICATION,
-    confirm,
+    application_inputs,
+    confirm_discard,
     definition_list,
     icon_button,
     save_new_definition,
@@ -35,16 +35,22 @@ from dbvisual.app.master_detail_service import (
     suggest_detail_fk,
 )
 from dbvisual.app.query_builder import build_queryspec
+from dbvisual.app.editor_query import count_rows, fetch_page
 from dbvisual.app.sheet_service import (
     build_view,
+    column_types,
     get_table,
-    load_rows,
     resolve_saved_engine,
 )
 from dbvisual.app.shell import frame, guard_unsaved, leave
 from dbvisual.app.state import get_state
 from dbvisual.core.introspect import get_columns, list_tables
 from dbvisual.core.queryspec import Column, Filter, Param
+
+
+# Master records kept in memory at once; stepping past either end loads the
+# neighbouring page.
+_MASTER_PAGE = 200
 
 
 def _param_type(metadata: Any, table: str, column: str) -> str:
@@ -90,21 +96,12 @@ def build_detail_query(
 def _create_dialog(on_saved) -> None:
     """Create a master-detail: master query + one or more detail queries."""
     state = get_state()
-    apps = state.store.list_applications()
     conns = state.store.list_connections()
 
     with ui.dialog() as dialog, ui.card().classes("w-[680px] max-w-full gap-3"):
         ui.label("New master-detail").classes("text-lg font-semibold")
         name = ui.input("Name").classes("w-full")
-        app_select = ui.select(
-            {a["id"]: a["name"] for a in apps},
-            label="Application",
-            value=apps[0]["id"] if apps else None,
-        ).classes("w-full")
-        if not apps:
-            ui.label(
-                f"It will be stored in a new application named “{DEFAULT_APPLICATION}”."
-            ).classes("text-sm text-gray-600")
+        app_select, new_app = application_inputs()
         conn_select = ui.select(
             {c["id"]: c["name"] for c in conns}, label="Connection"
         ).classes("w-full")
@@ -162,7 +159,7 @@ def _create_dialog(on_saved) -> None:
                 details=details,
             )
             problem = save_new_definition(
-                app_select, None, "master_detail", name.value, md
+                app_select, new_app, "master_detail", name.value, md
             )
             if problem:
                 result.set_text(problem)
@@ -208,21 +205,23 @@ def master_detail_editor(definition_id: int) -> None:
             engine, metadata = resolve_saved_engine(conn, state.secrets)
             master_view = build_view(md.master_spec, metadata)
             master_table = get_table(metadata, md.master_spec.main_table)
-            _f, masters = load_rows(engine, metadata, md.master_spec)
+            window = fetch_page(engine, metadata, md.master_spec, {}, 0, _MASTER_PAGE)
+            masters = window.rows
+            total_masters = count_rows(engine, metadata, md.master_spec, {})
         except Exception as exc:
             ui.label(f"Unable to open: {exc}").classes("text-red-600")
             return
 
-        master_types = {
-            c.field: t
-            for c in master_view.columns
-            for t in [
-                {gc.name: gc.type for gc in get_columns(metadata, c.table)}.get(
-                    c.column, ""
-                )
-            ]
+        master_types = column_types(metadata, master_view)
+        # ``page`` is the window of masters held in memory; ``index`` the
+        # position of the displayed record inside it.
+        st: dict[str, Any] = {
+            "index": 0,
+            "is_new": not masters,
+            "page": 0,
+            "has_next": window.has_next,
+            "total": total_masters,
         }
-        st: dict[str, Any] = {"index": 0, "is_new": not masters}
         master_fields: dict[str, FormField] = {}
         detail_grids: list[tuple[DetailQuery, Any, Any, SheetGrid]] = []
 
@@ -237,14 +236,7 @@ def master_detail_editor(definition_id: int) -> None:
 
         async def may_replace_record() -> bool:
             """Ask before a navigation that would discard the current edits."""
-            if not has_changes():
-                return True
-            return await confirm(
-                "Discard unsaved changes?",
-                "The master record or its details have changes that were not "
-                "saved. Moving to another record discards them.",
-                "Discard changes",
-            )
+            return not has_changes() or await confirm_discard()
 
         guard_unsaved(has_changes)
 
@@ -271,8 +263,8 @@ def master_detail_editor(definition_id: int) -> None:
             detail_grids.clear()
             record = current_master()
             st["original"] = None if st["is_new"] else dict(record)
-            total = len(masters)
-            shown = 0 if st["is_new"] else st["index"] + 1
+            total = st["total"]
+            shown = 0 if st["is_new"] else st["page"] * _MASTER_PAGE + st["index"] + 1
             pos.set_text(
                 f"Master {shown} of {total}" + (" (new)" if st["is_new"] else "")
             )
@@ -303,16 +295,43 @@ def master_detail_editor(definition_id: int) -> None:
             # Reference for has_changes(): the widgets' values right after display.
             st["displayed"] = gather_master()
 
+        def load_window(page: int) -> bool:
+            """Replace the masters in memory with page ``page``; False on error."""
+            nonlocal masters
+            try:
+                fetched = fetch_page(
+                    engine, metadata, md.master_spec, {}, page, _MASTER_PAGE
+                )
+                st["total"] = count_rows(engine, metadata, md.master_spec, {})
+            except Exception as exc:
+                ui.notify(f"The records could not be loaded: {exc}", type="negative")
+                return False
+            masters = fetched.rows
+            st.update(page=page, has_next=fetched.has_next)
+            return True
+
         async def go(delta: int) -> None:
             if not masters:
                 return
-            target = max(0, min(len(masters) - 1, st["index"] + delta))
-            if target == st["index"] and not st["is_new"]:
+            target, page = st["index"] + delta, st["page"]
+            if st["is_new"]:
+                target = st["index"]  # leaving the blank record shows the last one
+            elif target < 0 and page == 0:
+                return
+            elif target >= len(masters) and not st["has_next"]:
                 return
             if not await may_replace_record():
                 return
+            if target < 0:
+                if not load_window(page - 1):
+                    return
+                target = len(masters) - 1
+            elif target >= len(masters):
+                if not load_window(page + 1):
+                    return
+                target = 0
             st["is_new"] = False
-            st["index"] = target
+            st["index"] = max(0, min(len(masters) - 1, target))
             render()
 
         async def new_master() -> None:
@@ -322,10 +341,23 @@ def master_detail_editor(definition_id: int) -> None:
             render()
 
         def reload() -> None:
-            nonlocal masters
-            _f2, masters = load_rows(engine, metadata, md.master_spec)
+            """Show the current position again from the database after a save."""
+            page = st["page"]
+            if st["is_new"]:
+                # A new master sorts by its key: show the last page, where a
+                # generated key normally lands.
+                page = max(0, (st["total"]) // _MASTER_PAGE)
+            if not load_window(page):
+                return
+            if not masters and page > 0:  # the page emptied (rows were deleted)
+                load_window(page - 1)
+            was_new = st["is_new"]
             st["is_new"] = not masters
-            st["index"] = min(st["index"], max(0, len(masters) - 1))
+            st["index"] = (
+                max(0, len(masters) - 1)
+                if was_new
+                else min(st["index"], max(0, len(masters) - 1))
+            )
             render()
 
         def save() -> None:

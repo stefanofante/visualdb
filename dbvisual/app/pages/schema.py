@@ -8,26 +8,30 @@ separate from the report read-only guard.
 
 from __future__ import annotations
 
+import atexit
+import shutil
+import tempfile
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from nicegui import run, ui
 
 from dbvisual.app.ai.settings import get_ai_config, get_api_key
 from dbvisual.app.schema_service import (
+    analyze_csv,
     csv_create_table_ddl,
     ensure_create_table,
+    export_table_csv,
     generate_ddl_via_ai,
     insert_csv_rows,
-    primary_key_candidates,
-    rows_from_csv,
     schema_for_ddl_prompt,
-    table_to_csv,
 )
 from dbvisual.app.sheet_service import get_table, resolve_saved_engine
 from dbvisual.app.shell import frame
 from dbvisual.app.state import get_state
 from dbvisual.core.connections import FILE_DIALECTS
+from dbvisual.core.rowstream import Cancelled, CancelToken
 from dbvisual.core.introspect import (
     detect_foreign_keys,
     get_columns,
@@ -46,6 +50,18 @@ from dbvisual.core.schema_ddl import (
 )
 
 
+_exports: Path | None = None
+
+
+def _export_dir() -> Path:
+    """Folder for table exports awaiting download; removed when the app exits."""
+    global _exports
+    if _exports is None:
+        _exports = Path(tempfile.mkdtemp(prefix="dbvisual-export-"))
+        atexit.register(shutil.rmtree, _exports, ignore_errors=True)
+    return _exports
+
+
 def _review_and_execute(
     engine: Any,
     sql: str,
@@ -55,11 +71,14 @@ def _review_and_execute(
     after_ddl=None,
     undo_sql: str | None = None,
     done_message: str = "DDL executed.",
+    cancel: CancelToken | None = None,
 ) -> None:
     """Show the exact SQL and execute only after (double) confirmation.
 
     ``after_ddl`` runs in the same transaction (the CSV row load); ``undo_sql``
-    removes the new object again on servers that cannot roll DDL back.
+    removes the new object again on servers that cannot roll DDL back. The
+    statement runs in a worker thread; with a ``cancel`` token the dialog offers
+    to stop a long load, which rolls back like any other failed load.
     """
     with ui.dialog() as dialog, ui.card().classes("w-[620px] gap-3"):
         ui.label("Review and execute").classes("text-lg font-semibold")
@@ -70,37 +89,60 @@ def _review_and_execute(
         ui.code(sql, language="sql").classes("w-full")
         confirm = ui.checkbox("I confirm I have read the SQL") if destructive else None
 
-        def run() -> None:
+        async def execute() -> None:
             if destructive and not (confirm and confirm.value):
                 ui.notify(
                     "Confirmation required for a destructive operation.", type="warning"
                 )
                 return
+            execute_btn.disable()
+            close_btn.disable()
+            busy.set_visibility(True)
+            stop_btn.set_visibility(cancel is not None)
             try:
-                execute_ddl(engine, sql, after_ddl=after_ddl, undo_sql=undo_sql)
-            except DDLError as exc:
-                ui.notify(
-                    str(exc),
-                    type="negative",
-                    multi_line=True,
-                    timeout=0,
-                    close_button="Close",
+                await run.io_bound(
+                    lambda: execute_ddl(
+                        engine, sql, after_ddl=after_ddl, undo_sql=undo_sql
+                    )
                 )
+            except DDLError as exc:
+                kept = getattr(exc, "object_kept", False)
+                if cancel is not None and cancel.cancelled and not kept:
+                    ui.notify("Cancelled. Nothing was created.", type="warning")
+                else:
+                    ui.notify(
+                        str(exc),
+                        type="negative",
+                        multi_line=True,
+                        timeout=0,
+                        close_button="Close",
+                    )
                 # A table that could not be removed is now part of the schema.
-                if getattr(exc, "object_kept", False):
+                if kept:
                     dialog.close()
                     on_done()
                 return
+            finally:
+                execute_btn.enable()
+                close_btn.enable()
+                busy.set_visibility(False)
+                stop_btn.set_visibility(False)
             ui.notify(done_message, type="positive")
             dialog.close()
             on_done()
 
-        with ui.row().classes("w-full justify-end gap-2"):
+        with ui.row().classes("w-full items-center justify-end gap-2"):
+            busy = ui.spinner(size="sm")
+            busy.set_visibility(False)
+            stop_btn = ui.button(
+                "Stop", icon="stop", on_click=lambda: cancel and cancel.cancel()
+            ).props("outline color=negative")
+            stop_btn.set_visibility(False)
+            close_btn = ui.button("Cancel", on_click=dialog.close).props("flat")
             label = "Execute (confirm)" if destructive else "Execute"
-            ui.button(label, on_click=run).props(
+            execute_btn = ui.button(label, on_click=execute).props(
                 "color=negative" if destructive else "color=primary"
             )
-            ui.button("Cancel", on_click=dialog.close).props("flat")
     dialog.open()
 
 
@@ -414,22 +456,41 @@ def schema_page() -> None:
             _review_and_execute(ctx["engine"], sql, destructive=True, on_done=on_done)
 
         async def _export_csv(table: str, for_spreadsheet: bool) -> None:
+            """Write the table to a temporary file, batch by batch, and download it."""
             tbl = get_table(ctx["metadata"], table)
+            token = CancelToken()
+            target = Path(tempfile.mkdtemp(dir=_export_dir())) / f"{table}.csv"
+            with ui.dialog().props("persistent") as progress, ui.card():
+                with ui.row().classes("items-center gap-3"):
+                    ui.spinner(size="sm")
+                    ui.label(f"Exporting {table}…")
+                ui.button("Stop", icon="stop", on_click=token.cancel).props(
+                    "outline color=negative"
+                )
+            progress.open()
             try:
-                csv_text = await run.io_bound(
-                    lambda: table_to_csv(
-                        ctx["engine"], tbl, for_spreadsheet=for_spreadsheet
+                count = await run.io_bound(
+                    lambda: export_table_csv(
+                        ctx["engine"],
+                        tbl,
+                        target,
+                        for_spreadsheet=for_spreadsheet,
+                        cancel=token,
                     )
                 )
+            except Cancelled:
+                ui.notify("Export cancelled.", type="warning")
+                return
             except Exception as exc:
                 ui.notify(f"Export failed: {exc}", type="negative")
                 return
-            if csv_text is None:  # application shutting down
+            finally:
+                progress.close()
+                progress.delete()
+            if count is None:  # application shutting down
                 return
-            # A BOM makes Excel read the spreadsheet variant as UTF-8; the data
-            # variant stays byte-exact for re-import.
-            encoding = "utf-8-sig" if for_spreadsheet else "utf-8"
-            ui.download(csv_text.encode(encoding), f"{table}.csv")
+            ui.download(target, f"{table}.csv")
+            ui.notify(f"{count:,} rows exported.", type="positive")
 
         def _import_csv_dialog(on_done) -> None:
             engine, dialect = ctx["engine"], ctx["dialect"]
@@ -442,28 +503,33 @@ def schema_page() -> None:
                 ).classes("text-sm text-gray-600")
                 tname = ui.input("New table name").classes("w-full")
                 holder: dict[str, str] = {}
+                plans: dict[str, Any] = {}  # analysis of the uploaded text
 
                 async def _on_upload(e: Any) -> None:
                     holder.clear()
                     key_select.set_options([no_key], value=no_key)
                     try:
                         text = await e.file.text(encoding="utf-8-sig")
-                        header, rows = rows_from_csv(text)
+                        # One streaming pass, off the UI thread for large files.
+                        plan = await run.io_bound(analyze_csv, text)
                     except UnicodeError:
                         ui.notify("Use a UTF-8 encoded CSV file.", type="warning")
                         return
                     except ValueError as exc:
                         ui.notify(str(exc), type="warning")
                         return
+                    if plan is None:  # application shutting down
+                        return
                     holder["text"] = text
-                    candidates = primary_key_candidates(header, rows)
+                    plans[text] = plan
+                    candidates = plan.key_candidates
                     # Prefer a key so the table can be edited right away.
                     key_select.set_options(
                         [no_key, *candidates],
                         value=candidates[0] if candidates else no_key,
                     )
                     key_note.set_text(
-                        f"{len(rows)} rows. "
+                        f"{plan.row_count:,} rows. "
                         + (
                             "Pick the column that identifies a row."
                             if candidates
@@ -487,20 +553,23 @@ def schema_page() -> None:
                     table_name, csv_text = tname.value, holder["text"]
                     key = None if key_select.value == no_key else key_select.value
                     try:
+                        plan = plans.get(csv_text)
                         sql, _ = csv_create_table_ddl(
-                            dialect, table_name, csv_text, primary_key=key
+                            dialect, table_name, csv_text, primary_key=key, plan=plan
                         )
                     except ValueError as exc:
                         ui.notify(str(exc), type="warning")
                         return
                     dlg.close()
+                    token = CancelToken()
                     _review_and_execute(
                         engine,
                         sql,
                         destructive=False,
                         on_done=on_done,
+                        cancel=token,
                         after_ddl=lambda conn: insert_csv_rows(
-                            conn, table_name, csv_text
+                            conn, table_name, csv_text, plan=plan, cancel=token
                         ),
                         # Only ever drops the table this import has just created.
                         undo_sql=compose_drop_table(dialect, table_name),

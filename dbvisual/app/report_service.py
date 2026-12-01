@@ -13,7 +13,7 @@ from dataclasses import field as dc_field
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
-from sqlalchemy import Engine, MetaData
+from sqlalchemy import Engine, MetaData, text
 
 from dbvisual.app.form_service import resolve_available_values
 from dbvisual.app.numeric import Agg, Number, aggregate, to_number
@@ -22,7 +22,12 @@ from dbvisual.app.sheet_service import (
 )
 from dbvisual.core.compiler import compile_select
 from dbvisual.core.queryspec import Param, QuerySpec
-from dbvisual.core.readonly import ensure_readonly, readonly_result
+from dbvisual.core.readonly import (
+    ensure_readonly,
+    readonly_connection,
+    readonly_result,
+)
+from dbvisual.core.rowstream import CancelToken, Rows, fetch_limited
 
 __all__ = [
     "Agg",
@@ -39,6 +44,7 @@ __all__ = [
     "flatten_group_rows",
     "full_text_filter",
     "group_with_subtotals",
+    "load_report",
     "load_report_rows",
     "resolve_engine",
     "resolve_param_options",
@@ -104,26 +110,51 @@ def run_custom_sql(
     return fields, rows
 
 
+# Rows a report loads unless the user picks another limit. Everything a
+# report shows (grid, totals, charts, exports) is computed from the loaded rows,
+# so the viewer says when the query had more.
+DEFAULT_REPORT_ROWS = 50_000
+REPORT_ROW_CHOICES = [1_000, 10_000, 50_000, 200_000]
+
+
+def load_report(
+    engine: Engine,
+    metadata: MetaData,
+    report: ReportSpec,
+    param_values: dict[str, Any] | None = None,
+    *,
+    limit: int | None = DEFAULT_REPORT_ROWS,
+    cancel: CancelToken | None = None,
+) -> Rows:
+    """Load at most ``limit`` report rows, in batches, cancellable.
+
+    ``Rows.truncated`` tells that the query returned more than ``limit`` rows.
+    Raises :class:`~dbvisual.core.rowstream.Cancelled` when ``cancel`` fires.
+    """
+    params = param_values or {}
+    if report.source == "custom":
+        if not report.custom_sql:
+            return Rows([], [])
+        with readonly_connection(engine, report.custom_sql) as conn:
+            return fetch_limited(
+                conn, text(report.custom_sql), params, limit=limit, cancel=cancel
+            )
+    if report.spec is None:
+        return Rows([], [])
+    stmt = compile_select(report.spec, metadata, params)
+    with engine.connect() as conn:
+        return fetch_limited(conn, stmt, limit=limit, cancel=cancel)
+
+
 def load_report_rows(
     engine: Engine,
     metadata: MetaData,
     report: ReportSpec,
     param_values: dict[str, Any] | None = None,
 ) -> tuple[list[str], list[dict[str, Any]]]:
-    """Load report rows from either the query-spec or the custom SQL."""
-    params = param_values or {}
-    if report.source == "custom":
-        if not report.custom_sql:
-            return [], []
-        return run_custom_sql(engine, report.custom_sql, params)
-    if report.spec is None:
-        return [], []
-    stmt = compile_select(report.spec, metadata, params)
-    with engine.connect() as conn:
-        result = conn.execute(stmt)
-        fields = list(result.keys())
-        rows = [dict(r) for r in result.mappings()]
-    return fields, rows
+    """Load every report row (no limit); see :func:`load_report` for the viewer."""
+    loaded = load_report(engine, metadata, report, param_values, limit=None)
+    return loaded.fields, loaded.rows
 
 
 # -- parameter options (incl. cascade) --------------------------------------

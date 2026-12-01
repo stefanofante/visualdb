@@ -40,8 +40,12 @@ def ensure_readonly(sql: str, dialect: str | None = None) -> None:
 
 
 @contextmanager
-def readonly_result(engine: Engine, sql: str, params: dict[str, Any] | None = None):
-    """Keep the result and any database read-only settings within one checkout."""
+def readonly_connection(engine: Engine, sql: str):
+    """Yield a connection restricted to reading, after checking ``sql``.
+
+    The restriction is set for this checkout only and SQLite's setting is put
+    back before the connection returns to the pool.
+    """
     dialect = engine.dialect.name
     ensure_readonly(sql, dialect)
     with engine.connect() as conn:
@@ -60,8 +64,7 @@ def readonly_result(engine: Engine, sql: str, params: dict[str, Any] | None = No
         elif dialect in {"mysql", "mariadb"}:
             conn.exec_driver_sql("START TRANSACTION READ ONLY")
         try:
-            with conn.execute(text(sql), params or {}) as result:
-                yield result
+            yield conn
         finally:
             if sqlite:
                 try:
@@ -69,3 +72,11 @@ def readonly_result(engine: Engine, sql: str, params: dict[str, Any] | None = No
                 except Exception:
                     conn.invalidate()
                     raise
+
+
+@contextmanager
+def readonly_result(engine: Engine, sql: str, params: dict[str, Any] | None = None):
+    """Keep the result and any database read-only settings within one checkout."""
+    with readonly_connection(engine, sql) as conn:
+        with conn.execute(text(sql), params or {}) as result:
+            yield result
