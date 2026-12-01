@@ -48,7 +48,7 @@ from dbvisual.app.sheet_service import (
     column_types,
     resolve_saved_engine,
 )
-from dbvisual.app.shell import frame, guard_unsaved, leave
+from dbvisual.app.shell import editor_title, frame, guard_unsaved
 from dbvisual.app.state import get_state
 from dbvisual.meta.attachments import AttachmentDraft, AttachmentStore
 
@@ -165,7 +165,7 @@ def form_editor(definition_id: int) -> None:
         fields: dict[str, FormField] = {}
         lookup_errors: set[str] = set()
 
-        ui.label(definition["name"]).classes("text-2xl font-bold")
+        editor_title(definition["name"], "/forms", "Forms")
 
         def dirty():
             return bool(fields) and gather() != st.get("displayed")
@@ -379,9 +379,6 @@ def form_editor(definition_id: int) -> None:
                 on_click=lambda: open_webhooks_dialog(
                     definition["id"], form_spec.spec.main_table
                 ),
-            ).props("flat")
-            ui.button(
-                "Back", icon="arrow_back", on_click=lambda: leave("/forms")
             ).props("flat")
 
         controls.set_visibility(False)

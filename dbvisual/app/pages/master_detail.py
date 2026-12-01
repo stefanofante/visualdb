@@ -42,7 +42,7 @@ from dbvisual.app.sheet_service import (
     get_table,
     resolve_saved_engine,
 )
-from dbvisual.app.shell import frame, guard_unsaved, leave
+from dbvisual.app.shell import editor_title, frame, guard_unsaved
 from dbvisual.app.state import get_state
 from dbvisual.core.introspect import get_columns, list_tables
 from dbvisual.core.queryspec import Column, Filter, Param
@@ -240,7 +240,7 @@ def master_detail_editor(definition_id: int) -> None:
 
         guard_unsaved(has_changes)
 
-        ui.label(definition["name"]).classes("text-2xl font-bold")
+        editor_title(definition["name"], "/master-detail", "Master-Detail")
         pos = ui.label("").classes("text-sm text-gray-500")
         master_box = ui.column().classes("w-full max-w-2xl gap-2")
         details_box = ui.column().classes("w-full gap-4")
@@ -428,8 +428,5 @@ def master_detail_editor(definition_id: int) -> None:
             ).props("outline")
             discard.set_visibility(False)
             ui.button("Save all", icon="save", on_click=save).props("color=primary")
-            ui.button(
-                "Back", icon="arrow_back", on_click=lambda: leave("/master-detail")
-            ).props("flat")
 
         render()

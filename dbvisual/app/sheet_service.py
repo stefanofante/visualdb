@@ -48,6 +48,7 @@ __all__ = [
     "main_guard",
     "main_key",
     "main_values",
+    "release_engines",
     "resolve_engine",
 ]
 
@@ -196,6 +197,17 @@ def resolve_saved_engine(connection, secrets, **options):
         encryption_key=secrets.get_secret(f"enckey:{cid}"),
         **options,
     )
+
+
+def release_engines(connection_id: int) -> None:
+    """Close the pooled connections of one saved connection.
+
+    Used when its database is closed on the Database page, so that a database
+    file is no longer held open and can be moved, copied or replaced. An editor
+    still open on that connection simply connects again at its next query.
+    """
+    for key in [key for key in _engine_cache if key[0] == connection_id]:
+        _engine_cache.pop(key)[1].dispose()
 
 
 def clear_engine_cache() -> None:

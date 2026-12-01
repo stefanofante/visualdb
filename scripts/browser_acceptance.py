@@ -373,8 +373,16 @@ def check_menu_asks_before_dropping_a_draft(app: App, page, expect) -> None:
     assert page.url.endswith(f"/forms/{app.ids['form']}")
     expect(page.get_by_label("name", exact=True)).to_have_value("Ann (draft)")
 
-    # Back asks the same question; accepting it leaves and writes nothing.
-    page.get_by_role("button", name="Back").click()
+    # The way back is above the name, at the top left, not among the actions.
+    back = page.get_by_role("button", name="Back to Forms")
+    title = page.get_by_text("Staff form", exact=True)
+    assert back.bounding_box()["y"] < title.bounding_box()["y"]
+    assert back.bounding_box()["x"] <= title.bounding_box()["x"] + 2
+    assert back.bounding_box()["y"] < page.get_by_role(
+        "button", name="Save", exact=True
+    ).bounding_box()["y"]
+    # It asks the same question; accepting it leaves and writes nothing.
+    back.click()
     expect(question).to_be_visible()
     question.get_by_role("button", name="Discard changes").click()
     page.wait_for_url(f"{app.url}/forms")
@@ -432,6 +440,64 @@ def check_date_and_time_pickers_write_iso_values(app: App, page, expect) -> None
     assert stored == [
         ("2024-01-15", "10:30:00.000000", "2024-01-20 03:04:05.000000")
     ], stored
+
+
+def check_database_page_names_closes_and_switches_the_database(
+    app: App, page, expect
+) -> None:
+    """The open database is named; Close releases it; another can be opened."""
+    second = app.data_dir.parent / "second.db"
+    con = sqlite3.connect(second)
+    con.execute("create table only_here(id integer primary key)")
+    con.commit()
+    con.close()
+
+    open_page(page, f"{app.url}/schema")
+    selector = page.get_by_label("Open database", exact=True)
+    # One saved file database: it is open, and the page says which one.
+    expect(selector).to_have_value("shop")
+    expect(page.get_by_text("employee", exact=True).first).to_be_visible()
+    close = page.get_by_role("button", name="Close", exact=True)
+    expect(close).to_be_visible()
+
+    close.click()
+    expect(page.get_by_text("No database is open.")).to_be_visible()
+    expect(selector).to_have_value("")
+    expect(close).to_be_hidden()
+    expect(page.get_by_text("employee", exact=True)).to_have_count(0)
+    # Closed means released: the file can be renamed, which Windows refuses
+    # while a program holds it open.
+    moved = app.database.with_name("shop-moved.db")
+    app.database.rename(moved)
+    moved.rename(app.database)
+
+    # Open another database that is not in the list yet.
+    page.get_by_role("button", name="Open another database").click()
+    page.wait_for_url("**/connections?new=1")
+    dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Connection name"))
+    dialog.get_by_label("Database file", exact=True).fill(str(second))
+    dialog.get_by_label("Connection name").fill("second")
+    dialog.get_by_role("button", name="Save", exact=True).click()
+    expect(page.get_by_text("second", exact=True).first).to_be_visible()
+
+    # Back on the Database page nothing opens by itself with two databases;
+    # choosing one opens it, choosing the other replaces it.
+    open_page(page, f"{app.url}/schema")
+    expect(page.get_by_text("No database is open.")).to_be_visible()
+    selector.click()
+    page.get_by_role("option", name="second", exact=True).click()
+    expect(page.get_by_text("only_here", exact=True).first).to_be_visible()
+    selector.click()
+    page.get_by_role("option", name="shop", exact=True).click()
+    expect(page.get_by_text("employee", exact=True).first).to_be_visible()
+    expect(page.get_by_text("only_here", exact=True)).to_have_count(0)
+    # Leave the saved connections as the other checks expect them.
+    open_page(page, f"{app.url}/connections")
+    page.get_by_role("button", name="Remove connection second").click()
+    page.get_by_role("dialog").filter(has_text="Remove connection").get_by_role(
+        "button", name="Remove connection"
+    ).click()
+    expect(page.get_by_text("second", exact=True)).to_have_count(0)
 
 
 def check_relationship_diagram_renders(app: App, page, expect) -> None:
@@ -916,8 +982,14 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
     def chooser():
         return page.get_by_role("dialog").filter(has_text="Sample database")
 
+    # Not on the Connections page: it is the last entry of the side menu.
     open_page(page, f"{app.url}/connections")
-    page.get_by_role("button", name="Open sample database").click()
+    expect(page.get_by_role("button", name="Open sample database")).to_have_count(0)
+    navigation = page.get_by_role("navigation", name="Main navigation")
+    assert navigation.get_by_role("link").or_(
+        navigation.get_by_role("button")
+    ).all_inner_texts()[-1].strip().endswith("Sample database")
+    _sample_database(page)
     expect(page.get_by_text("was copied to your data folder")).to_be_visible(timeout=30_000)
     expect(chooser()).to_be_visible()
     assert demo.is_file()
@@ -931,7 +1003,6 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
         expect(chooser().get_by_text(title, exact=True)).to_be_visible()
     expect(chooser().get_by_text("Synthetic data")).to_have_count(4)
     expect(chooser().get_by_text("From the supplied workbook")).to_have_count(1)
-    expect(page.get_by_text("DBVisual Demo", exact=True)).to_be_visible()  # connection
 
     # Room treatment: the report opens on its saved analysis, formulas included.
     chooser().get_by_role(
@@ -961,7 +1032,7 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
 
     # Show data: the editable surfaces. An unsaved coefficient moves the chart.
     open_page(page, f"{app.url}/connections")
-    page.get_by_role("button", name="Open sample database").click()
+    _sample_database(page)
     expect(chooser()).to_be_visible()
     chooser().get_by_role(
         "button", name="Show data of Room treatment — SQLite formulas"
@@ -998,7 +1069,7 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
 
     # The notebook example: nothing runs on opening; Run all marks the candidate.
     open_page(page, f"{app.url}/connections")
-    page.get_by_role("button", name="Open sample database").click()
+    _sample_database(page)
     chooser().get_by_role(
         "button", name="Open Tonal component — Python notebook"
     ).click()
@@ -1017,12 +1088,41 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
     expect(page.locator(".nicegui-echart canvas").first).to_be_visible()
     expect(kernel).to_have_text("Kernel: idle")
 
-    # A second click reuses the same copy and registration.
-    open_page(page, f"{app.url}/connections")
-    page.get_by_role("button", name="Open sample database").click()
+    # A second use reuses the same copy and registration, from any page.
+    open_page(page, f"{app.url}/sheets")
+    _sample_database(page)
     expect(chooser()).to_be_visible()
     expect(page.get_by_text("was copied to your data folder")).to_have_count(0)
+    open_page(page, f"{app.url}/connections")
     expect(page.get_by_text("DBVisual Demo", exact=True)).to_have_count(1)
+
+    # From a sheet with an unsaved edit, the chooser asks before leaving.
+    open_page(page, f"{app.url}/sheets/{app.ids['sheet']}")
+    expect(page.get_by_text("Page 1 · 6 rows.")).to_be_visible()
+    cell = page.locator(
+        '.ag-center-cols-container .ag-row[row-index="0"] .ag-cell[col-id="name"]'
+    )
+    cell.dblclick()
+    page.keyboard.press("ControlOrMeta+A")
+    page.keyboard.type("Draft")
+    page.keyboard.press("Enter")
+    _sample_database(page)
+    chooser().get_by_role("button", name="Open Measured T20").click()
+    asking = page.get_by_role("dialog").filter(has_text="Discard")
+    expect(asking).to_be_visible()
+    asking.get_by_role("button", name="Cancel").click()
+    assert "/sheets/" in page.url  # still on the sheet, the draft kept
+    expect(cell).to_have_text("Draft")
+
+
+def _sample_database(page) -> None:
+    """Choose **Sample database** in the side menu, opening the menu if needed."""
+    entry = page.get_by_role("navigation", name="Main navigation").get_by_role(
+        "button", name="Sample database"
+    )
+    if not entry.is_visible():
+        page.get_by_role("button", name="Menu", exact=True).click()
+    entry.click()
 
 
 def app_sqlite(path: Path, statement: str) -> list[tuple]:
@@ -1439,6 +1539,7 @@ CHECKS: list[Callable] = [
     check_connection_create_edit_reopen_remove,
     check_menu_asks_before_dropping_a_draft,
     check_date_and_time_pickers_write_iso_values,
+    check_database_page_names_closes_and_switches_the_database,
     check_relationship_diagram_renders,
     check_analysis_chart_images_and_data,
     check_live_analysis_follows_the_editor_in_two_windows,

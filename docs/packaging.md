@@ -84,7 +84,7 @@ that folder.
 7. In the native window: **New connection → Browse…** opens the system Open
    dialog; choose a file, cancel once, reopen and choose again. Open **Help** and
    return to the page.
-8. **Connections → Open sample database** with the network disconnected: the
+8. **Menu → Sample database** with the network disconnected: the
    chooser lists five examples. Open **Room treatment**, then **Show data**,
    change a coefficient and see the chart follow before saving. Quit, start
    again, click the button again: the change is still there.

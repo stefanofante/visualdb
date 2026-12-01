@@ -165,6 +165,15 @@ Modern layout, designed for daily use by non-technical users.
 - Every action that would drop unsaved edits asks the same question first, in every
   editor: leaving through the menu or Back, moving to another record or page, applying
   filters, and opening the query, layout or definition settings.
+- Every editor (sheet, form, report, master-detail, notebook) starts with the way back to
+  its list, above its name at the top left: an arrow and the name of the list. It is not
+  among the actions of the toolbar.
+- The Database page names the database that is open in a selector at the top. **Close**
+  beside it closes that database and releases its file; choosing another entry opens that
+  one instead; **Open another database** leads to the dialog that adds a database which is
+  not in the list. With no database open the page says so and what to do.
+- Actions that are occasional rather than daily work (the sample database) are entries at
+  the end of the side menu, not buttons on a page.
 
 ## 7. Security (local context)
 

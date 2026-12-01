@@ -42,7 +42,7 @@ from dbvisual.app.notebook_store import (
     rename_notebook,
 )
 from dbvisual.app.notebook_write import SHOWN_CHANGES, Proposal
-from dbvisual.app.shell import frame, guard_unsaved, leave
+from dbvisual.app.shell import editor_title, frame, guard_unsaved
 from dbvisual.app.state import get_state
 from dbvisual.notebook.document import (
     MAX_TABLE_ROWS,
@@ -416,7 +416,7 @@ class _NotebookPage:
         notebook = runtime.notebook
 
         with ui.row().classes("w-full items-center justify-between flex-wrap gap-2"):
-            ui.label(runtime.name).classes("text-2xl font-bold")
+            editor_title(runtime.name, "/notebooks", "Notebooks")
             self.kernel = ui.label("").props('role="status"').classes("text-sm")
         self.input = ui.label("").classes("text-sm text-gray-600")
         with ui.row().classes("w-full items-center gap-2 flex-wrap"):
@@ -438,9 +438,6 @@ class _NotebookPage:
             ui.button("Export (.ipynb)", icon="download", on_click=self.export).props(
                 "flat"
             )
-            ui.button(
-                "Back", icon="arrow_back", on_click=lambda: leave("/notebooks")
-            ).props("flat")
         self.problem = (
             ui.label("").props('role="alert"').classes("text-sm text-red-700")
         )

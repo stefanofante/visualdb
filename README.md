@@ -258,7 +258,7 @@ and clipboard text contain the table. HTML and Excel also record the scope,
 filters, sort order, preview status and statistics.
 
 ### Sample database
-**Open sample database** on Connections copies `DBVisual_Demo.sqlite` into your
+**Sample database**, the last entry of the side menu, copies `DBVisual_Demo.sqlite` into your
 data folder on first use, registers it and lists five ready-to-use examples,
 each with **Open** and **Show data**: measured T20 with replicate error bars,
 predicted reverberation time of a room with editable formulas (the numbers of a
