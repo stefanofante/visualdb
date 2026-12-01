@@ -147,6 +147,11 @@ Use that entry as the GitHub release notes. Published changelogs contain version
   importing never runs a cell, and scripts or HTML outputs of an imported file
   are not kept.
 
+### Usability
+
+- Show an edited cell of a sheet or detail grid with its new value. It used to
+  go back to the loaded value on screen, although the edit was kept and saved.
+
 ### Added
 
 - Edit saved connections and enter driver options such as the SQL Server ODBC driver.
