@@ -154,6 +154,24 @@ Use that entry as the GitHub release notes. Published changelogs contain version
   importing never runs a cell, and scripts or HTML outputs of an imported file
   are not kept.
 
+### CSV import and export
+
+- Choose how a CSV file is written when importing it: columns separated by
+  commas, semicolons or tabs; point or comma as decimal separator; the order of
+  dates; 24- or 12-hour times. The delimiter is proposed from the first line.
+- Import decimal numbers, dates and times as such, not as text. `12,50` is
+  stored as 12.50 with both decimals; codes such as `00123` stay text; any
+  column can be kept as text. A date such as `03/04/2026` follows the format
+  you chose.
+- See, before the table is created, the type of every column and its first
+  values as written and as they will be stored.
+- Offer as primary key only the columns whose stored values are all different.
+  A column holding `1` and ` 1` was offered as key and the import then failed.
+- Export a table in the same choice of formats. Left as proposed, the file is
+  written as before.
+- DBVisual shows numbers, dates and times in one form whatever the regional
+  settings of the computer; formats are chosen only for CSV files.
+
 ### Usability
 
 - Show an edited cell of a sheet or detail grid with its new value. It used to

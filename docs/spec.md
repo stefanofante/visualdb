@@ -527,10 +527,33 @@ All of the following are implemented; details are in section 10.
 - **Functions in the UI**: create/drop tables, add/remove columns, relationship diagram, CSV
   import/export. `core/schema_ddl` also composes add/drop FK and rename; a UI for them is
   *planned*.
-- **CSV import**: creates a table with `integer`/`text` columns and, optionally, a primary key
-  chosen among the columns whose values are all present and distinct. Table creation and row
-  load share a transaction; on MySQL/MariaDB and Oracle, where DDL commits implicitly, a
-  failed load drops the table it had just created. Without a key the table is browse-only.
+- **One format in the application**: numbers, dates and times are shown and entered in one
+  form everywhere, whatever the regional settings of the computer: a point as decimal
+  separator, dates as `2026-12-31`, times as `13:30:00`. The conventions of other programs
+  are handled where files of other programs come in and go out: CSV import and export.
+- **CSV format options** (per import and per export; the defaults are the application's own
+  form, so files that were read before are read the same way): column delimiter (comma,
+  semicolon, tab), decimal separator (point, comma), order of dates (`2026-12-31`,
+  `31/12/2026`, `12/31/2026`) and 24- or 12-hour times. On import the delimiter is proposed
+  from the header line, and a decimal comma with a semicolon; nothing else is guessed. An
+  ambiguous date such as `03/04/2026` is read in the chosen order only.
+- **CSV import**: creates a table whose columns get the most specific type that every
+  non-empty value can be read as under the file's format: whole number (32-bit, written
+  canonically), decimal number (stored with the digits and the scale written in the file, so
+  `12,50` is 12.50), date, date and time, time, otherwise text. A value that would not come
+  back as written is not a number: `00123`, `+5` and numbers with thousands separators keep
+  their column text. Any column can be kept as text by the user. A preview shows, per
+  column, the proposed type and the first values as written and as they will be stored, and
+  follows every change of the options.
+- **Primary key of an import**: optional, chosen among the columns whose values are all
+  present and distinct **as they will be stored**. The analysis converts values with the
+  functions the load uses, so `1` and ` 1` (both the integer 1) do not make a key, while
+  the codes `001` and `1` (text) do. Without a key the table is browse-only.
+- Table creation and row load share a transaction; on MySQL/MariaDB and Oracle, where DDL
+  commits implicitly, a failed load drops the table it had just created. A row of the wrong
+  length, or a value that cannot be read, is reported with its row and column.
+- **CSV export** of a table offers the same format options. In the default form values are
+  written as stored and the file can be imported again without options.
 - **AI assistant for the schema** (reuses the LLM provider): proposes one `CREATE TABLE` from a
   natural-language description. Any other statement in the answer is rejected.
 - **Security (mandatory)**: composed/generated DDL is **never executed automatically**; it is

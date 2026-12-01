@@ -500,6 +500,109 @@ def check_database_page_names_closes_and_switches_the_database(
     expect(page.get_by_text("second", exact=True)).to_have_count(0)
 
 
+_ITALIAN_CSV = (
+    "codice;descrizione;prezzo;data;ora\n"
+    '00123;"Vite; testa piana";12,50;03/04/2026;13:30\n'
+    "00124;Dado;0,05;31/12/2026;08:05:09\n"
+)
+
+
+def check_csv_import_with_file_formats_and_a_checked_key(app: App, page, expect) -> None:
+    """Review points 3 and 4: an Italian CSV, an ambiguous date, the offered key."""
+
+    def upload(name: str, text: str):
+        page.get_by_role("button", name="Import CSV").click()
+        dialog = page.get_by_role("dialog").filter(has_text="How the file is written")
+        dialog.locator('input[type="file"]').set_input_files(
+            {"name": name, "mimeType": "text/csv", "buffer": text.encode("utf-8")}
+        )
+        return dialog
+
+    def chosen(dialog, label: str):
+        return dialog.locator(".q-field").filter(
+            has=page.get_by_label(label, exact=True)
+        ).locator(".q-field__native span")
+
+    def row(dialog, column: str):
+        return dialog.get_by_role("row").filter(
+            has=page.get_by_role("cell", name=column, exact=True)
+        )
+
+    open_page(page, f"{app.url}/schema")
+    expect(page.get_by_text("employee", exact=True).first).to_be_visible()
+
+    # A semicolon file: the delimiter and the decimal comma are proposed.
+    dialog = upload("articoli.csv", _ITALIAN_CSV)
+    expect(chosen(dialog, "Column delimiter")).to_have_text("Semicolon (;)")
+    expect(chosen(dialog, "Decimal separator")).to_have_text("Comma (12,50)")
+    expect(row(dialog, "prezzo")).to_contain_text("Decimal number")
+    expect(row(dialog, "prezzo")).to_contain_text("12.50 | 0.05")
+    expect(row(dialog, "codice")).to_contain_text("Text")
+    expect(row(dialog, "codice")).to_contain_text("00123 | 00124")
+    expect(row(dialog, "ora")).to_contain_text("13:30:00 | 08:05:09")
+    # Dates are not guessed: until the order is chosen the column is text.
+    expect(row(dialog, "data")).to_contain_text("Text")
+    _choose(page, dialog, "Dates", "Day/month/year (31/12/2026)")
+    expect(row(dialog, "data")).to_contain_text("Date")
+    expect(row(dialog, "data")).to_contain_text("2026-04-03 | 2026-12-31")
+    # The other order cannot read 31/12: the preview goes back to text.
+    _choose(page, dialog, "Dates", "Month/day/year (12/31/2026)")
+    expect(row(dialog, "data")).to_contain_text("Text")
+    _choose(page, dialog, "Dates", "Day/month/year (31/12/2026)")
+    expect(row(dialog, "data")).to_contain_text("2026-04-03 | 2026-12-31")
+
+    dialog.get_by_label("New table name", exact=True).fill("articoli")
+    expect(chosen(dialog, "Primary key")).to_have_text("codice")
+    dialog.get_by_role("button", name="Review DDL").click()
+    review = page.get_by_role("dialog").filter(has_text="Review and execute")
+    expect(review).to_contain_text("NUMERIC(4, 2)")
+    review.get_by_role("button", name="Execute").click()
+    expect(page.get_by_text("Table articoli created and loaded.")).to_be_visible()
+    assert app.sql(
+        "select codice, descrizione, prezzo, data, ora from articoli order by codice"
+    ) == [
+        ("00123", "Vite; testa piana", 12.5, "2026-04-03", "13:30:00.000000"),
+        ("00124", "Dado", 0.05, "2026-12-31", "08:05:09.000000"),
+    ]
+
+    # The next import starts from the application's own format again.
+    dialog = upload("persone.csv", "id,nome\n1,A\n 1,B\n")
+    expect(chosen(dialog, "Column delimiter")).to_have_text("Comma (,)")
+    expect(chosen(dialog, "Dates")).to_have_text("Year-month-day (2026-12-31)")
+    # ``1`` and `` 1`` are the same integer: id is not offered as the key.
+    expect(row(dialog, "id")).to_contain_text("Whole number")
+    expect(chosen(dialog, "Primary key")).to_have_text("nome")
+    dialog.get_by_label("Primary key", exact=True).click()
+    expect(page.get_by_role("option", name="nome", exact=True)).to_be_visible()
+    expect(page.get_by_role("option", name="id", exact=True)).to_have_count(0)
+    page.get_by_role("option", name="No key (browse only)").click()
+    dialog.get_by_label("New table name", exact=True).fill("persone")
+    dialog.get_by_role("button", name="Review DDL").click()
+    page.get_by_role("dialog").filter(has_text="Review and execute").get_by_role(
+        "button", name="Execute"
+    ).click()
+    expect(page.get_by_text("Table persone created and loaded.")).to_be_visible()
+    assert app.sql("select id, nome from persone order by nome") == [(1, "A"), (1, "B")]
+
+    # Export in the Italian format gives back the file's own spelling.
+    page.get_by_text("articoli", exact=True).first.click()
+    page.get_by_role("button", name="Export CSV").first.click()
+    export = page.get_by_role("dialog").filter(has_text="Export articoli")
+    _choose(page, export, "Column delimiter", "Semicolon (;)")
+    _choose(page, export, "Decimal separator", "Comma (12,50)")
+    _choose(page, export, "Dates", "Day/month/year (31/12/2026)")
+    with page.expect_download() as started:
+        export.get_by_role("button", name="Export", exact=True).click()
+    lines = Path(started.value.path()).read_text(encoding="utf-8").splitlines()
+    assert lines == [
+        "codice;descrizione;prezzo;data;ora",
+        '00123;"Vite; testa piana";12,50;03/04/2026;13:30:00',
+        "00124;Dado;0,05;31/12/2026;08:05:09",
+    ], lines
+    app.sql("drop table articoli")
+    app.sql("drop table persone")
+
+
 def check_relationship_diagram_renders(app: App, page, expect) -> None:
     """The Mermaid diagram draws the foreign key between the sample tables."""
     app.sql(
@@ -1540,6 +1643,7 @@ CHECKS: list[Callable] = [
     check_menu_asks_before_dropping_a_draft,
     check_date_and_time_pickers_write_iso_values,
     check_database_page_names_closes_and_switches_the_database,
+    check_csv_import_with_file_formats_and_a_checked_key,
     check_relationship_diagram_renders,
     check_analysis_chart_images_and_data,
     check_live_analysis_follows_the_editor_in_two_windows,

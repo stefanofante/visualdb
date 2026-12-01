@@ -18,6 +18,8 @@ from typing import Any
 from nicegui import run, ui
 
 from dbvisual.app.ai.settings import get_ai_config, get_api_key
+from dbvisual.app import csv_format
+from dbvisual.app.csv_format import CsvFormat
 from dbvisual.app.schema_service import (
     analyze_csv,
     csv_create_table_ddl,
@@ -497,7 +499,10 @@ def schema_page() -> None:
             _review_and_execute(ctx["engine"], sql, destructive=True, on_done=on_done)
 
         async def _export_csv(table: str, for_spreadsheet: bool) -> None:
-            """Write the table to a temporary file, batch by batch, and download it."""
+            """Ask for the format of the file, write it batch by batch, download it."""
+            fmt = await _ask_export_format(table, for_spreadsheet)
+            if fmt is None:
+                return
             tbl = get_table(ctx["metadata"], table)
             token = CancelToken()
             target = Path(tempfile.mkdtemp(dir=_export_dir())) / f"{table}.csv"
@@ -517,6 +522,7 @@ def schema_page() -> None:
                         target,
                         for_spreadsheet=for_spreadsheet,
                         cancel=token,
+                        fmt=fmt,
                     )
                 )
             except Cancelled:
@@ -533,41 +539,133 @@ def schema_page() -> None:
             ui.download(target, f"{table}.csv")
             ui.notify(f"{count:,} rows exported.", type="positive")
 
+        def _format_controls(
+            start: CsvFormat, on_change=None
+        ) -> Callable[[], CsvFormat]:
+            """Selects for delimiter, decimal separator, dates and times.
+
+            Returns a function that reads the chosen format (raising
+            ``ValueError`` for a combination that cannot be: a comma as both).
+            """
+            with ui.row().classes("w-full gap-2 flex-wrap"):
+                selects = {
+                    "delimiter": ui.select(
+                        csv_format.DELIMITERS,
+                        value=start.delimiter,
+                        label="Column delimiter",
+                    ),
+                    "decimal": ui.select(
+                        csv_format.DECIMALS,
+                        value=start.decimal,
+                        label="Decimal separator",
+                    ),
+                    "date": ui.select(
+                        csv_format.DATES, value=start.date, label="Dates"
+                    ),
+                    "time": ui.select(
+                        csv_format.TIMES, value=start.time, label="Times"
+                    ),
+                }
+            for name, select in selects.items():
+                select.props("dense outlined options-dense").classes("w-56 max-w-full")
+                if on_change is not None:
+                    select.on_value_change(lambda _e: on_change())
+
+            def chosen() -> CsvFormat:
+                return CsvFormat(
+                    **{name: select.value for name, select in selects.items()}
+                )
+
+            def show(fmt: CsvFormat) -> None:
+                for name, select in selects.items():
+                    select.set_value(getattr(fmt, name))
+
+            chosen.show = show  # type: ignore[attr-defined]
+            return chosen
+
+        async def _ask_export_format(
+            table: str, for_spreadsheet: bool
+        ) -> CsvFormat | None:
+            """The format of an exported file; the application's own by default."""
+            with ui.dialog() as dialog, ui.card().classes("w-[560px] max-w-full gap-2"):
+                ui.label(
+                    f"Export {table}"
+                    + (" for a spreadsheet" if for_spreadsheet else "")
+                ).classes("text-lg font-semibold")
+                ui.label(
+                    "The file is written in DBVisual's own format unless you choose "
+                    "another: comma between columns, point as decimal separator, "
+                    "dates as 2026-12-31. Choose the format of the program that "
+                    "will read the file."
+                ).classes("text-sm text-gray-600")
+                chosen = _format_controls(csv_format.DEFAULT)
+                problem = (
+                    ui.label("").props('role="alert"').classes("text-sm text-red-700")
+                )
+
+                def accept() -> None:
+                    try:
+                        dialog.submit(chosen())
+                    except ValueError as exc:
+                        problem.set_text(str(exc))
+
+                with ui.row().classes("w-full justify-end gap-2"):
+                    ui.button("Cancel", on_click=lambda: dialog.submit(None)).props(
+                        "flat"
+                    )
+                    ui.button("Export", icon="download", on_click=accept).props(
+                        "color=primary"
+                    )
+            answer = await dialog
+            dialog.delete()
+            return answer
+
         def _import_csv_dialog(on_done) -> None:
             engine, dialect = ctx["engine"], ctx["dialect"]
             no_key = "No key (browse only)"
-            with ui.dialog() as dlg, ui.card().classes("w-[560px] max-w-full gap-2"):
+            with ui.dialog() as dlg, ui.card().classes("w-[860px] max-w-full gap-2"):
                 ui.label("Import CSV").classes("text-lg font-semibold")
                 ui.label(
-                    "Creates a new table from a UTF-8 CSV with a header row. "
-                    "Columns of whole numbers become integer, everything else text."
+                    "Creates a new table from a UTF-8 CSV with a header row. Each "
+                    "column gets the type all its values can be read as: whole "
+                    "number, decimal number, date, time, otherwise text. Check the "
+                    "preview before you continue."
                 ).classes("text-sm text-gray-600")
                 tname = ui.input("New table name").classes("w-full")
                 holder: dict[str, str] = {}
-                plans: dict[str, Any] = {}  # analysis of the uploaded text
+                plans: dict[str, Any] = {}  # the current analysis of the uploaded text
 
-                async def _on_upload(e: Any) -> None:
-                    holder.clear()
-                    key_select.set_options([no_key], value=no_key)
-                    try:
-                        text = await e.file.text(encoding="utf-8-sig")
-                        # One streaming pass, off the UI thread for large files.
-                        plan = await run.io_bound(analyze_csv, text)
-                    except UnicodeError:
-                        ui.notify("Use a UTF-8 encoded CSV file.", type="warning")
+                async def analyse() -> None:
+                    """Read the file again with the options chosen; show the result."""
+                    plans.clear()
+                    text = holder.get("text")
+                    if text is None:
                         return
+                    try:
+                        fmt = chosen()
+                        # Streaming passes, off the UI thread for large files.
+                        plan = await run.io_bound(
+                            analyze_csv, text, None, fmt, frozenset(as_text.value or [])
+                        )
                     except ValueError as exc:
-                        ui.notify(str(exc), type="warning")
+                        problem.set_text(str(exc))
+                        preview.clear()
+                        key_select.set_options([no_key], value=no_key)
                         return
                     if plan is None:  # application shutting down
                         return
-                    holder["text"] = text
+                    problem.set_text("")
                     plans[text] = plan
+                    kept = [name for name in as_text.value or [] if name in plan.header]
+                    as_text.set_options(plan.header, value=kept)
                     candidates = plan.key_candidates
                     # Prefer a key so the table can be edited right away.
+                    wanted = key_select.value
                     key_select.set_options(
                         [no_key, *candidates],
-                        value=candidates[0] if candidates else no_key,
+                        value=wanted
+                        if wanted in candidates
+                        else (candidates[0] if candidates else no_key),
                     )
                     key_note.set_text(
                         f"{plan.row_count:,} rows. "
@@ -578,8 +676,66 @@ def schema_page() -> None:
                             "the table can be browsed but not edited in a sheet."
                         )
                     )
+                    preview.clear()
+                    with preview:
+                        ui.table(
+                            columns=[
+                                {"name": n, "label": label, "field": n, "align": "left"}
+                                for n, label in (
+                                    ("name", "Column"),
+                                    ("type", "Will be stored as"),
+                                    ("written", "As written in the file"),
+                                    ("read", "As it will be stored"),
+                                )
+                            ],
+                            rows=[
+                                {
+                                    "name": line["name"],
+                                    "type": csv_format.TYPE_LABELS[line["type"]],
+                                    "written": " | ".join(
+                                        raw or "(empty)"
+                                        for raw, _value in line["values"]
+                                    ),
+                                    "read": " | ".join(
+                                        "(empty)"
+                                        if value is None
+                                        else csv_format.app_text(value)
+                                        for _raw, value in line["values"]
+                                    ),
+                                }
+                                for line in plan.preview()
+                            ],
+                        ).props("dense flat bordered wrap-cells").classes("w-full")
+
+                async def _on_upload(e: Any) -> None:
+                    holder.clear()
+                    plans.clear()
+                    try:
+                        text = await e.file.text(encoding="utf-8-sig")
+                    except UnicodeError:
+                        ui.notify("Use a UTF-8 encoded CSV file.", type="warning")
+                        return
+                    holder["text"] = text
+                    as_text.set_options([], value=[])
+                    # Each file starts from what it seems to use; the application's
+                    # own format when nothing says otherwise.
+                    chosen.show(csv_format.suggest_format(text))
+                    await analyse()
 
                 ui.upload(on_upload=_on_upload, auto_upload=True).classes("w-full")
+                ui.label("How the file is written").classes("text-sm font-semibold")
+                chosen = _format_controls(csv_format.DEFAULT, lambda: analyse())
+                as_text = (
+                    ui.select([], label="Keep as text", multiple=True)
+                    .props("dense outlined use-chips options-dense")
+                    .classes("w-full")
+                    .tooltip("Columns to store exactly as written, such as codes")
+                )
+                as_text.on_value_change(lambda _e: analyse())
+                problem = (
+                    ui.label("").props('role="alert"').classes("text-sm text-red-700")
+                )
+                preview = ui.column().classes("w-full")
                 key_select = ui.select(
                     [no_key], value=no_key, label="Primary key"
                 ).classes("w-full")
@@ -593,8 +749,15 @@ def schema_page() -> None:
                         return
                     table_name, csv_text = tname.value, holder["text"]
                     key = None if key_select.value == no_key else key_select.value
+                    plan = plans.get(csv_text)
+                    if plan is None:
+                        ui.notify(
+                            "The file cannot be read with these options. See the "
+                            "message above the preview.",
+                            type="warning",
+                        )
+                        return
                     try:
-                        plan = plans.get(csv_text)
                         sql, _ = csv_create_table_ddl(
                             dialect, table_name, csv_text, primary_key=key, plan=plan
                         )
