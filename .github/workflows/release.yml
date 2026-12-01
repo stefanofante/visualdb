@@ -48,7 +48,7 @@ jobs:
             run_id="$(gh run list --workflow desktop.yml --branch release --commit "$GITHUB_SHA" --status success --json databaseId --jq '.[0].databaseId // empty')"
           fi
           test -n "$run_id" || { echo 'No successful desktop build for this commit.'; exit 1; }
-          gh run download "$run_id" --dir "$RUNNER_TEMP/installers"
+          gh run download "$run_id" --pattern 'DBVisual-*' --dir "$RUNNER_TEMP/installers"
           test -s "$RUNNER_TEMP/installers/DBVisual-Windows-x64-Setup.exe/DBVisual-Windows-x64-Setup.exe"
           test -s "$RUNNER_TEMP/installers/DBVisual-macOS-arm64.dmg/DBVisual-macOS-arm64.dmg"
       - name: Publish tag, notes and installers
@@ -58,4 +58,6 @@ jobs:
         run: |
           flags=()
           if [[ "$RELEASE_TAG" == *-rc.* ]]; then flags+=(--prerelease); fi
-          gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --title "DBVisual $RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md" "${flags[@]}" "$RUNNER_TEMP"/installers/*/*
+          gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --title "DBVisual $RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md" "${flags[@]}" \
+            "$RUNNER_TEMP/installers/DBVisual-Windows-x64-Setup.exe/DBVisual-Windows-x64-Setup.exe" \
+            "$RUNNER_TEMP/installers/DBVisual-macOS-arm64.dmg/DBVisual-macOS-arm64.dmg"
