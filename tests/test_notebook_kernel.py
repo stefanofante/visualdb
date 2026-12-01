@@ -407,6 +407,11 @@ def test_read_keeps_types_keys_units_and_the_state_of_the_input(kernel) -> None:
     lines = text_of(messages).splitlines()
 
     assert kernel.calls == [("read", {"scope": "selected", "_run": "run-1"})]
+    # Text printed before a bridge call is sent before the call is made.
+    kernel.answers["publish"] = lambda _args: time.sleep(0.3)
+    ordered = kernel.run("print('before', 1)\ndbv.publish('n', [{'a': 1}])\nprint('after')")
+    first_text = next(i for i, m in enumerate(ordered) if m["op"] == "stream")
+    assert text_of(ordered[first_text : first_text + 3]).startswith("before 1\n")
     assert lines[0] == (
         "3 ['id', 'day', 'at', 'level', 'note', 'raw'] ['[1]', '[2]', None] "
         "{'level': 'dB'} ['id']"

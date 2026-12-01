@@ -37,6 +37,9 @@ _STYLE = """
 .hlp-main code { background: #f1f5f9; border-radius: 3px; padding: 1px 4px;
   font-family: ui-monospace, Consolas, monospace; font-size: .9em; overflow-wrap: anywhere; }
 .hlp-main table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.hlp-main pre { background: #f1f5f9; border-radius: 4px; padding: 10px 12px;
+  overflow-x: auto; font-size: 13px; line-height: 1.5; }
+.hlp-main pre code { background: none; padding: 0; }
 .hlp-main th, .hlp-main td { border: 1px solid #dbe2eb; padding: 6px;
   text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .hlp-main th { background: #f1f5f9; }
@@ -78,6 +81,7 @@ _NAV = """
   <a href="#form-editor">Forms</a>
   <a href="#reports">Reports</a>
   <a href="#analysis">Analyze: charts and statistics</a>
+  <a href="#notebooks">Notebooks (Python)</a>
   <a href="#masterdetail">Master-detail</a>
   <a href="#applications">Applications</a>
   <a href="#definition">Definition reference</a>
@@ -594,6 +598,101 @@ counted as missing and never as zero.</p>
   <li>Amounts keep every digit. Text that a spreadsheet would run as a formula
   is written as plain text.</li>
 </ul>
+</section>
+
+<section id="notebooks">
+<h2>Notebooks (Python)</h2>
+<p>Route <code>/notebooks</code>. A notebook is a list of Python and Markdown
+cells that reads the rows of a sheet or report, calculates with them and shows
+text, tables and charts under each cell. It runs on this computer, in a separate
+process started by DBVisual: no cloud service, no Python to install.</p>
+<h3>List</h3>
+<ul>
+  <li><span class="hlp-btn">New notebook</span>, <span class="hlp-btn">Import
+  notebook</span> (a Jupyter <code>.ipynb</code> file, format 4), and per notebook
+  <span class="hlp-btn">Open</span>, rename, export as <code>.ipynb</code>, delete.</li>
+  <li>Opening or importing a notebook never runs its cells. Outputs of an
+  imported notebook other than text, images and tables are not kept.</li>
+  <li><span class="hlp-btn">Open in notebook</span> on an
+  <a href="#analysis">analysis</a> opens a notebook, in another window, on the
+  rows of that analysis: the same filters, scope and unsaved edits.</li>
+</ul>
+<h3>Cells</h3>
+<ul>
+  <li><span class="hlp-btn">Run cell</span> or <strong>Shift+Enter</strong> runs
+  the cell; <span class="hlp-btn">Run all</span> runs them in order and stops at
+  the first error. The number in brackets is the order in which a cell ran;
+  <code>[*]</code> marks the running one.</li>
+  <li>Variables stay available to later cells until
+  <span class="hlp-btn">Restart kernel</span>, which starts a clean process.
+  <span class="hlp-btn">Interrupt</span> stops the running cell and keeps the
+  variables. If a cell does not react to Interrupt, restart the kernel.</li>
+  <li>The value of the last line of a cell is shown under it. Errors are shown
+  with the line of the cell that failed and stay visible.</li>
+  <li>Each cell can be moved up or down, deleted, or switched between
+  <strong>Python</strong> and <strong>Markdown</strong>. On a Markdown cell,
+  Shift+Enter shows the formatted text and <span class="hlp-btn">Edit text</span>
+  returns to the editor.</li>
+  <li><span class="hlp-btn">Save</span> (Ctrl+S in a cell) stores cells and
+  outputs. <span class="hlp-btn">Clear outputs</span> removes the outputs.</li>
+  <li>The status beside the name shows the kernel: not started, starting, idle,
+  busy or stopped. Closing the notebook ends the kernel.</li>
+</ul>
+<h3>Reading data: <code>dbv</code></h3>
+<p>Every notebook has an object named <code>dbv</code>. The line
+<em>Input (dbv.read)</em> above the cells says what it reads.</p>
+<table>
+  <tr><th>Call</th><th>Result</th></tr>
+  <tr><td><code>dbv.fields()</code></td><td>The fields of the input: name, type,
+  unit, whether part of the key, whether calculated.</td></tr>
+  <tr><td><code>dbv.read(scope=None)</code></td><td>The rows as a table.
+  <code>scope</code> is <code>"all"</code>, <code>"page"</code> or
+  <code>"selected"</code>; without it the scope of the analysis is used.</td></tr>
+  <tr><td><code>dbv.publish(name, rows, x=None, y=None, kind="line")</code></td>
+  <td>Shows a table under the cell, with a chart when <code>x</code> and
+  <code>y</code> are given. <code>kind</code>: line, column, bar, scatter, pie,
+  histogram.</td></tr>
+  <tr><td><code>dbv.apply(rows, table=..., key=[...])</code></td><td>Proposes to
+  write rows to a table. Nothing is written until you confirm.</td></tr>
+</table>
+<p>A table keeps the types of the database: exact decimals
+(<code>Decimal</code>), dates and times, and <code>None</code> for an empty
+cell. Example:</p>
+<pre><code>t = dbv.read()               # Table: 6 rows × 4 fields (id, name, hired, salary)
+t.fields                     # ['id', 'name', 'hired', 'salary']
+t.rows[0]                    # {'id': 1, 'name': 'Ann', 'hired': datetime.date(2024, 1, 2),
+                             #  'salary': Decimal('1000.50')}
+t["salary"]                  # the column as a list
+sum(v for v in t["salary"] if v is not None)   # exact: Decimal('11251.60')
+recent = t.where(lambda r: r["hired"] and r["hired"].year >= 2024)
+t.keys, t.units, t.scope, t.preview            # row keys, units, scope, unsaved edits?
+dbv.publish("Pay", t, x="name", y="salary", kind="column")</code></pre>
+<ul>
+  <li>Decimal arithmetic keeps 76 significant digits, so sums of large amounts
+  stay exact.</li>
+  <li>A cell that read the input is marked <strong>Stale</strong> when the input
+  changes afterwards: run it again. <strong>Rerun when data changes</strong>, in
+  the options of a cell, makes that cell run again by itself, once you have run
+  it yourself in the current kernel.</li>
+  <li>The packaged application offers the Python standard library. Started from
+  source, a notebook can import what is installed in that environment; a pandas
+  table (<code>t.to_pandas()</code>) or a matplotlib figure is then shown too.</li>
+</ul>
+<h3>Writing data</h3>
+<ul>
+  <li><code>dbv.apply</code> opens <strong>Review write</strong> above the
+  cells: the table, the key, and every value to add or change beside the stored
+  one.</li>
+  <li><span class="hlp-btn">Write to database</span> saves all rows together.
+  If one of them was changed meanwhile, or the database refuses a value, nothing
+  is written. <span class="hlp-btn">Discard</span> drops the proposal.</li>
+  <li>The key must be the primary key of the table.</li>
+</ul>
+<h3>Trust</h3>
+<p>The code of a notebook is your own program and can do what you can do on
+this computer. Run notebooks from sources you trust. The notebook process gets
+no password or access token from DBVisual: it receives rows through
+<code>dbv</code> only.</p>
 </section>
 
 <section id="masterdetail">

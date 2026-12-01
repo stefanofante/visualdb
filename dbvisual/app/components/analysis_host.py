@@ -30,8 +30,14 @@ from dbvisual.app.analysis.sources import default_analysis
 from dbvisual.app.components.analysis_view import AnalysisView
 from dbvisual.app.components.common import confirm
 from dbvisual.app.identity import get_identity
+from dbvisual.app.notebook_store import (
+    create_notebook,
+    list_notebooks,
+    notebook_url,
+)
 from dbvisual.app.state import get_state
 from dbvisual.core.rowstream import Rows
+from dbvisual.notebook.document import NotebookError
 
 _CSS = """
 .dbv-split { display: flex; gap: 1rem; width: 100%; align-items: flex-start; }
@@ -203,6 +209,7 @@ class AnalysisHost:
                 self.session,
                 on_save=self._save,
                 on_open_window=self._open_window,
+                on_open_notebook=self._open_notebook,
                 on_close=self.hide,
             )
         self._split.classes(add="analysing")
@@ -223,6 +230,54 @@ class AnalysisHost:
                 f"/analysis/{self.session.id}",
                 f"{self.session.analysis.name} — {self.source.title}",
             )
+
+    async def _open_notebook(self) -> None:
+        """Choose a notebook, or name a new one, and open it on this analysis.
+
+        The notebook opens in another window (a tab in web mode), so the editor
+        stays open and the notebook reads its live rows, unsaved edits included.
+        """
+        if self.session is None:
+            return
+        existing = [info.name for info in list_notebooks()]
+        with ui.dialog() as dialog, ui.card().classes("w-[440px] max-w-full gap-2"):
+            ui.label("Open in notebook").classes("text-lg font-semibold")
+            ui.label(
+                "The notebook reads the rows of this analysis with dbv.read(). "
+                "No cell is run when it opens."
+            ).classes("text-sm text-gray-600")
+            chosen = ui.select(
+                existing, label="Existing notebook", clearable=True
+            ).classes("w-full")
+            chosen.set_visibility(bool(existing))
+            name = ui.input(
+                "…or the name of a new notebook",
+                value="" if existing else f"{self.source.title} notebook",
+            ).classes("w-full")
+            with ui.row().classes("w-full justify-end gap-2"):
+                ui.button("Cancel", on_click=lambda: dialog.submit(False)).props("flat")
+                ui.button("Open", on_click=lambda: dialog.submit(True)).props(
+                    "color=primary"
+                )
+        confirmed = await dialog
+        target, new_name = chosen.value, (name.value or "").strip()
+        dialog.delete()
+        if not confirmed or self.session is None:
+            return
+        if new_name:
+            binding = {
+                "kind": self.source.kind,
+                "definition_id": self.source.definition_id,
+            }
+            try:
+                target = create_notebook(new_name, binding)
+            except NotebookError as exc:
+                ui.notify(str(exc), type="warning")
+                return
+        if not target:
+            ui.notify("Choose a notebook or type a name.", type="warning")
+            return
+        open_detached(notebook_url(target, self.session.id), target)
 
     def _save(self) -> str | None:
         if self.session is None:

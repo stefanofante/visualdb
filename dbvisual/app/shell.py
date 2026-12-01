@@ -43,6 +43,7 @@ _NAV: list[tuple[str, str, str]] = [
     ("Form", "dynamic_form", "/forms"),
     ("Report", "insights", "/reports"),
     ("Master-Detail", "account_tree", "/master-detail"),
+    ("Notebook", "terminal", "/notebooks"),
     ("Applications", "apps", "/applications"),
     ("Settings", "settings", "/settings"),
     ("About", "info", "/about"),
