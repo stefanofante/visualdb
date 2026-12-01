@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
+import threading
 from decimal import Decimal
 
 import pytest
@@ -18,10 +19,12 @@ from nicegui import core
 from dbvisual.app import state as app_state
 from dbvisual.app.analysis import session as live
 from dbvisual.app.analysis.model import AnalysisSpec
+from dbvisual.app.analysis.dataset import ViewState
 from dbvisual.app.analysis.session import AnalysisSession
 from dbvisual.app.identity import set_identity
 from dbvisual.app.notebook_runtime import (
     NotebookRuntime,
+    _Run,
     close_all,
     open_runtime,
     open_saved_source,
@@ -49,6 +52,9 @@ from dbvisual.notebook.document import (
     from_ipynb,
     to_ipynb,
 )
+from dbvisual.core.rowstream import Rows
+from dbvisual.notebook import wire
+from tests.test_analysis_session import ScriptedSource
 from tests.test_ui_pages import _seed, user_data  # noqa: F401
 
 
@@ -514,6 +520,109 @@ async def test_a_changed_input_marks_the_cells_that_read_it_stale(
     await _until(lambda: _texts(reactive) == "3\n" and runtime.state == "idle")
     assert reactive.execution_count == count + 1
     assert runtime.is_stale(reader.id)  # the other cell waits for its author
+
+
+def _values_rows(*values: int) -> Rows:
+    return Rows(
+        ["id", "value"], [{"id": i, "value": v} for i, v in enumerate(values, 1)]
+    )
+
+
+@pytest.mark.anyio
+async def test_the_rows_and_the_revision_of_a_read_belong_to_one_result(
+    app_loop, user_data, monkeypatch
+) -> None:
+    """Review of 427e9ed, point 1: the value goes from 10 to 99 during a read."""
+    _seed(user_data)
+    source = ScriptedSource(_values_rows(10), _values_rows(99))
+    session = AnalysisSession(source, AnalysisSpec(name="Live"))
+    await session.refresh()
+    runtime = _runtime(None, "dbv.read()", session=session)
+    (cell,) = runtime.notebook.cells
+    run = _Run("run-1", cell.id)
+    runtime._current = run
+
+    # The first read is suspended while its rows are prepared for the kernel.
+    entered, release = threading.Event(), threading.Event()
+    original = wire.encode_rows
+
+    def held(fields, rows):
+        if not entered.is_set():
+            entered.set()
+            release.wait(10)
+        return original(fields, rows)
+
+    monkeypatch.setattr(wire, "encode_rows", held)
+    reading = asyncio.create_task(runtime._read(run, None))
+    assert await asyncio.to_thread(entered.wait, 10)
+    await session.refresh()  # meanwhile the value becomes 99
+    assert session.snapshot.revision.rows[0]["value"] == 99
+    release.set()
+    reply = await reading
+
+    assert wire.decode_rows(reply["fields"], reply["rows"]) == [{"id": 1, "value": 10}]
+    # The number is the one of the rows that were read, not of what came later...
+    assert reply["revision"] == 1
+    # ...and the cell that read 10 knows that 99 has arrived.
+    assert runtime.is_stale(cell.id)
+
+    again = await runtime._read(run, None)
+    assert wire.decode_rows(again["fields"], again["rows"]) == [{"id": 1, "value": 99}]
+    assert again["revision"] == 2 and not runtime.is_stale(cell.id)
+    # Reading the same rows once more is the same result.
+    assert (await runtime._read(run, None))["revision"] == 2
+
+
+@pytest.mark.anyio
+async def test_a_cell_is_stale_when_the_rows_it_read_change_whatever_the_analysis_shows(
+    app_loop, user_data
+) -> None:
+    """Review of 427e9ed, point 1: the analysis shows the selection, a cell reads all."""
+    _seed(user_data)
+    source = ScriptedSource(
+        _values_rows(10, 20, 30),
+        _values_rows(10, 20, 31),  # a row outside the selection changes
+        _values_rows(11, 20, 31),  # then the selected row
+    )
+    source.view = ViewState(selected_keys=frozenset({"[1]"}))
+    session = AnalysisSession(source, AnalysisSpec(name="Live", scope="selected"))
+    await session.refresh()
+    assert [r["value"] for r in session.snapshot.revision.rows] == [10]
+    runtime = _runtime(
+        None,
+        "print('all', sum(r['value'] for r in dbv.read('all')))",
+        "t = dbv.read()\nprint(t.scope, [r['value'] for r in t])",
+        "print('auto', sum(r['value'] for r in dbv.read('all')))",
+        "print('no data')",
+        session=session,
+    )
+    whole, chosen, auto, plain = runtime.notebook.cells
+    auto.reactive = True
+    await _run(runtime)
+    assert _texts(whole) == "all 60\n" and _texts(chosen) == "selected [10]\n"
+    assert not any(runtime.is_stale(c.id) for c in runtime.notebook.cells)
+
+    await session.refresh()  # 30 -> 31: not in the selection the analysis shows
+    assert [r["value"] for r in session.snapshot.revision.rows] == [10]
+    assert runtime.is_stale(whole.id)  # it read all rows, and one changed
+    assert not runtime.is_stale(chosen.id)  # the rows it read are the same
+    assert not runtime.is_stale(plain.id)
+    # The cell set to rerun follows by itself; the other waits for its author.
+    await _until(lambda: _texts(auto) == "auto 61\n" and runtime.state == "idle")
+    assert _texts(whole) == "all 60\n" and not runtime.is_stale(auto.id)
+
+    await session.refresh()  # 10 -> 11: the selected row
+    assert runtime.is_stale(chosen.id) and runtime.is_stale(whole.id)
+    await _until(lambda: _texts(auto) == "auto 62\n" and runtime.state == "idle")
+    await _run(runtime, whole, chosen)
+    assert _texts(whole) == "all 62\n" and _texts(chosen) == "selected [11]\n"
+    assert not any(runtime.is_stale(c.id) for c in runtime.notebook.cells)
+
+    # The scope of the analysis changes: a cell that read "the analysis" is
+    # stale, a cell that asked for all rows by name is not.
+    session.analysis.scope = "all"
+    await session.touch()
+    assert runtime.is_stale(chosen.id) and not runtime.is_stale(whole.id)
 
 
 @pytest.mark.anyio
