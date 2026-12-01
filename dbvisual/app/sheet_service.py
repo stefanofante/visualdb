@@ -21,7 +21,12 @@ from dbvisual.app.database_files import existing_database_path
 from dbvisual.app.validation import FieldRule
 from dbvisual.core.compiler import compile_select
 from dbvisual.core.connections import FILE_DIALECTS, ConnectionConfig, build_engine
-from dbvisual.core.crud import ConflictError, Operation, save_master_detail
+from dbvisual.core.crud import (
+    ConflictError,
+    Operation,
+    save_master_detail,
+    typed_values,
+)
 from dbvisual.core.introspect import get_primary_key, reflect_schema
 from dbvisual.core.introspect import resolve_table as get_table
 from dbvisual.core.queryspec import QuerySpec
@@ -262,20 +267,29 @@ def build_operations(
     inserts so re-used primary keys do not collide.
 
     When ``update_originals`` is given (parallel to ``updates``), each update
-    carries an ``expected`` guard built from the original values of the changed
-    columns, enabling optimistic locking in the core.
+    carries an ``expected`` guard built from the original values of the row's
+    editable columns, enabling optimistic locking in the core. The core writes
+    only the values that differ from that guard.
     """
     field_to_col = view.field_to_column
     editable = view.editable_fields
     pk_fields = view.pk_fields
 
+    # Date and time text typed in the browser becomes date/time objects here,
+    # so every later comparison (review dialog, conflict check, guard) compares
+    # like with like. Raises ValueError for text that is not an ISO date/time.
     def pk_of(row: dict[str, Any]) -> dict[str, Any]:
-        return {field_to_col[f]: row[f] for f in pk_fields}
+        return typed_values(table, {field_to_col[f]: row[f] for f in pk_fields})
 
     def values_of(row: dict[str, Any], inserting=False) -> dict[str, Any]:
-        return {
-            field_to_col[f]: row[f] for f in view.writable_fields(inserting) if f in row
-        }
+        return typed_values(
+            table,
+            {
+                field_to_col[f]: row[f]
+                for f in view.writable_fields(inserting)
+                if f in row
+            },
+        )
 
     if update_originals is not None and len(update_originals) != len(updates):
         raise ValueError("Each updated row requires its original values.")
@@ -295,11 +309,14 @@ def build_operations(
         if update_originals is not None:
             original = update_originals[idx]
             # Guard on the original values of the changed editable columns.
-            expected = {
-                field_to_col[f]: original[f]
-                for f in editable
-                if f in row and f in original
-            }
+            expected = typed_values(
+                table,
+                {
+                    field_to_col[f]: original[f]
+                    for f in editable
+                    if f in row and f in original
+                },
+            )
         ops.append(
             Operation(
                 kind="update",

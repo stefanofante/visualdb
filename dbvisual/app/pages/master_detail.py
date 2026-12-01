@@ -351,15 +351,11 @@ def master_detail_editor(definition_id: int) -> None:
                 ui.notify("Fix the validation errors.", type="negative")
                 return
             record = current_master()
-            plan = build_save_plan(
-                master_view=master_view,
-                master_table=master_table,
-                master_record=master_record,
-                master_is_new=st["is_new"],
-                master_original=st.get("original"),
-                details=details,
-                master_pk_value=None if st["is_new"] else master_pk_value(record),
-            )
+            try:
+                plan = _plan(master_record, details, record)
+            except ValueError as exc:
+                ui.notify(f"The changes cannot be saved: {exc}", type="negative")
+                return
             try:
                 execute_save(engine, plan)
             except ConflictError:
@@ -375,6 +371,17 @@ def master_detail_editor(definition_id: int) -> None:
             reload()
             discard.set_visibility(False)
             ui.notify("Master and detail saved.", type="positive")
+
+        def _plan(master_record, details, record):
+            return build_save_plan(
+                master_view=master_view,
+                master_table=master_table,
+                master_record=master_record,
+                master_is_new=st["is_new"],
+                master_original=st.get("original"),
+                details=details,
+                master_pk_value=None if st["is_new"] else master_pk_value(record),
+            )
 
         with ui.row().classes("items-center gap-2"):
             icon_button("chevron_left", "Previous master record", lambda: go(-1)).mark(

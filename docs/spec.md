@@ -273,6 +273,12 @@ All of the following are implemented; details are in section 10.
   the values just displayed. If every change is dropped in favour of the database, the
   editor says that nothing was written.
 - Deletes are guarded the same way. A complete primary key is required for every write.
+- The guard compares **values, not stored text**. SQLite keeps dates and times as text, and
+  one instant has several spellings (`08:30`, `08:30:00`, `08:30:00.000000`, a `T` or a
+  space between date and time). A row written by another tool in any of them matches.
+- Only the columns whose value differs from the loaded one are written, so saving a
+  record leaves the stored text of untouched columns as it was. Saving a form without
+  changes reports that there is nothing to save.
 
 **Cell-level validation**
 - Per-column rules (`SheetSpec.rules`): required, numeric min/max, email, phone, regex, length.

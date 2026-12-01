@@ -7,7 +7,7 @@ from sqlalchemy import Engine, select
 
 from dbvisual.app.sheet_attachments import inserted_record_key, record_key
 from dbvisual.app.sheet_service import SheetView, apply_batch
-from dbvisual.core.crud import Operation
+from dbvisual.core.crud import Operation, matching, typed_values
 from dbvisual.meta.attachments import AttachmentDraft, load_metadata
 
 
@@ -38,16 +38,15 @@ def read_conflicts(engine: Engine, operations: list[Operation]) -> list[RowConfl
                 op.table.primary_key
             )
             row = (
-                conn.execute(
-                    select(*columns).where(
-                        *(op.table.c[k] == v for k, v in keys.items())
-                    )
-                )
+                conn.execute(select(*columns).where(*matching(conn, op.table, keys)))
                 .mappings()
                 .one_or_none()
             )
             current = dict(row) if row is not None else None
-            if current is None or any(current[k] != v for k, v in op.expected.items()):
+            # Compare values of the same type: a date typed in the browser is
+            # text until it is converted like the driver would.
+            expected = typed_values(op.table, op.expected)
+            if current is None or any(current[k] != v for k, v in expected.items()):
                 conflicts.append(RowConflict(index, op, current))
     return conflicts
 
@@ -68,8 +67,8 @@ def reconcile(
         return None
     if op.kind == "delete":
         return replace(op, expected=current)
-    values = dict(op.values or {})
-    for field, original in (op.expected or {}).items():
+    values = typed_values(op.table, op.values or {})
+    for field, original in typed_values(op.table, op.expected or {}).items():
         if field in values and current[field] != original and field not in keep_local:
             values[field] = current[field]
     if all(

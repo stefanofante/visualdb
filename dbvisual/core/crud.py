@@ -18,12 +18,14 @@ from sqlalchemy import (
     Date,
     DateTime,
     Engine,
+    String,
     Table,
     Time,
     and_,
     delete,
     insert,
     select,
+    type_coerce,
     update,
 )
 
@@ -61,12 +63,13 @@ class Operation:
     expected: dict[str, Any] | None = None
 
 
-def _typed_values(table: Table, values: dict[str, Any]):
+def typed_values(table: Table, values: dict[str, Any]) -> dict[str, Any]:
     """Convert ISO date/time text to Python objects for date/time columns.
 
     Values edited in the browser arrive as strings, while the drivers' bind
     processors for DATE/TIME/DATETIME columns require ``date``/``time``/
-    ``datetime`` instances. Other values pass through unchanged.
+    ``datetime`` instances. Other values pass through unchanged. Raises
+    ``ValueError`` for text that is not an ISO date or time.
     """
     result = dict(values)
     for key, value in values.items():
@@ -80,7 +83,67 @@ def _typed_values(table: Table, values: dict[str, Any]):
     return result
 
 
-def _pk_where(table: Table, pk_values: dict[str, Any]):
+_typed_values = typed_values
+
+
+def _time_texts(value: time) -> list[str]:
+    """Every ISO spelling SQLite files use for one time of day.
+
+    ``08:30``, ``08:30:00``, ``08:30:00.000`` and ``08:30:00.000000`` are the
+    same instant written by different tools.
+    """
+    base = f"{value.hour:02d}:{value.minute:02d}:{value.second:02d}"
+    digits = f"{value.microsecond:06d}"
+    shortest = len(digits.rstrip("0"))
+    texts = [f"{base}.{digits[:n]}" for n in range(max(shortest, 1), 7)]
+    if value.microsecond == 0:
+        texts.append(base)
+        if value.second == 0:
+            texts.append(base[:5])
+    return texts
+
+
+def _sqlite_temporal_texts(value: datetime | time) -> list[str]:
+    """Stored text forms equal to ``value`` in a SQLite DATETIME/TIME column."""
+    if isinstance(value, time):
+        return _time_texts(value)
+    day = f"{value.year:04d}-{value.month:02d}-{value.day:02d}"
+    texts = [f"{day}{sep}{t}" for sep in " T" for t in _time_texts(value.time())]
+    if value.time() == time():
+        texts.append(day)  # a bare date read back as midnight
+    return texts
+
+
+def matching(conn: Connection, table: Table, values: dict[str, Any]) -> list[Any]:
+    """Conditions selecting the row whose columns equal ``values``.
+
+    Values are compared, not their stored text. SQLite keeps dates and times as
+    text and SQLAlchemy writes ``08:30:00.000000``, so a plain ``=`` would not
+    find a row another tool wrote as ``08:30:00``: an optimistic-locking guard
+    on it reported a conflict that never happened. There the column's raw text
+    is matched against every spelling of the value instead.
+    """
+    conditions = []
+    sqlite = conn.dialect.name == "sqlite"
+    for name, value in _typed_values(table, values).items():
+        column = table.c[name]
+        if (
+            sqlite
+            and isinstance(value, (datetime, time))
+            and value.tzinfo is None
+            and isinstance(column.type, (DateTime, Time))
+        ):
+            texts = _sqlite_temporal_texts(value)
+            conditions.append(type_coerce(column, String).in_(texts))
+        else:
+            conditions.append(column == value)  # ``== None`` renders IS NULL
+    return conditions
+
+
+_matches = matching
+
+
+def _pk_where(conn: Connection, table: Table, pk_values: dict[str, Any]):
     """Build a WHERE clause matching ``pk_values`` on ``table``."""
     if not pk_values:
         raise ValueError("pk_values must not be empty")
@@ -89,9 +152,23 @@ def _pk_where(table: Table, pk_values: dict[str, Any]):
         or None in pk_values.values()
     ):
         raise ValueError("A complete primary key is required for a record write.")
-    return and_(
-        *(table.c[col] == val for col, val in _typed_values(table, pk_values).items())
-    )
+    return and_(*_matches(conn, table, pk_values))
+
+
+def _changed_values(
+    table: Table, values: dict[str, Any], expected: dict[str, Any] | None
+) -> dict[str, Any]:
+    """Typed ``values`` without the columns that still hold their loaded value.
+
+    An editor submits every field of a record. Writing back the untouched ones
+    would only restyle their stored text (and widen the write), so they are
+    left alone; the guard on ``expected`` still covers them.
+    """
+    typed = _typed_values(table, values)
+    if not expected:
+        return typed
+    loaded = _typed_values(table, expected)
+    return {k: v for k, v in typed.items() if k not in loaded or loaded[k] != v}
 
 
 def _exec_insert(conn: Connection, table: Table, values: dict[str, Any]) -> Any:
@@ -122,19 +199,18 @@ def _exec_update(
     """Update the row identified by ``pk_values``; return affected row count.
 
     When ``expected`` is given, its column/value pairs are added to the WHERE
-    clause (optimistic locking guard).
+    clause (optimistic locking guard) and only the values that differ from it
+    are written. If nothing differs, the row is just checked to be unchanged.
     """
-    conditions = [_pk_where(table, pk_values)]
-    if expected:
-        conditions.append(
-            and_(
-                *(
-                    table.c[col] == val
-                    for col, val in _typed_values(table, expected).items()
-                )
-            )
-        )
-    stmt = update(table).where(and_(*conditions)).values(**_typed_values(table, values))
+    conditions = [_pk_where(conn, table, pk_values)]
+    conditions.extend(_matches(conn, table, expected or {}))
+    changed = _changed_values(table, values, expected)
+    if not changed:
+        found = conn.execute(
+            select(*table.primary_key).where(and_(*conditions))
+        ).first()
+        return 0 if found is None else 1
+    stmt = update(table).where(and_(*conditions)).values(**changed)
     if conn.dialect.name == "duckdb":
         return len(conn.execute(stmt.returning(*table.primary_key)).all())
     result = conn.execute(stmt)
@@ -145,9 +221,9 @@ def _exec_delete(
     conn: Connection, table: Table, pk_values: dict[str, Any], expected=None
 ) -> int:
     """Delete the row identified by ``pk_values``; return affected row count."""
-    stmt = delete(table).where(_pk_where(table, pk_values))
-    for name, value in _typed_values(table, expected or {}).items():
-        stmt = stmt.where(table.c[name] == value)
+    stmt = delete(table).where(
+        _pk_where(conn, table, pk_values), *_matches(conn, table, expected or {})
+    )
     if conn.dialect.name == "duckdb":
         return len(conn.execute(stmt.returning(*table.primary_key)).all())
     result = conn.execute(stmt)
@@ -240,11 +316,8 @@ def _apply(conn: Connection, op: Operation) -> Any:
         if not op.values:
             # Nothing to write on this row, but dependent rows are about to be
             # saved against it: confirm it still exists as it was loaded.
-            conditions = [_pk_where(op.table, op.pk_values)]
-            conditions.extend(
-                op.table.c[k] == v
-                for k, v in _typed_values(op.table, op.expected or {}).items()
-            )
+            conditions = [_pk_where(conn, op.table, op.pk_values)]
+            conditions.extend(_matches(conn, op.table, op.expected or {}))
             if (
                 conn.execute(select(*op.table.primary_key).where(*conditions)).first()
                 is None

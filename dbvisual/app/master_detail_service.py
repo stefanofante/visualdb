@@ -22,7 +22,7 @@ from dbvisual.app.sheet_service import (
     build_operations,
 )
 from dbvisual.core.compiler import compile_select
-from dbvisual.core.crud import Operation, save_master_detail
+from dbvisual.core.crud import Operation, save_master_detail, typed_values
 from dbvisual.core.introspect import detect_foreign_keys, get_primary_key
 from dbvisual.core.queryspec import QuerySpec
 
@@ -187,17 +187,23 @@ def build_save_plan(
         master_op = Operation(
             kind="insert",
             table=master_table,
-            values=_editable_values(master_view, master_record, inserting=True),
+            values=typed_values(
+                master_table,
+                _editable_values(master_view, master_record, inserting=True),
+            ),
         )
     else:
         expected: dict[str, Any] | None = None
         if master_original is not None:
             f2c = master_view.field_to_column
-            expected = {
-                f2c[f]: master_original[f]
-                for f in master_view.editable_fields
-                if f in master_record and f in master_original
-            }
+            expected = typed_values(
+                master_table,
+                {
+                    f2c[f]: master_original[f]
+                    for f in master_view.editable_fields
+                    if f in master_record and f in master_original
+                },
+            )
         master_op = Operation(
             kind="update",
             table=master_table,
@@ -205,7 +211,9 @@ def build_save_plan(
                 master_view,
                 master_original if master_original is not None else master_record,
             ),
-            values=_editable_values(master_view, master_record),
+            values=typed_values(
+                master_table, _editable_values(master_view, master_record)
+            ),
             expected=expected,
         )
 

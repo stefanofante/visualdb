@@ -23,6 +23,10 @@ Use that entry as the GitHub release notes. Published changelogs contain version
 
 - Enforce the foreign keys declared in SQLite databases on every connection.
   Rows that already violate a relation are left as they are; new violations are refused.
+- Save forms and sheets on SQLite tables whose time and date-time values were
+  written without microseconds, with milliseconds or with a `T` separator. They
+  no longer report a conflict on an unchanged record, and columns you did not
+  edit keep their stored text.
 - Keep a table's own columns named `__id__`, `__err__` or `__newRow` intact in
   sheets. Edits and deletes address the real primary key.
 - Calculate totals, subtotals and chart aggregates exactly for integers and
