@@ -1,4 +1,4 @@
-"""Tests for Phase 7: CRUD event dispatch, webhook config, body rendering, sending."""
+"""Webhook tests: CRUD event dispatch, configuration, body rendering, sending."""
 
 from __future__ import annotations
 

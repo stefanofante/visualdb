@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from dbvisual.core.events import clear_dispatchers, register_dispatcher
 from dbvisual.meta.secrets import SecretStore
@@ -21,6 +22,8 @@ class AppState:
 
     store: MetadataStore
     secrets: SecretStore
+    # The WebhookService registered as CRUD dispatcher (None in bare test states).
+    webhooks: Any = None
 
 
 _state: AppState | None = None
@@ -34,19 +37,22 @@ def init_state(
 ) -> AppState:
     """Create and register the global :class:`AppState`.
 
-    Also registers the webhook dispatcher so successful CRUD operations trigger
-    any configured webhooks (Phase 7).
+    Also registers the webhook dispatcher so committed record changes trigger
+    the webhooks configured for their definition. A previous state's sender is
+    closed first so its queued notifications are not silently dropped.
     """
     global _state
-    store = MetadataStore(db_path)
-    secrets = SecretStore(use_keyring=use_keyring, data_dir=data_dir)
-    _state = AppState(store=store, secrets=secrets)
-
-    # (Re)register the webhook dispatcher against the fresh store/secrets.
     from dbvisual.app.webhooks import WebhookService
 
+    if _state is not None and _state.webhooks is not None:
+        _state.webhooks.close()
+    store = MetadataStore(db_path)
+    secrets = SecretStore(use_keyring=use_keyring, data_dir=data_dir)
+    webhooks = WebhookService(store, secrets)
+    _state = AppState(store=store, secrets=secrets, webhooks=webhooks)
+
     clear_dispatchers()
-    register_dispatcher(WebhookService(store, secrets).handle_event)
+    register_dispatcher(webhooks.handle_event)
     return _state
 
 
