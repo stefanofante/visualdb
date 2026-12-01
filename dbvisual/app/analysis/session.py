@@ -87,6 +87,7 @@ class Snapshot:
     revision: Revision
     plot: Plot
     statistics: list[GroupSummary]
+    view: ViewState = field(default_factory=ViewState)  # search, filters, sort
     taken_at: datetime = field(default_factory=datetime.now)
 
 
@@ -184,6 +185,7 @@ class AnalysisSession:
                 resolve(stats.group_by),
                 stats.percentiles,
             ),
+            view,
         )
 
     async def touch(self) -> None:

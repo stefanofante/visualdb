@@ -622,38 +622,61 @@ class SheetGrid:
     def _headers(self) -> list[str]:
         return [c.header for c in self.view.columns] + self._computed_fields()
 
-    async def export_csv(self) -> None:
-        """Download the rows as shown (column filters and sort applied).
+    async def _shown_rows(self) -> list[dict[str, Any]] | None:
+        """The rows the grid shows, filtered and sorted, as the server's copies.
 
-        The file is written on the server so text cells can be neutralised for
-        spreadsheet programs; see :func:`dbvisual.app.exports.spreadsheet_csv`.
+        The browser says which rows pass its filters and in which order; the
+        values come from the server so they are exact. ``None`` after telling
+        the user that the grid did not answer.
         """
         try:
             shown = await self.grid.get_client_data(
                 timeout=10, method="filtered_sorted"
             )
         except TimeoutError:
-            ui.notify("The grid did not answer. Try the export again.", type="warning")
-            return
-        # Map the browser's rows back to the server copies to keep exact values.
-        rows = [
+            ui.notify("The grid did not answer. Try again.", type="warning")
+            return None
+        return [
             self._by_id[r[self._ID]] for r in shown if r.get(self._ID) in self._by_id
         ]
+
+    def _exported(self, verb: str, count: int) -> None:
+        """Say what an export or a copy contained."""
+        text = f"{verb} {count:,} row{'' if count == 1 else 's'} of this page as shown"
+        if any(self.collect_changes()):
+            text += ", unsaved edits included"
+        ui.notify(f"{text}.", type="positive")
+
+    async def export_csv(self) -> None:
+        """Download the rows as shown (column filters and sort applied).
+
+        The file is written on the server so text cells can be neutralised for
+        spreadsheet programs; see :func:`dbvisual.app.exports.spreadsheet_csv`.
+        """
+        rows = await self._shown_rows()
+        if rows is None:
+            return
         text = spreadsheet_csv(self._headers(), self._visible_fields(), rows)
         ui.download(text.encode("utf-8-sig"), "sheet.csv")
+        self._exported("Exported", len(rows))
 
     async def copy_tsv(self) -> None:
-        """Copy the whole grid to the clipboard as Excel-friendly TSV."""
-        await ui.clipboard.write(self.to_tsv())
-        ui.notify("Copied to clipboard (TSV).", type="positive")
+        """Copy the rows as shown to the clipboard as Excel-friendly TSV."""
+        rows = await self._shown_rows()
+        if rows is None:
+            return
+        await ui.clipboard.write(self.to_tsv(rows))
+        self._exported("Copied", len(rows))
 
-    def to_tsv(self) -> str:
-        """Serialize the visible columns and rows as tab-separated values."""
+    def to_tsv(self, rows: list[dict[str, Any]] | None = None) -> str:
+        """Serialize the visible columns of ``rows`` (default: every loaded row)."""
         fields = self._visible_fields()
         stream = io.StringIO(newline="")
         writer = csv.writer(stream, dialect="excel-tab")
         writer.writerow(self._headers())
-        writer.writerows([row.get(f) for f in fields] for row in self.rows)
+        writer.writerows(
+            [row.get(f) for f in fields] for row in (self.rows if rows is None else rows)
+        )
         return stream.getvalue()
 
     def import_tsv(self, text: str, has_header: bool = True) -> int:

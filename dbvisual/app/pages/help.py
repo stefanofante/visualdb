@@ -579,9 +579,20 @@ counted as missing and never as zero.</p>
   sheet or report: no rows are stored. The arrow beside
   <span class="hlp-btn">Analyze</span> lists the saved analyses, starts a
   <strong>New analysis</strong> and deletes one.</li>
+  <li><span class="hlp-btn">Export rows</span> first states what will be
+  exported - scope, number of rows and whether unsaved edits are included - then
+  offers <strong>Rows (CSV)</strong>, <strong>Copy rows (TSV)</strong>,
+  <strong>Snapshot (HTML)</strong> and <strong>Snapshot (Excel)</strong>. The
+  table holds the rows analysed, in the order shown, with the calculated columns.</li>
+  <li>The HTML and Excel snapshots also record the scope, search, column filters,
+  sort order, the formula of each calculated column and the statistics. A file
+  holds one result: a filter, an edit or a reread made while it is written does
+  not change it.</li>
   <li><span class="hlp-btn">Chart data (CSV)</span> downloads the points drawn;
   <span class="hlp-btn">Image (PNG)</span> and <span class="hlp-btn">Image
   (SVG)</span> download the chart as shown.</li>
+  <li>Amounts keep every digit. Text that a spreadsheet would run as a formula
+  is written as plain text.</li>
 </ul>
 </section>
 

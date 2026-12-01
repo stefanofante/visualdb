@@ -8,6 +8,11 @@ into a portable artifact that needs no database:
 * Excel — an ``.xlsx`` workbook (via openpyxl) with the detail rows and, when a
   grouping is supplied, group header and subtotal rows.
 
+A snapshot can carry ``details`` - label and text pairs that say what the rows
+are (scope, filters, whether unsaved edits are included) - and extra ``sections``,
+each a titled flat table (the statistics of an analysis). HTML shows them above
+and below the main table; Excel puts them on sheets of their own.
+
 Files are written under the user data directory in a ``snapshots`` folder.
 """
 
@@ -19,6 +24,9 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
+
+Details = list[tuple[str, str]]
+Sections = list[tuple[str, list[str], list[dict[str, Any]]]]
 
 from dbvisual.app.app_settings import data_dir
 from dbvisual.app.numeric import plain_number
@@ -64,6 +72,10 @@ th, td { border: 1px solid #e5e7eb; padding: 6px 8px; text-align: left; }
 th { background: #f3f4f6; }
 tr.group td { background: #eef2ff; font-weight: 700; }
 tr.subtotal td { background: #eef2f7; font-weight: 700; }
+table.about { width: auto; margin-bottom: 16px; }
+table.about th { background: none; border: 0; padding: 2px 16px 2px 0; }
+table.about td { border: 0; padding: 2px 0; }
+h2 { font-size: 16px; margin: 24px 0 8px; }
 """.strip()
 
 
@@ -84,6 +96,8 @@ def render_html(
     value_aggs: dict[str, Agg] | None = None,
     sort_by: str = "caption",
     descending: bool = False,
+    details: Details | None = None,
+    sections: Sections | None = None,
 ) -> str:
     """Render a self-contained HTML document for ``rows``.
 
@@ -98,12 +112,23 @@ def render_html(
         f"<h1>{html.escape(title)}</h1>"
         f"<div class='meta'>Snapshot generated {generated} - {len(rows)} rows</div>"
     )
+    if details:
+        lines = "".join(
+            f"<tr><th>{html.escape(label)}</th><td>{html.escape(text)}</td></tr>"
+            for label, text in details
+        )
+        head += f"<table class='about'><tbody>{lines}</tbody></table>"
     if group_by:
         body = _html_grouped(
             fields, rows, group_by, value_aggs or {}, sort_by, descending
         )
     else:
         body = _html_flat(fields, rows)
+    for heading, section_fields, section_rows in sections or []:
+        body += f"<h2>{html.escape(heading)}</h2>"
+        body += _html_flat(section_fields, section_rows).replace(
+            "<table>", "<table class='section'>", 1
+        )
     return head + body + "</body></html>"
 
 
@@ -163,6 +188,8 @@ def write_html_snapshot(
     value_aggs: dict[str, Agg] | None = None,
     sort_by: str = "caption",
     descending: bool = False,
+    details: Details | None = None,
+    sections: Sections | None = None,
     dir_override: str | Path | None = None,
 ) -> Path:
     """Write an HTML snapshot and return its path."""
@@ -174,6 +201,8 @@ def write_html_snapshot(
         value_aggs=value_aggs,
         sort_by=sort_by,
         descending=descending,
+        details=details,
+        sections=sections,
     )
     path = snapshot_dir(dir_override) / f"{_safe_name(title)}-{_timestamp()}.html"
     path.write_text(doc, encoding="utf-8")
@@ -192,12 +221,16 @@ def write_xlsx_snapshot(
     value_aggs: dict[str, Agg] | None = None,
     sort_by: str = "caption",
     descending: bool = False,
+    details: Details | None = None,
+    sections: Sections | None = None,
     dir_override: str | Path | None = None,
 ) -> Path:
     """Write an ``.xlsx`` snapshot and return its path.
 
     Without grouping, a single header row + detail rows are written. With grouping,
     group header rows and subtotal rows are interleaved with the detail rows.
+    The first sheet always holds the rows; ``sections`` and ``details`` follow
+    on sheets named after them and ``About``.
     """
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
@@ -206,9 +239,10 @@ def write_xlsx_snapshot(
     ws = wb.active
     ws.title = "Snapshot"
 
-    def append(values):
+    def append(values, ws=None):
         from openpyxl.cell import Cell
 
+        ws = ws or wb.active
         cells = []
         for value in values:
             # Excel stores numbers as 64-bit floats. A NUMERIC(38, 2) amount or
@@ -253,6 +287,20 @@ def write_xlsx_snapshot(
             c.font = bold
         for r in rows:
             append([r.get(f) for f in fields])
+
+    for heading, section_fields, section_rows in sections or []:
+        sheet = wb.create_sheet(heading[:31])
+        append(section_fields, sheet)
+        for c in sheet[1]:
+            c.font = bold
+        for r in section_rows:
+            append([r.get(f) for f in section_fields], sheet)
+    if details:
+        about = wb.create_sheet("About")
+        for label, text in details:
+            append([label, text], about)
+        for c in about["A"]:
+            c.font = bold
 
     path = snapshot_dir(dir_override) / f"{_safe_name(title)}-{_timestamp()}.xlsx"
     wb.save(path)
