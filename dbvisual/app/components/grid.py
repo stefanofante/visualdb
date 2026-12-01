@@ -4,9 +4,15 @@ Wraps ``ui.aggrid`` and tracks edits so the owning page can persist them through
 the core CRUD helpers. Only columns flagged editable in the :class:`SheetView`
 (main-table, non-PK) can be modified; related lookup columns are read-only.
 
-AG Grid *community* features used here: inline editing, per-column sort & filter,
-quick-filter search, and CSV export. Range-based clipboard copy is an Enterprise
-feature, so a reliable TSV copy button and a paste dialog are provided instead.
+Only AG Grid *community* features are used: inline editing, per-column sort and
+filter, and quick-filter search. Range-based clipboard copy and row grouping are
+Enterprise features, so the grid offers a TSV copy button, a paste dialog and a
+"Group by" control that sorts rows so equal values sit together.
+
+Row dictionaries carry three bookkeeping entries next to the data (a client row
+id, the list of invalid fields and a new-row flag). Their key names are chosen at
+construction so they can never collide with a database column, whatever it is
+called; always go through ``self._ID`` / ``self._ERR`` / ``self._NEW``.
 """
 
 from __future__ import annotations
@@ -18,7 +24,9 @@ from typing import Any
 
 from nicegui import ui
 
+from dbvisual.app.exports import spreadsheet_csv
 from dbvisual.app.formula import FormulaError, evaluate
+from dbvisual.app.numeric import aggregate, to_number
 from dbvisual.app.sheet_service import SheetView
 from dbvisual.app.validation import FieldRule, validate_field
 
@@ -31,14 +39,13 @@ _STYLE = (
 )
 
 
-def _to_num(value: Any) -> float | None:
-    """Coerce a value to float, or return ``None`` when not numeric."""
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
+def _free_key(preferred: str, taken: set[str]) -> str:
+    """Return ``preferred``, lengthened with underscores until unused."""
+    key = preferred
+    while key in taken:
+        key += "_"
+    taken.add(key)
+    return key
 
 
 class SheetGrid:
@@ -48,6 +55,10 @@ class SheetGrid:
     ``formulas`` (field -> expression) enable computed columns, and ``totals``
     (field -> ``"sum"|"avg"|"count"``) render a live pinned bottom row that
     respects the active quick filter.
+
+    A formula whose field is a query column replaces that column's displayed
+    value (and is saved with the row when the column is editable); any other
+    formula field is shown as an extra read-only column.
     """
 
     def __init__(
@@ -73,30 +84,47 @@ class SheetGrid:
             AttachmentDraft(attachments, app_id) if attachments is not None else None
         )
         self._app_id = app_id
+        taken = {c.field for c in view.columns} | set(self.formulas)
+        self._ID = _free_key("__id__", taken)
+        self._ERR = _free_key("__err__", taken)
+        self._NEW = _free_key("__newRow", taken)
+        self._load(rows)
+        self._build()
+
+    def _load(self, rows: list[dict[str, Any]]) -> None:
+        """Take ``rows`` as the saved state of the page and reset edit tracking."""
         self._id_seq = 0
-        self.rows: list[dict[str, Any]] = [self._prepare(dict(r)) for r in rows]
-        self._by_id: dict[str, dict[str, Any]] = {r["__id__"]: r for r in self.rows}
+        self.rows: list[dict[str, Any]] = []
+        self._orig_by_id: dict[str, dict[str, Any]] = {}
+        for raw in rows:
+            row = self._tag(dict(raw))
+            # Copy the database values before formulas overwrite any of them:
+            # the copy is what optimistic locking compares against on save.
+            self._orig_by_id[row[self._ID]] = self._snapshot(row)
+            self._apply_formulas(row)
+            row[self._ERR] = []
+            self.rows.append(row)
+        self._by_id: dict[str, dict[str, Any]] = {r[self._ID]: r for r in self.rows}
         self._existing_ids: set[str] = set(self._by_id)
-        self._orig_by_id: dict[str, dict[str, Any]] = {
-            r["__id__"]: self._snapshot(r) for r in self.rows
-        }
         self._dirty_ids: set[str] = set()
         self._deleted: list[dict[str, Any]] = []
-        self._build()
 
     # -- row identity -------------------------------------------------------
 
     def _tag(self, row: dict[str, Any]) -> dict[str, Any]:
         """Attach a stable client id used by AG Grid's ``getRowId``."""
-        row["__id__"] = str(self._id_seq)
+        row[self._ID] = str(self._id_seq)
         self._id_seq += 1
         return row
 
-    def _prepare(self, row: dict[str, Any]) -> dict[str, Any]:
-        """Tag a row, evaluate its formulas and initialise its error marker."""
-        self._tag(row)
+    def _new_row(self, values: dict[str, Any]) -> dict[str, Any]:
+        """Register an unsaved row built from ``values`` and return it."""
+        row = self._tag(dict(values))
         self._apply_formulas(row)
-        row["__err__"] = []
+        row[self._ERR] = []
+        row[self._NEW] = True
+        self.rows.append(row)
+        self._by_id[row[self._ID]] = row
         return row
 
     def _snapshot(self, row: dict[str, Any]) -> dict[str, Any]:
@@ -110,6 +138,8 @@ class SheetGrid:
             try:
                 row[field] = evaluate(expr, row)
             except FormulaError:
+                # A blank cell is the visible sign of a failing formula (for
+                # instance a division by an empty column on this row).
                 row[field] = None
 
     def _validate_row(self, row: dict[str, Any]) -> dict[str, list[str]]:
@@ -118,7 +148,7 @@ class SheetGrid:
             msgs = validate_field(rule, row.get(field))
             if msgs:
                 errs[field] = msgs
-        row["__err__"] = list(errs.keys())
+        row[self._ERR] = list(errs.keys())
         return errs
 
     def validate_all(self) -> dict[str, dict[str, list[str]]]:
@@ -127,7 +157,7 @@ class SheetGrid:
         for row in self.rows:
             errs = self._validate_row(row)
             if errs:
-                all_errs[row["__id__"]] = errs
+                all_errs[row[self._ID]] = errs
         self.grid.update()
         return all_errs
 
@@ -138,7 +168,7 @@ class SheetGrid:
     # -- UI -----------------------------------------------------------------
 
     def _column_defs(self) -> list[dict[str, Any]]:
-        defs: list[dict[str, Any]] = [{"field": "__id__", "hide": True}]
+        defs: list[dict[str, Any]] = [{"field": self._ID, "hide": True}]
         for col in self.view.columns:
             is_formula = col.field in self.formulas
             editable = (
@@ -151,9 +181,10 @@ class SheetGrid:
                 class_rules["dbv-negative"] = "typeof x === 'number' && x < 0"
             if col.field in self.rules:
                 # Mark the cell when its field is listed in the row's error array.
+                err = json.dumps(self._ERR)
                 class_rules["dbv-invalid"] = (
-                    "params.data && params.data.__err__ && "
-                    f"params.data.__err__.indexOf({json.dumps(col.field)}) >= 0"
+                    f"params.data && params.data[{err}] && "
+                    f"params.data[{err}].indexOf({json.dumps(col.field)}) >= 0"
                 )
             defs.append(
                 {
@@ -168,8 +199,26 @@ class SheetGrid:
             )
             if col.field in self.view.assigned_keys and not is_formula:
                 defs[-1].pop("editable")
-                defs[-1][":editable"] = "p => p.data?.__newRow === true"
+                defs[-1][":editable"] = (
+                    f"p => !!p.data && p.data[{json.dumps(self._NEW)}] === true"
+                )
+        for field in self._computed_fields():
+            defs.append(
+                {
+                    "field": field,
+                    "headerName": f"{field} ƒ",
+                    "editable": False,
+                    "sortable": True,
+                    "filter": True,
+                    "resizable": True,
+                }
+            )
         return defs
+
+    def _computed_fields(self) -> list[str]:
+        """Formula fields that are not query columns (display-only)."""
+        known = {c.field for c in self.view.columns}
+        return [f for f in self.formulas if f not in known]
 
     def _build(self) -> None:
         ui.add_head_html(_STYLE)
@@ -180,30 +229,31 @@ class SheetGrid:
                 .classes("w-64")
             )
             self._search.on_value_change(lambda e: self._on_search(e.value))
-            ui.button(icon="add", on_click=self.add_row).props("flat dense").tooltip(
-                "Add row"
+
+            def tool(icon: str, label: str, handler, extra: str = "") -> None:
+                ui.button(icon=icon, on_click=handler).props(
+                    f'flat dense {extra} aria-label="{label}"'
+                ).tooltip(label)
+
+            tool("add", "Add row", self.add_row)
+            tool(
+                "delete", "Delete selected rows", self.delete_selected, "color=negative"
             )
-            ui.button(icon="delete", on_click=self.delete_selected).props(
-                "flat dense color=negative"
-            ).tooltip("Delete selected")
-            ui.button(icon="content_copy", on_click=self.copy_tsv).props(
-                "flat dense"
-            ).tooltip("Copy (TSV)")
-            ui.button(icon="content_paste", on_click=self._paste_dialog).props(
-                "flat dense"
-            ).tooltip("Paste from Excel (TSV)")
-            ui.button(icon="download", on_click=self.export_csv).props(
-                "flat dense"
-            ).tooltip("Export CSV")
+            tool("content_copy", "Copy (TSV)", self.copy_tsv)
+            tool("content_paste", "Paste from Excel (TSV)", self._paste_dialog)
+            tool("download", "Export CSV for spreadsheets", self.export_csv)
             if self.attachment_fields and self._attachments is not None:
-                ui.button(icon="attach_file", on_click=self._attachments_dialog).props(
-                    "flat dense"
-                ).tooltip("Attachments (selected row)")
+                tool(
+                    "attach_file",
+                    "Attachments (selected row)",
+                    self._attachments_dialog,
+                )
             groupable = {c.field: c.header for c in self.view.columns}
             self._group = (
                 ui.select(groupable, label="Group by", multiple=True)
                 .props("dense outlined")
                 .classes("w-56")
+                .tooltip("Sorts the rows so equal values sit together")
             )
             self._group.on_value_change(lambda e: self._apply_grouping(e.value or []))
 
@@ -215,7 +265,7 @@ class SheetGrid:
                 "defaultColDef": {"flex": 1, "minWidth": 100},
                 "stopEditingWhenCellsLoseFocus": True,
                 "pinnedBottomRowData": [],
-                ":getRowId": "(params) => params.data.__id__",
+                ":getRowId": f"(params) => params.data[{json.dumps(self._ID)}]",
             }
         ).classes("w-full h-[60vh]")
         self.grid.on("cellValueChanged", self._on_cell_changed)
@@ -246,9 +296,9 @@ class SheetGrid:
 
     def _on_cell_changed(self, event: Any) -> None:
         data = event.args.get("data") if isinstance(event.args, dict) else None
-        if not data or "__id__" not in data:
+        if not data or self._ID not in data:
             return
-        rid = data["__id__"]
+        rid = data[self._ID]
         row = self._by_id.get(rid)
         field = event.args.get("colId")
         if (
@@ -268,18 +318,14 @@ class SheetGrid:
 
     def add_row(self) -> None:
         """Append a blank editable row (persisted as an insert on save)."""
-        row: dict[str, Any] = {c.field: None for c in self.view.columns}
-        self._prepare(row)
-        row["__newRow"] = True
-        self.rows.append(row)
-        self._by_id[row["__id__"]] = row
+        self._new_row({c.field: None for c in self.view.columns})
         self._recompute_totals()
         self.grid.update()
 
     async def delete_selected(self) -> None:
         """Remove the selected rows; existing rows are queued for deletion."""
         selected = await self.grid.get_selected_rows()
-        ids = {r["__id__"] for r in selected if "__id__" in r}
+        ids = {r[self._ID] for r in selected if self._ID in r}
         if not ids:
             ui.notify("No row selected.", type="warning")
             return
@@ -287,8 +333,8 @@ class SheetGrid:
             if rid in self._existing_ids:
                 self._deleted.append(self._orig_by_id[rid])
             self._dirty_ids.discard(rid)
-        self.rows = [r for r in self.rows if r.get("__id__") not in ids]
-        self._by_id = {r["__id__"]: r for r in self.rows}
+        self.rows = [r for r in self.rows if r.get(self._ID) not in ids]
+        self._by_id = {r[self._ID]: r for r in self.rows}
         self.grid.options["rowData"] = self.rows
         self._recompute_totals()
         self.grid.update()
@@ -310,13 +356,14 @@ class SheetGrid:
         if len(selected) != 1:
             ui.notify("Select exactly one row.", type="warning")
             return
-        row = self._by_id.get(selected[0]["__id__"])
+        row = self._by_id.get(selected[0].get(self._ID))
         if row is None:
             return
         choices = [f for f in self.attachment_fields if f in self.view.editable_fields]
         if not choices:
             return
-        key = record_key(self.view, row)
+        # A new row has no key yet; its uploads are read from the draft.
+        key = record_key(self.view, row) if row[self._ID] in self._existing_ids else ""
 
         with ui.dialog() as dialog, ui.card().classes("w-[520px] gap-2"):
             selector = ui.select(choices, value=choices[0], label="Attachment field")
@@ -333,22 +380,35 @@ class SheetGrid:
                                 "text-sm"
                             )
                             ui.button(
-                                icon="download",
-                                on_click=lambda m=meta: ui.download(
-                                    self._attachments.read(key, m["id"]), m["filename"]
-                                ),
-                            ).props("flat dense")
+                                icon="download", on_click=lambda m=meta: _download(m)
+                            ).props(
+                                f'flat dense aria-label="Download {meta["filename"]}"'
+                            ).tooltip("Download")
                             ui.button(
                                 icon="delete", on_click=lambda m=meta: _remove(m)
-                            ).props("flat dense color=negative size=sm")
+                            ).props(
+                                "flat dense color=negative size=sm "
+                                f'aria-label="Remove {meta["filename"]}"'
+                            ).tooltip("Remove (applied on save)")
+
+            def _download(meta: dict[str, Any]) -> None:
+                try:
+                    content = self._attachments.read(key, meta["id"])
+                except (OSError, ValueError):
+                    ui.notify(
+                        "This file is no longer in the attachments folder.",
+                        type="warning",
+                    )
+                    return
+                ui.download(content, meta["filename"])
 
             def _remove(meta: dict[str, Any]) -> None:
                 field = selector.value
                 row[field] = dump_metadata(
                     [m for m in load_metadata(row.get(field)) if m["id"] != meta["id"]]
                 )
-                if row["__id__"] in self._existing_ids:
-                    self._dirty_ids.add(row["__id__"])
+                if row[self._ID] in self._existing_ids:
+                    self._dirty_ids.add(row[self._ID])
                 self.grid.update()
                 render()
 
@@ -358,8 +418,8 @@ class SheetGrid:
                     event.file.name, await event.file.read(), event.file.content_type
                 )
                 row[field] = dump_metadata([*load_metadata(row.get(field)), item])
-                if row["__id__"] in self._existing_ids:
-                    self._dirty_ids.add(row["__id__"])
+                if row[self._ID] in self._existing_ids:
+                    self._dirty_ids.add(row[self._ID])
                 self.grid.update()
                 render()
 
@@ -373,7 +433,7 @@ class SheetGrid:
         self,
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
         """Return ``(inserts, updates, deletes)`` as field-keyed row dicts."""
-        inserts = [r for r in self.rows if r["__id__"] not in self._existing_ids]
+        inserts = [r for r in self.rows if r[self._ID] not in self._existing_ids]
         updates = [self._by_id[i] for i in self._dirty_ids if i in self._by_id]
         return inserts, updates, list(self._deleted)
 
@@ -391,18 +451,12 @@ class SheetGrid:
         locking guards.
         """
         inserts, updates, deletes = self.collect_changes()
-        originals = [self._orig_by_id.get(r["__id__"], {}) for r in updates]
+        originals = [self._orig_by_id.get(r[self._ID], {}) for r in updates]
         return inserts, updates, deletes, originals
 
     def reload(self, rows: list[dict[str, Any]]) -> None:
         """Replace all data with freshly loaded rows and reset edit tracking."""
-        self._id_seq = 0
-        self.rows = [self._prepare(dict(r)) for r in rows]
-        self._by_id = {r["__id__"]: r for r in self.rows}
-        self._existing_ids = set(self._by_id)
-        self._orig_by_id = {r["__id__"]: self._snapshot(r) for r in self.rows}
-        self._dirty_ids = set()
-        self._deleted = []
+        self._load(rows)
         self.grid.options["rowData"] = self.rows
         self._recompute_totals()
         self.grid.update()
@@ -429,20 +483,17 @@ class SheetGrid:
         if not self.totals:
             return
         rows = self._filtered_rows()
-        pinned: dict[str, Any] = {"__id__": "__totals__"}
+        pinned: dict[str, Any] = {self._ID: "__totals__"}
         label_placed = False
-        for col in self.view.columns:
-            f = col.field
+        for f in self._visible_fields():
             if f in self.totals:
-                nums = [n for n in (_to_num(r.get(f)) for r in rows) if n is not None]
                 agg = self.totals[f]
-                if agg == "sum":
-                    value: Any = sum(nums)
-                elif agg == "avg":
-                    value = round(sum(nums) / len(nums), 4) if nums else 0
-                else:  # count
-                    value = sum(row.get(f) is not None for row in rows)
-                pinned[f] = value
+                if agg == "count":
+                    pinned[f] = sum(row.get(f) is not None for row in rows)
+                    continue
+                nums = [n for n in (to_number(r.get(f)) for r in rows) if n is not None]
+                value = aggregate(nums, "avg" if agg == "avg" else "sum")
+                pinned[f] = round(value, 4) if agg == "avg" else value
             elif not label_placed:
                 pinned[f] = "Σ"
                 label_placed = True
@@ -455,21 +506,45 @@ class SheetGrid:
         self.grid.run_grid_method("setGridOption", "quickFilterText", text or "")
 
     def _apply_grouping(self, fields: list[str]) -> None:
-        """Toggle row-group flags on the chosen columns (Enterprise for display)."""
-        chosen = set(fields)
-        for col in self.grid.options["columnDefs"]:
-            if col.get("field") in {c.field for c in self.view.columns}:
-                col["rowGroup"] = col["field"] in chosen
-        self.grid.update()
+        """Sort by the chosen columns, in order, so equal values are adjacent.
+
+        Collapsible row groups need AG Grid Enterprise; a multi-column sort is
+        the community-edition equivalent and clears when no field is chosen.
+        """
+        known = {c.field for c in self.view.columns}
+        state = [
+            {"colId": field, "sort": "asc", "sortIndex": index}
+            for index, field in enumerate(f for f in fields if f in known)
+        ]
+        self.grid.run_grid_method(
+            "applyColumnState", {"state": state, "defaultState": {"sort": None}}
+        )
 
     def _visible_fields(self) -> list[str]:
-        return [c.field for c in self.view.columns]
+        return [c.field for c in self.view.columns] + self._computed_fields()
 
-    def export_csv(self) -> None:
-        """Trigger a client-side CSV download of the grid content."""
-        self.grid.run_grid_method(
-            "exportDataAsCsv", {"columnKeys": self._visible_fields()}
-        )
+    def _headers(self) -> list[str]:
+        return [c.header for c in self.view.columns] + self._computed_fields()
+
+    async def export_csv(self) -> None:
+        """Download the rows as shown (column filters and sort applied).
+
+        The file is written on the server so text cells can be neutralised for
+        spreadsheet programs; see :func:`dbvisual.app.exports.spreadsheet_csv`.
+        """
+        try:
+            shown = await self.grid.get_client_data(
+                timeout=10, method="filtered_sorted"
+            )
+        except TimeoutError:
+            ui.notify("The grid did not answer. Try the export again.", type="warning")
+            return
+        # Map the browser's rows back to the server copies to keep exact values.
+        rows = [
+            self._by_id[r[self._ID]] for r in shown if r.get(self._ID) in self._by_id
+        ]
+        text = spreadsheet_csv(self._headers(), self._visible_fields(), rows)
+        ui.download(text.encode("utf-8-sig"), "sheet.csv")
 
     async def copy_tsv(self) -> None:
         """Copy the whole grid to the clipboard as Excel-friendly TSV."""
@@ -481,7 +556,7 @@ class SheetGrid:
         fields = self._visible_fields()
         stream = io.StringIO(newline="")
         writer = csv.writer(stream, dialect="excel-tab")
-        writer.writerow(c.header for c in self.view.columns)
+        writer.writerow(self._headers())
         writer.writerows([row.get(f) for f in fields] for row in self.rows)
         return stream.getvalue()
 
@@ -507,10 +582,7 @@ class SheetGrid:
             for field, value in zip(editable, cells):
                 if field in writable:
                     row[field] = value
-            self._prepare(row)
-            row["__newRow"] = True
-            self.rows.append(row)
-            self._by_id[row["__id__"]] = row
+            self._new_row(row)
             added += 1
         if added:
             self._recompute_totals()
@@ -521,8 +593,9 @@ class SheetGrid:
         with ui.dialog() as dialog, ui.card().classes("w-[560px] gap-3"):
             ui.label("Paste from Excel (TSV)").classes("text-lg font-semibold")
             ui.label(
-                "Paste the cells copied from Excel. Editable columns are filled in "
-                "order; new rows will be inserted on save."
+                "Paste the cells copied from Excel. With a header row, columns are "
+                "matched by name; otherwise editable columns are filled in order. "
+                "New rows are inserted on save."
             ).classes("text-sm text-gray-500")
             area = ui.textarea(placeholder="col1\tcol2\t...").classes("w-full h-40")
             header = ui.checkbox("First row is a header", value=True)

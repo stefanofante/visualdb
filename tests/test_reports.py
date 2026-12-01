@@ -1,4 +1,4 @@
-"""Tests for Phase 5: report service (params, filters, aggregation, read-only SQL)."""
+"""Report service tests: params, filters, aggregation, read-only SQL."""
 
 from __future__ import annotations
 

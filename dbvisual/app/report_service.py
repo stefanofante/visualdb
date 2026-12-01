@@ -1,4 +1,4 @@
-"""Report orchestration — read-only data retrieval, params, filters, aggregation.
+"""Report orchestration: read-only data retrieval, params, filters, aggregation.
 
 UI-agnostic and testable. A *Report* is a ``kind='report'`` definition holding a
 :class:`ReportSpec`. Unlike sheets/forms it is **read-only** and may run either a
@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Engine, MetaData
 
 from dbvisual.app.form_service import resolve_available_values
+from dbvisual.app.numeric import Agg, Number, aggregate, to_number
 from dbvisual.app.sheet_service import (
     resolve_engine,
 )
@@ -24,6 +25,7 @@ from dbvisual.core.queryspec import Param, QuerySpec
 from dbvisual.core.readonly import ensure_readonly, readonly_result
 
 __all__ = [
+    "Agg",
     "FilterCondition",
     "FilterGroup",
     "GroupNode",
@@ -43,7 +45,6 @@ __all__ = [
     "run_custom_sql",
 ]
 
-Agg = Literal["sum", "avg", "count", "min", "max"]
 GroupSort = Literal["caption", "total"]
 
 
@@ -139,8 +140,8 @@ def resolve_param_options(
     """Resolve a parameter's ``{value,label}`` options.
 
     For a cascade parameter (``depends_on`` + a ``query`` source), the parent's
-    value is bound into the dependent query; otherwise the shared Phase 4
-    resolver is used.
+    value is bound into the dependent query; otherwise the resolver shared with
+    form dropdowns is used.
     """
     av = param.available
     if param.depends_on and av.source == "query" and av.query:
@@ -224,29 +225,6 @@ def full_text_filter(
 # -- aggregation ------------------------------------------------------------
 
 
-def _to_num(value: Any) -> float | None:
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def _aggregate(values: list[float], agg: Agg) -> float:
-    if agg == "count":
-        return float(len(values))
-    if not values:
-        return 0.0
-    if agg == "sum":
-        return sum(values)
-    if agg == "avg":
-        return sum(values) / len(values)
-    if agg == "min":
-        return min(values)
-    return max(values)
-
-
 def aggregate_summary(
     rows: list[dict[str, Any]],
     *,
@@ -259,7 +237,8 @@ def aggregate_summary(
 
     Returns ``{"categories": [...], "series": [{"name", "data": [...]}], "matrix"}``
     suitable for an ECharts bar/line option. This is the *summary/pivot* result:
-    the aggregated numbers, independent of the chart rendering.
+    the aggregated numbers, independent of the chart rendering. Values stay exact
+    (``int``/``Decimal``); a category/series pair without rows aggregates to 0.
     """
     categories = sorted(
         {r.get(category) for r in rows if r.get(category) is not None},
@@ -273,19 +252,24 @@ def aggregate_summary(
         if series
         else [None]
     )
-    matrix: dict[Any, dict[Any, float]] = {}
-    for sname in series_names:
-        buckets: dict[Any, list[float]] = {c: [] for c in categories}
-        for r in rows:
-            if series is not None and r.get(series) != sname:
-                continue
-            cat = r.get(category)
-            if cat not in buckets:
-                continue
-            num = _to_num(r.get(value))
-            if num is not None or (agg == "count" and r.get(value) is not None):
-                buckets[cat].append(num if num is not None else 0.0)
-        matrix[sname] = {c: _aggregate(v, agg) for c, v in buckets.items()}
+    # One pass over the rows: bucket the numeric values per (series, category).
+    buckets: dict[Any, dict[Any, list[Number]]] = {
+        sname: {c: [] for c in categories} for sname in series_names
+    }
+    for r in rows:
+        sname = r.get(series) if series is not None else None
+        cat = r.get(category)
+        if sname not in buckets or cat not in buckets[sname]:
+            continue
+        num = to_number(r.get(value))
+        if num is not None:
+            buckets[sname][cat].append(num)
+        elif agg == "count" and r.get(value) is not None:
+            buckets[sname][cat].append(0)  # counted, value irrelevant
+    matrix: dict[Any, dict[Any, Number]] = {
+        sname: {c: aggregate(v, agg) for c, v in per_cat.items()}
+        for sname, per_cat in buckets.items()
+    }
 
     series_out = [
         {
@@ -301,17 +285,23 @@ def aggregate_summary(
     }
 
 
-def column_totals(rows: list[dict[str, Any]], aggs: dict[str, Agg]) -> dict[str, float]:
-    """Compute per-column aggregates over ``rows`` (used for report totals)."""
-    totals: dict[str, float] = {}
+def column_totals(
+    rows: list[dict[str, Any]], aggs: dict[str, Agg]
+) -> dict[str, Number]:
+    """Compute per-column aggregates over ``rows`` (used for report totals).
+
+    ``count`` counts non-NULL cells of any type; the other aggregates use the
+    numeric cells only and stay exact for integers and decimals.
+    """
+    totals: dict[str, Number] = {}
     for field_name, agg in aggs.items():
         if agg == "count":
-            totals[field_name] = float(
-                sum(1 for r in rows if r.get(field_name) is not None)
-            )
+            totals[field_name] = sum(1 for r in rows if r.get(field_name) is not None)
             continue
-        nums = [n for n in (_to_num(r.get(field_name)) for r in rows) if n is not None]
-        totals[field_name] = _aggregate(nums, agg)
+        nums = [
+            n for n in (to_number(r.get(field_name)) for r in rows) if n is not None
+        ]
+        totals[field_name] = aggregate(nums, agg)
     return totals
 
 
@@ -332,7 +322,7 @@ class GroupNode:
     caption: str
     level: int
     count: int
-    subtotals: dict[str, float]
+    subtotals: dict[str, Number]
     groups: list[GroupNode] = dc_field(default_factory=list)
     rows: list[dict[str, Any]] = dc_field(default_factory=list)
 
@@ -342,7 +332,7 @@ def _sort_nodes(
 ) -> None:
     if sort_by == "total":
         tf = total_field
-        nodes.sort(key=lambda n: n.subtotals.get(tf, 0.0) if tf else 0.0, reverse=desc)
+        nodes.sort(key=lambda n: n.subtotals.get(tf, 0) if tf else 0, reverse=desc)
     else:
         nodes.sort(key=lambda n: n.caption.lower(), reverse=desc)
 

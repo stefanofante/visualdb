@@ -204,23 +204,25 @@ def test_duckdb_generated_key_and_readonly_scope(tmp_path):
         engine.dispose()
 
 
-def test_tsv_round_trip_keeps_readonly_columns_in_place(metadata):
+def _headless_grid(monkeypatch, view, rows, **options):
+    """Build a SheetGrid whose AG Grid widget is a mock (no NiceGUI page needed)."""
     from unittest.mock import Mock
 
     from dbvisual.app.components.grid import SheetGrid
 
+    def fake_build(self):
+        self.grid, self._search = Mock(options={}), Mock(value="")
+
+    monkeypatch.setattr(SheetGrid, "_build", fake_build)
+    return SheetGrid(view, rows, **options)
+
+
+def test_tsv_round_trip_keeps_readonly_columns_in_place(metadata, monkeypatch):
     spec = build_queryspec(metadata, "customers", ["name", "city"], [])
     view = build_view(spec, metadata)
-    grid = SheetGrid.__new__(SheetGrid)
-    grid.view, grid.rows = view, [{"id": 1, "name": "A\tB", "city": "Two\nlines"}]
-    (
-        grid._id_seq,
-        grid._by_id,
-        grid.grid,
-        grid.totals,
-        grid.formulas,
-        grid.attachment_fields,
-    ) = 0, {}, Mock(), {}, {}, []
+    grid = _headless_grid(
+        monkeypatch, view, [{"id": 1, "name": "A\tB", "city": "Two\nlines"}]
+    )
     assert grid.import_tsv(grid.to_tsv()) == 1
     assert grid.rows[-1]["name"] == "A\tB" and grid.rows[-1]["city"] == "Two\nlines"
     assert grid.rows[-1]["id"] is None
