@@ -91,6 +91,12 @@ class Snapshot:
     plot: Plot
     statistics: list[GroupSummary]
     view: ViewState = field(default_factory=ViewState)  # search, filters, sort
+    # The settings this result was computed with: a copy taken when the
+    # computation started. The session's own ``analysis`` may already hold a
+    # newer formula or scope that is still being computed, so whatever
+    # describes this result (an export) reads the settings from here.
+    analysis: AnalysisSpec = field(default_factory=AnalysisSpec)
+    read_at: datetime | None = None  # when the rows were read from the database
     # Number of the data this result shows: it changes only when the rows or
     # fields differ from the previous result, not on every recomputation.
     version: int = 0
@@ -155,7 +161,7 @@ class AnalysisSession:
 
     # -- computing ------------------------------------------------------------
 
-    def _view_state(self) -> ViewState:
+    def _view_state(self, analysis: AnalysisSpec | None = None) -> ViewState:
         state = self.source.view_state()
         return ViewState(
             search=state.search,
@@ -163,10 +169,16 @@ class AnalysisSession:
             sort=state.sort,
             selected_keys=state.selected_keys,
             page_keys=state.page_keys,
-            scope=self.analysis.scope,
+            scope=(analysis or self.analysis).scope,
         )
 
-    def _revision(self, generation: int, draft: Draft, view: ViewState) -> Revision:
+    def _revision(
+        self,
+        generation: int,
+        draft: Draft,
+        view: ViewState,
+        analysis: AnalysisSpec | None = None,
+    ) -> Revision:
         committed = self.committed or Rows([], [])
         return build_revision(
             committed.rows,
@@ -174,7 +186,7 @@ class AnalysisSession:
             key_fields=self.source.key_fields,
             generation=generation,
             draft=draft,
-            formulas=self.analysis.formulas,
+            formulas=(analysis or self.analysis).formulas,
             view=view,
             truncated=committed.truncated,
             units=self.source.units(),
@@ -195,10 +207,22 @@ class AnalysisSession:
         view = replace(self._view_state(), scope=scope)
         return self._revision(snapshot.revision.generation, self.source.draft(), view)
 
-    def _build(self, generation: int, draft: Draft, view: ViewState) -> Snapshot:
-        revision = self._revision(generation, draft, view)
-        stats = self.analysis.statistics
-        names = {f.id: f.name for f in self.analysis.formulas}
+    def _build(
+        self,
+        generation: int,
+        draft: Draft,
+        view: ViewState,
+        analysis: AnalysisSpec | None = None,
+    ) -> Snapshot:
+        """Compute one result from ``analysis``, a copy nobody else changes.
+
+        May run in a worker thread: it reads the settings only from the copy,
+        so a setting changed meanwhile belongs to the next computation.
+        """
+        analysis = analysis or self.analysis.model_copy(deep=True)
+        revision = self._revision(generation, draft, view, analysis)
+        stats = analysis.statistics
+        names = {f.id: f.name for f in analysis.formulas}
 
         def resolve(refs) -> list[str]:
             resolved = [r.ref if r.kind == "source" else names.get(r.ref) for r in refs]
@@ -206,7 +230,7 @@ class AnalysisSession:
 
         return Snapshot(
             revision,
-            build_plot(revision, self.analysis),
+            build_plot(revision, analysis),
             summarize_revision(
                 revision,
                 resolve(stats.fields) or None,
@@ -214,6 +238,8 @@ class AnalysisSession:
                 stats.percentiles,
             ),
             view,
+            analysis=analysis,
+            read_at=self.last_refresh,
         )
 
     async def touch(self) -> None:
@@ -253,11 +279,16 @@ class AnalysisSession:
             computed = self._wanted
             self.generation += 1
             generation = self.generation
-            draft, view = self.source.draft(), self._view_state()
+            # Everything the computation uses is fixed here, on the event
+            # loop: the editor's draft and view, and a copy of the settings.
+            analysis = self.analysis.model_copy(deep=True)
+            draft, view = self.source.draft(), self._view_state(analysis)
             if len(self.committed.rows) > _BUILD_IN_THREAD_ABOVE:
-                snapshot = await run.io_bound(self._build, generation, draft, view)
+                snapshot = await run.io_bound(
+                    self._build, generation, draft, view, analysis
+                )
             else:
-                snapshot = self._build(generation, draft, view)
+                snapshot = self._build(generation, draft, view, analysis)
             if snapshot is None and not self.ended and not core.app.is_stopping:
                 # The worker call was abandoned because the caller that owned
                 # it was cancelled. The request is still unanswered: whoever is

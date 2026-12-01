@@ -117,6 +117,9 @@ Use that entry as the GitHub release notes. Published changelogs contain version
   **Export CSV**. Both report how many rows they held.
 - Report snapshots record how many loaded rows they show and which search,
   column filters or row limit applied.
+- An export made while a changed formula, filter or scope is still being
+  recomputed holds the result on screen with the settings it was computed
+  with, not the old values beside the new formula.
 - The report chart builder with its **Generate** button is replaced by Analyze.
 
 ### Sample database

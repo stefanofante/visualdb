@@ -246,24 +246,28 @@ async def test_quick_filter_changes_on_a_large_result_cost_two_computations(
     await session.refresh()
     built: list[str] = []
     original = session._build
-    first_may_finish = threading.Event()
+    first_started, first_may_finish = threading.Event(), threading.Event()
 
-    def counting(generation, draft, view):
+    def counting(generation, draft, view, analysis):
         built.append(view.search)
         if len(built) == 1:
-            first_may_finish.wait(10)  # the first computation is a slow one
-        return original(generation, draft, view)
+            first_started.set()
+            first_may_finish.wait(30)  # the first computation is a slow one
+        return original(generation, draft, view, analysis)
 
     monkeypatch.setattr(session, "_build", counting)
     shown: list[str] = []
     session.subscribe(lambda s: shown.append(s.snapshot.view.search))
 
-    # Ten changes while the first computation is still running.
-    requests = []
-    for number in range(10):
+    # The first change starts a computation, which is held in its worker thread.
+    source.view = ViewState(search="0")
+    requests = [asyncio.create_task(session.touch())]
+    assert await asyncio.to_thread(first_started.wait, 30)
+    # Nine more changes arrive while it is still running.
+    for number in range(1, 10):
         source.view = ViewState(search=str(number))
         requests.append(asyncio.create_task(session.touch()))
-        await asyncio.sleep(0.01)
+        await asyncio.sleep(0)
     assert built == ["0"] and shown == []
     first_may_finish.set()
     await asyncio.gather(*requests)
@@ -279,7 +283,7 @@ async def test_quick_filter_changes_on_a_large_result_cost_two_computations(
     source.view = ViewState(search="3")
     first = asyncio.create_task(session.touch())
     second = asyncio.create_task(session.touch())
-    await asyncio.sleep(0.01)
+    await asyncio.sleep(0)  # both have started; neither has finished
     first.cancel()
     await second
     assert session.snapshot.view.search == "3"

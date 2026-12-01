@@ -298,6 +298,12 @@ where stated limit, what the requirements leave open.
 - The revision is copied when the user chooses a format. The file is written
   from that copy, so a filter, an edit or a reread during the export cannot
   produce a file that mixes two results.
+- An export is the result on screen at that moment, whole. Rows, calculated
+  columns with their expressions, filters, scope, preview status, statistics
+  and percentiles all come from one computation: each computed result keeps
+  the analysis settings it was computed with. While a changed setting is still
+  being recomputed, the export holds the previous result with its previous
+  settings, never the old values beside the new formula.
 - HTML and Excel snapshots carry a description (analysis, source, scope and
   count, saved data or preview, search, column filters, sort, row limit, each
   calculated column with its expression and its count of invalid rows, units,
