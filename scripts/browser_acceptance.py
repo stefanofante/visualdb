@@ -111,7 +111,7 @@ class App:
         self._tmp = tempfile.TemporaryDirectory(
             prefix="dbvisual-acceptance-", ignore_cleanup_errors=True
         )
-        root = Path(self._tmp.name)
+        root = Path(self._tmp.name).resolve()  # long path names, as the app shows
         self.data_dir = root / "userdata"
         self.data_dir.mkdir()
         self.database = root / "shop.db"
@@ -269,9 +269,63 @@ def check_form_real_conflict_keeps_the_draft(app: App, page, expect) -> None:
     ]
 
 
+def check_connection_create_edit_reopen_remove(app: App, page, expect) -> None:
+    """M10: a connection profile survives edit and reopening, and is removed on request."""
+    second = app.database.with_name("second.db")
+    con = sqlite3.connect(second)
+    con.execute("create table invoice (id integer primary key)")
+    con.commit()
+    con.close()
+
+    open_page(page, f"{app.url}/connections")
+    page.get_by_role("button", name="New connection").click()
+    editor = page.get_by_role("dialog").filter(has=page.get_by_label("Connection name"))
+    editor.get_by_label("Database file", exact=True).fill(str(second))
+    editor.get_by_label("Connection name").fill("Invoices")
+    editor.get_by_role("button", name="Test", exact=True).click()
+    expect(editor.get_by_role("status")).to_have_text("Connection succeeded.")
+    editor.get_by_role("button", name="Save", exact=True).click()
+    expect(page.get_by_text("Invoices", exact=True)).to_be_visible()
+
+    # A duplicate name is refused and the dialog keeps what was typed.
+    page.get_by_role("button", name="New connection").click()
+    editor = page.get_by_role("dialog").filter(has=page.get_by_label("Connection name"))
+    editor.get_by_label("Database file", exact=True).fill(str(second))
+    editor.get_by_label("Connection name").fill("Invoices")
+    editor.get_by_role("button", name="Save", exact=True).click()
+    expect(editor.get_by_role("status")).to_contain_text("already in use")
+    editor.get_by_role("button", name="Cancel").click()
+
+    # Edit: rename, save, reload the page and browse the schema.
+    page.get_by_role("button", name="Edit connection Invoices").click()
+    editor = page.get_by_role("dialog").filter(has=page.get_by_label("Connection name"))
+    expect(editor.get_by_label("Database file", exact=True)).to_have_value(str(second))
+    editor.get_by_label("Connection name").fill("Invoices 2026")
+    editor.get_by_role("button", name="Save", exact=True).click()
+    expect(page.get_by_text("Invoices 2026", exact=True)).to_be_visible()
+    open_page(page, f"{app.url}/connections")
+    card = page.locator(".q-card").filter(has_text="Invoices 2026")
+    card.get_by_role("button", name="Browse schema").click()
+    schema = page.get_by_role("dialog").filter(has_text="Schema")
+    expect(schema.get_by_text("invoice", exact=True)).to_be_visible()
+    schema.get_by_role("button", name="Close").click()
+
+    # Remove: cancel keeps it, confirm removes it; the database file stays.
+    page.get_by_role("button", name="Remove connection Invoices 2026").click()
+    confirm = page.get_by_role("dialog").filter(has_text="Remove connection")
+    confirm.get_by_role("button", name="Cancel").click()
+    expect(page.get_by_text("Invoices 2026", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Remove connection Invoices 2026").click()
+    confirm = page.get_by_role("dialog").filter(has_text="Remove connection")
+    confirm.get_by_role("button", name="Remove connection").click()
+    expect(page.get_by_text("Invoices 2026", exact=True)).to_have_count(0)
+    assert second.exists()
+
+
 CHECKS: list[Callable] = [
     check_form_time_fields_save_and_persist,
     check_form_real_conflict_keeps_the_draft,
+    check_connection_create_edit_reopen_remove,
 ]
 
 

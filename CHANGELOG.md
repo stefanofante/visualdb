@@ -48,6 +48,11 @@ Use that entry as the GitHub release notes. Published changelogs contain version
 - When a CSV import fails after its table was created, undo the table on MySQL,
   MariaDB and Oracle too, and say whether the statement or the data failed.
 
+- Keep a connection and its stored credentials consistent when the system
+  keychain or the settings database fails: a failed create or edit leaves the
+  previous connection working, and a removal names any credential it could not
+  delete.
+
 ### Security
 
 - Prevent SQL run on DuckDB connections from reading or writing other files and

@@ -174,6 +174,11 @@ allow. It has no accounts and no login; the "identity" email is self-declared.
 - **Secrets** (database passwords, file passphrases, LLM API keys, webhook URLs, REST token
   digests) go to the OS keychain, or to a `cryptography.Fernet`-encrypted vault when no
   keychain is available. They are never written to the metadata store or the logs.
+- A connection profile and its credentials live in two stores without a common
+  transaction. `app/connection_profiles.py` orders the writes and undoes the first when
+  the second fails: after a failed create or edit the previous profile, with its previous
+  credentials, still opens and the operation can be retried; a removal deletes the profile
+  first and names any credential it could not delete from the keychain.
   Attachments, snapshots and the metadata store itself are ordinary unencrypted files in
   the per-user data directory.
 - **Encrypted local file databases** (optional): SQLite via **SQLCipher** (`PRAGMA key`; requires
