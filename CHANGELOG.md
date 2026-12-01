@@ -11,8 +11,6 @@ Use that entry as the GitHub release notes. Published changelogs contain version
   saving a sheet. Keep PostgreSQL identity in Settings and add menu status help.
 - Resize the data/analysis layout and inspect formulas against keyed input rows.
   Show chart columns, calculations, contributor rows and exclusions from one revision.
-- Replace the financial demo with Sales, costs and margins, independent purchases
-  and a Discount impact notebook. Preserve existing personal examples on upgrade.
 - Preserve CSV destination values, decimal precision and fractional times, reject
   superseded previews and compile ordinary MySQL text columns correctly.
 - Remove internal development reports/plans and keep verification artifacts external.
@@ -24,8 +22,8 @@ Use that entry as the GitHub release notes. Published changelogs contain version
   and provide keyboard-accessible navigation and a Close menu action.
 - Show connection fields for the chosen database type. Catch missing paths,
   invalid SQLite files during Test, and duplicate connection names.
-- Move PostgreSQL identity into an expandable section and ask for confirmation
-  before removing a saved connection. Database selects the sole saved file connection
+- Ask for confirmation before removing a saved connection.
+  Database selects the sole saved file connection
   automatically and links to Connections when none have been saved.
 - Update in-app Help for opening database files, importing CSV, reviewing edits
   and using the side menu. Document which filters saved views and report snapshots
@@ -112,8 +110,8 @@ Use that entry as the GitHub release notes. Published changelogs contain version
 - A saved analysis keeps the search, column filters, sort order and selected
   rows, and shows them again when you choose it by name.
 - A chart names the categories it leaves out because they have no value.
-- Click a bar, point or line to open the settings of its series and keep a
-  label on that point.
+- Click a chart value to see the source rows and columns used to calculate it.
+  From its details, open **Series settings** to pin a label to the point.
 - On a large result, quick changes of filter lead to one recomputation with the
   latest state instead of one per change. The report search box filters when
   typing pauses.
@@ -137,12 +135,17 @@ Use that entry as the GitHub release notes. Published changelogs contain version
 ### Sample database
 
 - **Sample database** in the side menu sets up an editable copy of
-  `DBVisual_Demo.sqlite`, its connection and five examples, offline. Later
+  `DBVisual_Demo.sqlite`, its connection and examples, offline. Later
   clicks reopen the same copy with your changes.
-- Each example has **Open** and **Show data**: measured T20, room treatment
-  with editable formulas, optical filters and calibration, a portfolio, and a
-  notebook that screens spectra for candidate tonal components. Synthetic data
-  and the workbook-derived case are labelled.
+- **Sales, costs and margins** shows revenue by sales area and gross margin by
+  product. A separate report shows purchases by supplier area. In the **Discount
+  impact** notebook, change the discount and rerun the calculation to see how
+  many additional units would recover the original gross margin. Existing personal
+  examples are preserved on upgrade.
+- Use **Open** or **Show data** to explore measured T20, room treatment with editable
+  formulas, optical filters and calibration, or the notebook that screens spectra
+  for candidate tonal components. Synthetic data and the workbook-derived case
+  are labelled.
 
 ### Notebooks
 

@@ -39,3 +39,5 @@ jobs:
           python -m pip install playwright
           python -m playwright install chromium
           python scripts/browser_acceptance.py --browser chromium
+      - name: Check release workflows in Chromium
+        run: python scripts/browser_release.py
