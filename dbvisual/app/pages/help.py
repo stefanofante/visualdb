@@ -84,6 +84,7 @@ _NAV = """
   <h4>Features</h4>
   <a href="#views">Saved views</a>
   <a href="#snapshots">Snapshots</a>
+  <a href="#rest-api">Local REST API</a>
   <a href="#webhooks">Webhooks</a>
   <a href="#rls">Row-level security</a>
   <a href="#ai">AI assistant</a>
@@ -104,10 +105,17 @@ its tables, build an editable sheet or create a report.</p>
 <p><strong>Windows:</strong> open Start, type <strong>DBVisual</strong> and select
 the app. The installer creates the shortcut in the Start menu.
 <strong>Mac:</strong> open DBVisual in Applications.</p>
-<p>The first screen is <strong>Connections</strong>. “No saved connections”
-means you are ready to add your first database. Use <strong>Menu</strong> at the top left
-to show or hide the navigation. Choose <strong>Sheet</strong> to work with records
-or <strong>Database</strong> to create tables and import CSV files.</p>
+<p>Start in <strong>Connections</strong>. If you see “No saved connections”,
+choose one of the two procedures below to create a database or open an existing file.</p>
+<p>Use <strong>Menu</strong> at the top left if the side menu is hidden. It highlights
+your current section. Choose <strong>Database</strong> to manage tables or import CSV,
+<strong>Sheet</strong> to edit records, or <strong>Report</strong> to read them.
+To close the menu, click <strong>Close menu</strong> or press <kbd>Esc</kbd> while
+the menu has focus.</p>
+<p>Open <strong>Help</strong> from the header while you work. In a narrow window,
+expand <strong>Guide topics</strong> to jump to a section. <strong>Back to app</strong>
+closes Help and returns to your open page with your entries intact.
+If you opened <code>/help</code> directly, it takes you to Connections.</p>
 
 <h3 id="create-db">Create a database</h3>
 <ol>
@@ -116,7 +124,8 @@ or <strong>Database</strong> to create tables and import CSV files.</p>
   <li>Enter a <strong>File name</strong> such as <em>Practice</em>. Keep the
   suggested folder, enter another folder path or use <strong>Choose folder</strong>
   in the desktop app. DBVisual adds the file extension if you omit it.</li>
-  <li>Click <strong>Create</strong>. Your new connection appears in the list.
+  <li>Click <strong>Create</strong>. If a file already has that name, choose a new name.
+  Your new connection appears in the list.
   From <strong>Database</strong> you can create a table or import a CSV.</li>
 </ol>
 <h3 id="sqlite">Open a database file</h3>
@@ -125,11 +134,14 @@ or <strong>Database</strong> to create tables and import CSV files.</p>
   under Documents. Extract the file first if it came in a ZIP archive.</li>
   <li>In <strong>Connections</strong>, choose <strong>New connection</strong>.
   Leave <strong>Database type</strong> on SQLite or choose DuckDB.</li>
-  <li>Click <strong>Browse…</strong>, select the database file and click <strong>Open</strong>.
-  The desktop app uses your system file window. In web mode, select a folder or file
-  and click Open. You can also enter the path directly.</li>
-  <li>DBVisual suggests the file name as the connection name. Click <strong>Test</strong>,
-  then <strong>Save</strong>. Click <strong>Browse schema</strong> to see its tables.</li>
+  <li>Click <strong>Browse…</strong>. In the desktop app, select the file in the
+  system file dialog and click <strong>Open</strong>. In web mode, choose a folder
+  under <strong>Folders and files</strong> and click <strong>Open</strong> to enter it.
+  Choose the file and click <strong>Open</strong> again. You can also paste its full
+  path into <strong>Database file</strong>. The file stays in its folder.</li>
+  <li>Keep the suggested <strong>Connection name</strong> or enter a unique name.
+  Click <strong>Test</strong>. After “Connection succeeded.”, click <strong>Save</strong>.
+  On the connection card, click <strong>Browse schema</strong> to see its tables.</li>
 </ol>
 
 <h3 id="csv">Import a CSV file</h3>
@@ -145,7 +157,11 @@ or <strong>Database</strong> to create tables and import CSV files.</p>
   appears in the database. The original CSV stays in its folder.</li>
 </ol>
 <h3>Work with the data</h3>
-<p>To view imported rows, create a <a href="#reports">report</a>. To edit an existing
+<p>CSV import creates a table without a primary key. To see the imported rows, choose
+<strong>Report</strong>, then <strong>New report</strong>. Enter a report name. Select the connection,
+the imported table and its columns in <strong>Query builder</strong>. Save the
+report, open it and click <strong>Load data</strong>.</p>
+<p>To edit an existing
 table that has a primary key, open <a href="#sheets">Sheet</a> and choose
 <strong>New sheet</strong>. Choose or name an application, select the connection,
 table and columns, then save and open your sheet.</p>
@@ -162,24 +178,25 @@ Applications and open it from there. Both desktop packages include Python.</p>
 
 <section id="overview">
 <h2>Overview</h2>
-<p>Everything is generated from a single <strong>query-spec</strong> (a JSON
-specification of a main table, its columns and related tables). Forms, sheets and
-reports are just different <em>renders</em> of that spec:</p>
+<p>Connect once, then use the same database in several sheets, forms and reports.</p>
 <ul>
-  <li><strong>Connection</strong> - how to reach a target database (credentials are
-  stored as secrets, never in clear text).</li>
+  <li><strong>Connection</strong> - the file or server that holds your data.</li>
   <li><strong>Application</strong> - a logical group of definitions.</li>
   <li><strong>Definition</strong> - one saved form, sheet or report bound to a
   connection.</li>
 </ul>
-<p>Golden rule: writes happen <strong>only</strong> on the main table; related
-(lookup) columns are read-only.</p>
+<p>A sheet or form edits one main table. Related columns show lookup values.
+A <a href="#masterdetail">master-detail editor</a> can save changes in several
+linked tables together.</p>
+<p>On a list of sheets, forms, reports or master-detail editors, the trash icon
+immediately deletes the saved definition and its associated views and webhook
+settings. The underlying database tables stay in place.</p>
 </section>
 
 <section id="concepts">
 <h2>Key concepts</h2>
 <ul>
-  <li><strong>Main table</strong>: the only writable table of a definition.</li>
+  <li><strong>Main table</strong> holds the records you edit in a sheet or form.</li>
   <li><strong>Related tables</strong>: read-only lookups joined for display.</li>
   <li><strong>Optimistic locking</strong>: if a record changed since you loaded it,
   saving stops. Review the conflicting fields and choose which values to keep.</li>
@@ -206,7 +223,8 @@ to.</p>
       <li><span class="hlp-btn">Browse schema</span> - lists tables, columns
       (type/nullable/PK) and foreign keys.</li>
       <li><span class="hlp-btn">Remove connection</span> (trash icon) - asks for confirmation before removing the connection
-      and its stored password.</li>
+      and its stored credentials. Sheets, forms and reports that use the connection
+      lose access. The database file stays in place.</li>
     </ul>
   </li>
 </ul>
@@ -228,25 +246,24 @@ to.</p>
   <li><span class="hlp-btn">Save</span> - stores the connection.</li>
   <li><span class="hlp-btn">Cancel</span> - closes without saving.</li>
 </ul>
-<div class="hlp-note">The RLS connection must use a role that is <strong>not</strong>
-superuser and <strong>not</strong> the table owner, otherwise PostgreSQL bypasses
-row-level security.</div>
+<p>See <a href="#rls">Row-level security</a> for the role and policy settings.</p>
 </section>
 
 <section id="dbconfig">
-<h2>Database configuration (per dialect)</h2>
-<p>Select the dialect in <strong>New connection</strong>, then enter the corresponding details.</p>
+<h2>Database configuration</h2>
+<p>In <strong>New connection</strong>, choose the <strong>Database type</strong>.
+The fields change with your selection.</p>
 <table>
-  <tr><th>Dialect</th><th>Connection details</th></tr>
-  <tr><td>SQLite</td><td>Full path to the database file.</td></tr>
-  <tr><td>DuckDB</td><td>Full path to the database file; enter the passphrase for an encrypted database.</td></tr>
+  <tr><th>Database type</th><th>Connection details</th></tr>
+  <tr><td>SQLite</td><td>Use <strong>Browse…</strong> to select an existing database file.</td></tr>
+  <tr><td>DuckDB</td><td>Use <strong>Browse…</strong> to select the file. Enter a passphrase only if the database is encrypted.</td></tr>
   <tr><td>PostgreSQL</td><td>Host, port (usually 5432), database, username and password.</td></tr>
   <tr><td>MySQL / MariaDB</td><td>Host, port (usually 3306), database, username and password.</td></tr>
   <tr><td>SQL Server</td><td>Host, port (usually 1433), database, username and password.
   Install a compatible ODBC driver on the computer.</td></tr>
   <tr><td>Oracle</td><td>Host, port (usually 1521), service or database, username and password.</td></tr>
-  <tr><td>SQLite encrypted (SQLCipher)</td><td>File path and passphrase. Requires a source
-  installation with a SQLCipher driver; the standard installers omit this optional driver.</td></tr>
+  <tr><td>SQLite encrypted (SQLCipher)</td><td>Select the file with <strong>Browse…</strong>
+  and enter its passphrase. This requires a build with the optional SQLCipher driver.</td></tr>
 </table>
 <p>Click <strong>Test</strong> to check the details, then <strong>Save</strong>.</p>
 </section>
@@ -257,7 +274,9 @@ row-level security.</div>
 change composes SQL and shows it for review; nothing runs automatically.</p>
 <h3>Top controls</h3>
 <ul>
-  <li><strong>Connection</strong> select - pick which database to inspect.</li>
+  <li>If you have no saved connections, follow <strong>Add a connection to open
+  a database</strong>. If your only saved connection is a file database, its tables
+  appear automatically. Otherwise choose a database under <strong>Connection</strong>.</li>
   <li><span class="hlp-btn">Create table</span> - opens the create-table dialog.</li>
   <li><span class="hlp-btn">Import CSV</span> - create a table from a CSV file.</li>
   <li><span class="hlp-btn">Relationship diagram</span> - a Mermaid diagram of
@@ -282,8 +301,9 @@ change composes SQL and shows it for review; nothing runs automatically.</p>
 </ul>
 <h3>Create table dialog</h3>
 <ul>
-  <li><strong>Table name</strong>, then one row per column: <strong>Column</strong>,
-  type, <strong>PK</strong>, <strong>NOT NULL</strong>.</li>
+  <li>Enter the <strong>Table name</strong> and define each column's name and type.
+  To identify records for editing, tick <strong>PK</strong> on the primary key
+  column. Tick <strong>NOT NULL</strong> on any column that requires a value.</li>
   <li><span class="hlp-btn">Add column</span> - adds a column row.</li>
   <li><span class="hlp-btn">Generate with AI</span> - describe the table and let the
   AI propose the DDL (optional; needs the AI assistant enabled).</li>
@@ -314,21 +334,30 @@ add or drop a foreign key via ALTER.</div>
 </ul>
 <h3>Sheet editor - top bar</h3>
 <ul>
-  <li><span class="hlp-btn">Save</span> - saves all edits in one transaction.</li>
+  <li><span class="hlp-btn">Save</span> opens <strong>Review pending changes</strong>.
+  Check the rows to be added, changed or deleted. Choose <strong>Save changes</strong>
+  to commit them together or <strong>Keep editing</strong> to return to the grid.</li>
   <li><span class="hlp-btn">Views</span> - save/load/delete
   <a href="#views">saved views</a>.</li>
   <li><span class="hlp-btn">Webhook</span> - configure
   <a href="#webhooks">webhooks</a>.</li>
-  <li><span class="hlp-btn">Back</span> - returns to the sheet list.</li>
+  <li>Finish saving before using <span class="hlp-btn">Back</span> or opening
+  another section from the menu. Leaving the editor can discard pending edits.</li>
 </ul>
+<h3 id="query-filters">Filters and pages in sheets and forms</h3>
+<p>Open <strong>Query settings</strong> to define which fields to filter. Enter
+the requested values, choose <strong>Rows per page</strong> and click
+<strong>Apply filters</strong>. Use the page arrows to fetch more rows. Sheet search,
+totals and exports work on the loaded page. To abandon pending changes, use
+<strong>Discard edits</strong> and confirm.</p>
 <h3>Grid toolbar</h3>
 <ul>
-  <li><strong>Search</strong> - quick filter across rows.</li>
-  <li><span class="hlp-btn">Add row</span> (plus) - inserts a new empty row.</li>
-  <li><span class="hlp-btn">Delete selected</span> (trash) - removes selected
-  rows (attachments cascade).</li>
-  <li><span class="hlp-btn">Copy (TSV)</span> - copies the grid as tab-separated
-  values for Excel.</li>
+  <li><strong>Search</strong> narrows the rows shown on this page.</li>
+  <li><span class="hlp-btn">Add row</span> (plus) starts an empty row.</li>
+  <li><span class="hlp-btn">Delete selected</span> (trash) marks rows for deletion
+  when you save.</li>
+  <li><span class="hlp-btn">Copy (TSV)</span> copies all rows on the loaded page,
+  including rows hidden by a grid filter, as tab-separated values for Excel.</li>
   <li><span class="hlp-btn">Paste from Excel (TSV)</span> - opens a dialog to paste
   cells; tick <em>First row is a header</em> if needed, then
   <span class="hlp-btn">Import</span>.</li>
@@ -354,12 +383,17 @@ read-only. If someone else changed a row, the save is refused. Review the origin
   <li>Chevrons (&lt; &gt;) - previous / next record. The counter shows
   <em>Record N of M</em> (or <em>(new)</em>).</li>
   <li><span class="hlp-btn">New</span> - start a blank record.</li>
-  <li><span class="hlp-btn">Save</span> - validates and saves (optimistic
-  locking).</li>
-  <li><span class="hlp-btn">Delete</span> - deletes the current record
-  (attachments cascade).</li>
+  <li><span class="hlp-btn">Save</span> validates the record and opens a review.
+  <span class="hlp-btn">Delete</span> opens the review for deleting the current
+  record. Choose <strong>Save changes</strong> to confirm or <strong>Keep editing</strong>
+  to return to the form.</li>
+  <li><strong>Form layout</strong> sets the row and width of each field. Fields
+  on the same row can share up to 12 columns and stack vertically in a narrow window.</li>
+  <li>Use <a href="#query-filters">filters and page controls</a> to choose the records
+  to work with. The record counter shows your position within the loaded page.</li>
   <li><span class="hlp-btn">Webhook</span> - configure webhooks.</li>
-  <li><span class="hlp-btn">Back</span> - returns to the form list.</li>
+  <li>Save before using <span class="hlp-btn">Back</span> or leaving the editor
+  through the menu.</li>
 </ul>
 <p>Fields honor defaults, typed inputs, <em>available values</em> (label differs
 from stored value), per-field validation, cross-field submit rules and conditional
@@ -368,7 +402,7 @@ form rules (show/hide/enable). Attachment fields upload/download files.</p>
 
 <section id="reports">
 <h2>Reports (read-only)</h2>
-<p>Route <code>/reports</code>. Reports never write to the database.</p>
+<p>Choose <strong>Report</strong> in the side menu to build a read-only view of your data.</p>
 <h3>List page</h3>
 <ul>
   <li><span class="hlp-btn">New report</span>, then <span class="hlp-btn">Open</span>
@@ -420,6 +454,9 @@ atomically.</p>
 </ul>
 <h3>Editor toolbar</h3>
 <ul>
+  <li>Use <strong>Save all</strong> before choosing another master record, starting a
+  new one or leaving the editor. Those actions can discard unsaved master and detail
+  changes.</li>
   <li>Chevrons - previous / next master record.</li>
   <li><span class="hlp-btn">New master</span> - blank master.</li>
   <li><span class="hlp-btn">Save all</span> - commits master and all details in one
@@ -430,13 +467,23 @@ atomically.</p>
 
 <section id="applications">
 <h2>Applications</h2>
-<p>Route <code>/applications</code>. A placeholder overview of your logical groups;
-applications are created inline when you save a sheet/form/report.</p>
+<p>An application groups related sheets, forms and reports. The Applications page
+currently shows “Coming soon”. To create a group, choose <strong>New sheet</strong>,
+<strong>New form</strong> or <strong>New report</strong>, enter its name under
+<strong>...or new application</strong> and save the definition. Choose the same
+application for other items you want to group with it.</p>
 </section>
 
 <section id="settings">
 <h2>Settings</h2>
-<p>Route <code>/settings</code>. The single place for configuration.</p>
+<h3 id="rest-api">Local REST API</h3>
+<p>Choose an <strong>Application</strong> and click <strong>Issue or rotate token</strong>.
+Copy the application ID and bearer token before closing the dialog. The token lets
+a client read and change that application's definitions. Issuing another token replaces
+the old one. <strong>Revoke token</strong> disables access for that application.
+For endpoints and examples, see the
+<a href="https://github.com/stefanofante/visualdb/blob/master/docs/rest-api.md"
+target="_blank" rel="noopener noreferrer">REST API reference</a>.</p>
 <h3>AI</h3>
 <ul>
   <li><strong>Enable AI</strong> (off by default), <strong>Provider</strong>,
@@ -461,18 +508,20 @@ applications are created inline when you save a sheet/form/report.</p>
 
 <section id="about">
 <h2>About</h2>
-<p>Route <code>/about</code>. Product description, author, credits, license and
-links to the ST-LINE site, the online manual and the source code.</p>
+<p>Open <strong>About</strong> in the side menu to check the version you are
+running. The page also lists the author, credits, license and project links.</p>
 </section>
 
 <section id="views">
 <h2>Saved views</h2>
-<p>Sheets and reports can save named <strong>views</strong> (search, grouping and
-column configuration) from the <span class="hlp-btn">Views</span> dialog:</p>
+<p><span class="hlp-btn">Views</span> saves the search text and grouping for a sheet
+or report. A report view also saves the subtotal field, aggregation and group sort
+order. Individual column filters, widths and sort order are outside the saved view.</p>
 <ul>
-  <li><strong>Private</strong> - visible only to the current identity.</li>
-  <li><strong>Shared</strong> - visible to everyone.</li>
-  <li><strong>Locked</strong> - immutable until unlocked.</li>
+  <li><strong>Private</strong> lists the view under the current identity. A view
+  saved with an empty identity is visible when the identity is empty.</li>
+  <li><strong>Shared</strong> makes the view visible to all identities on this installation.</li>
+  <li><strong>Locked</strong> protects the saved view from changes and deletion.</li>
   <li><span class="hlp-btn">Save current</span> stores the current configuration;
   <span class="hlp-btn">Load</span> applies a view; the trash icon deletes it.</li>
 </ul>
@@ -480,10 +529,14 @@ column configuration) from the <span class="hlp-btn">Views</span> dialog:</p>
 
 <section id="snapshots">
 <h2>Snapshots (point-in-time)</h2>
-<p>From a report, <span class="hlp-btn">Snapshot HTML</span> and
-<span class="hlp-btn">Snapshot Excel</span> freeze the current (filtered/grouped)
-rows into portable files saved in the <code>snapshots/</code> folder of the user
-data directory:</p>
+<p>Click <strong>Load data</strong> to run the report with its parameters.
+<span class="hlp-btn">Snapshot HTML</span> and <span class="hlp-btn">Snapshot Excel</span>
+save a copy in the <code>snapshots/</code> folder in the user data directory and
+start a download.
+The files use the report's search text and grouping settings. Rows hidden by an
+individual column filter are still included, and sorting a grid column does not
+reorder the snapshot. To restrict what you share, use report parameters or the
+report search and check the exported file.</p>
 <ul>
   <li><strong>HTML</strong> - a single self-contained file (no database needed),
   including group subtotals.</li>
@@ -510,19 +563,24 @@ non-blocking HTTP POST (JSON) calls on create/update/delete.</p>
 
 <section id="rls">
 <h2>Row-level security (PostgreSQL)</h2>
-<p>RLS is delegated to PostgreSQL policies. dbvisual only passes the current
-identity in the session setting <code>app.current_user_email</code>. Enable it per definition
-(Postgres only) and set the identity email in Connections or Settings.</p>
-<div class="hlp-note">The connection role must be non-superuser and not the table
-owner, or PostgreSQL bypasses RLS.</div>
+<p>For a sheet or form with <strong>Row-level security</strong> enabled, enter
+an email in <strong>Connections → PostgreSQL identity</strong> or in Settings.
+DBVisual requires a value to open the editor. Anyone using this installation can
+change the email. DBVisual passes it to PostgreSQL as <code>app.current_user_email</code>
+without verifying who entered it.</p>
+<p>PostgreSQL enforces the table's policies using the connection role. Use a
+role subject to those policies. Superusers and roles with <code>BYPASSRLS</code>
+bypass them. A table owner normally does too unless the table has
+<code>FORCE ROW LEVEL SECURITY</code> enabled.</p>
 </section>
 
 <section id="ai">
 <h2>AI assistant (optional, off by default)</h2>
-<p>Turns natural language into <strong>read-only</strong> SQL for reports, using a
-provider you choose (Claude / OpenAI / Gemini / DeepSeek) with your own API key
-(stored as a secret). The generated SQL is always shown for review and validated as
-read-only; it is never executed automatically.</p>
+<p>In <strong>New report</strong>, choose <strong>Custom SQL (read-only)</strong>,
+select a connection and use <strong>Generate with AI</strong> to draft a query.
+Review the SQL before saving the report. In <strong>Database → Create table</strong>,
+the same button drafts SQL that can change the database schema. Read the SQL and
+confirm in the review dialog to execute it.</p>
 <div class="hlp-note">When using the AI, the database structure (table and column
 names) and your request are sent to the chosen cloud provider. Per-token cost is on
 you.</div>
@@ -531,12 +589,13 @@ you.</div>
 <section id="security">
 <h2>Security &amp; data folder</h2>
 <ul>
-  <li>All queries use bound parameters (no SQL injection); writes only on the main
-  table; lookup columns are read-only.</li>
-  <li>Secrets (passwords, passphrases, API keys, webhook URLs) are never stored in
-  clear text - they live in the OS keyring or an encrypted fallback vault.</li>
-  <li>The metadata store, attachments, secrets vault and <code>snapshots/</code>
-  folder live in the user data directory shown in Settings.</li>
+  <li>DBVisual uses the database permissions of its saved connection.
+  Choose a database role with the privileges needed for the work.</li>
+  <li>DBVisual stores passwords, passphrases, API keys and webhook URLs in the
+  OS keyring or in an encrypted local vault.</li>
+  <li><strong>Settings → General</strong> shows the user data folder. It holds
+  application definitions, attachments and report snapshots. HTML and Excel
+  snapshots can be read by anyone who has the file.</li>
 </ul>
 </section>
 
@@ -550,12 +609,18 @@ installation and launch instructions in the repository README.</p>
 <section id="faq">
 <h2>Troubleshooting / FAQ</h2>
 <ul>
+  <li><strong>Where is Browse… if my dialog says “Database / file path”?</strong>
+  In the v1.2.1.0 desktop release, open <strong>New connection</strong>,
+  enter a <strong>Name</strong>, choose SQLite or DuckDB under <strong>Dialect</strong>
+  and paste the existing file's full path into <strong>Database / file path</strong>.
+  Click <strong>Test</strong>, then <strong>Save</strong>. The <strong>About</strong>
+  page shows your version.</li>
   <li><strong>Test connection fails with a missing driver</strong> - install the
   driver required for your database (see <a href="#dbconfig">Database configuration</a>).</li>
   <li><strong>Another user changed a row.</strong> Compare the original value, your edit
   and the current database value. Choose which value to keep, then retry the save.</li>
-  <li><strong>RLS does not filter anything</strong> - set the identity email and make
-  sure the Postgres role is non-superuser / non-owner.</li>
+  <li><strong>RLS does not filter rows.</strong> Check the database role, the table's
+  policies and the identity set on this installation. See <a href="#rls">Row-level security</a>.</li>
   <li><strong>Encrypted SQLite is unavailable.</strong> The standard installer supports
   ordinary SQLite files. See <a href="#dbconfig">Database configuration</a> for SQLCipher.</li>
   <li><strong>Where are my files?</strong> Your SQLite database stays at the path in
