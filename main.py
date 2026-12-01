@@ -16,11 +16,21 @@ import sys
 
 if __name__ in {"__main__", "__mp_main__"}:
     multiprocessing.freeze_support()
-    # Windowed Windows applications have no console. Uvicorn inspects both streams.
+    # A windowed Windows build has no console, and Uvicorn inspects both
+    # streams. Keep errors readable anyway: send them to a log file in the user
+    # data folder (the one shown in Settings), falling back to the null device.
     if sys.stdout is None:
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
     if sys.stderr is None:
-        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+        try:
+            from dbvisual.app.app_settings import data_dir
+
+            log_path = data_dir() / "dbvisual.log"
+            if log_path.exists() and log_path.stat().st_size > 1_000_000:
+                log_path.unlink()  # keep the file from growing without bound
+            sys.stderr = open(log_path, "a", encoding="utf-8", buffering=1)
+        except OSError:
+            sys.stderr = open(os.devnull, "w", encoding="utf-8")
     from dbvisual.app.cli import main
 
     main()

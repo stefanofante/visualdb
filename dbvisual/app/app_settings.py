@@ -1,13 +1,21 @@
-"""Generic local app settings (Phase: Settings page).
+"""Local application settings stored in ``settings.json``.
 
-Small key/value helpers over the same local ``settings.json`` used by the AI and
-identity modules — a single settings file, not a parallel config system. Secrets
-never live here (they stay in :class:`SecretStore`).
+Small key/value helpers over the one settings file shared by the startup mode,
+the AI configuration and the identity email. Secrets never live here (they stay
+in :class:`~dbvisual.meta.secrets.SecretStore`).
+
+A settings file that cannot be parsed must not stop the application: it is set
+aside as ``settings.json.corrupt-<timestamp>`` for inspection and defaults are
+used, because the launcher reads the file before any window exists to report an
+error in.
 """
 
 from __future__ import annotations
 
 import json
+import logging
+import os
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +25,7 @@ from platformdirs import user_data_dir
 from dbvisual.meta.local_files import atomic_write
 
 _APP_NAME = "dbvisual"
+logger = logging.getLogger("dbvisual.settings")
 
 
 def data_dir(data_dir: str | Path | None = None) -> Path:
@@ -35,13 +44,36 @@ def _settings_path(dir_override: str | Path | None = None) -> Path:
 
 
 def load_settings(dir_override: str | Path | None = None) -> dict[str, Any]:
+    """Return all settings; an unreadable file is set aside and yields ``{}``."""
     path = _settings_path(dir_override)
-    if not path.exists():
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
         return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict):
-        raise ValueError("Invalid settings file.")
+    try:
+        data = json.loads(text)
+        if not isinstance(data, dict):
+            raise ValueError("The settings file does not hold a JSON object.")
+    except ValueError as exc:  # JSONDecodeError is a ValueError
+        _set_aside(path, exc)
+        return {}
     return data
+
+
+def _set_aside(path: Path, reason: Exception) -> None:
+    """Rename a damaged settings file so it can be recovered by hand."""
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup = path.with_name(f"{path.name}.corrupt-{stamp}")
+    try:
+        os.replace(path, backup)
+    except OSError:
+        logger.exception("Could not set aside the damaged settings file %s", path)
+        return
+    logger.error(
+        "Settings file was unreadable (%s); kept as %s and defaults are in use.",
+        reason,
+        backup.name,
+    )
 
 
 def get_setting(
@@ -56,7 +88,10 @@ def set_setting(key: str, value: Any, dir_override: str | Path | None = None) ->
     update_settings({key: value}, dir_override)
 
 
-def update_settings(values, dir_override=None):
+def update_settings(
+    values: dict[str, Any], dir_override: str | Path | None = None
+) -> None:
+    """Merge ``values`` into the settings file under a cross-process lock."""
     path = _settings_path(dir_override)
     with FileLock(str(path) + ".lock", timeout=10):
         data = load_settings(dir_override)
