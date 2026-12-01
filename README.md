@@ -412,10 +412,11 @@ installers, push the commit to `release` or select `release` when running the
 ## Full specification
 
 The authoritative specification lives in [docs/spec.md](docs/spec.md).
-The [next-release requirements](docs/live-analysis.md) and
-[implementation plan](docs/plans/live-analysis.md) cover live charts, SQLite
-formulas and local Python notebooks. The plan includes the implementation prompt
-and acceptance checks.
+[Live analysis, notebooks and the sample database](docs/live-analysis.md) lists
+the requirements LA-01 to LA-14 delivered in 1.2.2.0 and the decisions taken
+while implementing them; the [plan](docs/plans/live-analysis.md) holds the
+acceptance checks. [Verification](docs/verification.md) records which checks
+ran on which platform, and what is still to be verified on installed packages.
 
 ---
 

@@ -234,6 +234,52 @@ async def test_scope_and_filters_come_from_the_editor(app_loop) -> None:
     assert _values(session) == [10]
 
 
+@pytest.mark.anyio
+async def test_quick_filter_changes_on_a_large_result_cost_two_computations(
+    app_loop, monkeypatch
+) -> None:
+    rows = Rows(
+        ["id", "value"], [{"id": i, "value": i % 10} for i in range(1, 6001)]
+    )  # above the size computed in a worker thread
+    source = ScriptedSource(rows)
+    session = AnalysisSession(source, AnalysisSpec(name="A"))
+    await session.refresh()
+    built: list[str] = []
+    original = session._build
+
+    def counting(generation, draft, view):
+        built.append(view.search)
+        return original(generation, draft, view)
+
+    monkeypatch.setattr(session, "_build", counting)
+    shown: list[str] = []
+    session.subscribe(lambda s: shown.append(s.snapshot.view.search))
+
+    # Ten changes while the first computation is still running.
+    requests = []
+    for number in range(10):
+        source.view = ViewState(search=str(number))
+        requests.append(asyncio.create_task(session.touch()))
+        await asyncio.sleep(0)
+    await asyncio.gather(*requests)
+
+    # One computation was under way and one more followed, with the last state.
+    assert built[-1] == "9" and len(built) <= 3, built
+    assert shown == ["9"]  # superseded results were never shown
+    # Everyone who asked got the result of the latest state.
+    assert session.snapshot.view.search == "9"
+    assert [r["value"] for r in session.snapshot.revision.rows[:2]] == [9, 9]
+
+    # A caller that is cancelled does not take the result away from the others.
+    source.view = ViewState(search="3")
+    first = asyncio.create_task(session.touch())
+    second = asyncio.create_task(session.touch())
+    await asyncio.sleep(0)
+    first.cancel()
+    await second
+    assert session.snapshot.view.search == "3"
+
+
 # -- timed rereads, commits, lifetime ------------------------------------------
 
 
@@ -415,7 +461,10 @@ def test_deleting_an_analysis_and_a_definition_that_is_gone(user_data) -> None:
 def test_the_first_chart_uses_a_number_by_a_category_and_never_the_key() -> None:
     rows = Rows(
         ["id", "city", "amount"],
-        [{"id": 1, "city": "Rome", "amount": 2.5}, {"id": 2, "city": "Pisa", "amount": 4}],
+        [
+            {"id": 1, "city": "Rome", "amount": 2.5},
+            {"id": 2, "city": "Pisa", "amount": 4},
+        ],
     )
     chart = default_analysis(rows, ["id"], "Analysis 1").chart
     assert chart.type == "column" and chart.x == FieldRef.source("city")

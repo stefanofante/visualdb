@@ -284,6 +284,10 @@ where stated limit, what the requirements leave open.
   retried at the next interval.
 - A report's grid follows a reread of its analysis, keeping its column filters
   and sort order.
+- A result above 5,000 rows is computed in a worker thread. While one result
+  is being computed, further changes lead to a single recomputation with the
+  latest state, and a result superseded meanwhile is not shown.
+  [Measurements on 100,000 rows](performance.md#live-analysis-on-100000-rows).
 
 ### Exports of the displayed result (LA-10)
 

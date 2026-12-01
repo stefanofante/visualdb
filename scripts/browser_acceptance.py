@@ -85,6 +85,13 @@ ids = {
         ),
     ),
 }
+from dbvisual.core.queryspec import Filter, Param
+readings = build_queryspec(md, "reading", ["station", "level", "taken"], [])
+readings.params.append(Param(name="first_id", type="integer", label="First id", default=1))
+readings.filters.append(
+    Filter(column=next(c for c in readings.columns if c.name == "id"), op="ge", param="first_id")
+)
+ids["readings"] = save("sheet", "Readings", SheetSpec(connection_id=cid, spec=readings))
 print(" ".join(f"{k}={v}" for k, v in ids.items()))
 """
 
@@ -101,7 +108,19 @@ insert into employee values
     (4,'Dee',2,'2024-04-05','10:15','2024-04-05T06:07:08',=1+1),
     (5,'Eve',3,'2024-05-06','11:45:30','2024-05-06 07:08:09',500.00),
     (6,'=cmd',1,'2024-06-07','12:00:00','2024-06-07 08:09:10',750.10);
+create table reading(id integer primary key, station text not null,
+    level numeric(8,2) not null, taken date not null);
+with recursive n(i) as (select 1 union all select i + 1 from n where i < 120)
+insert into reading
+select i, case i % 3 when 0 then 'north' when 1 then 'south' else 'east' end,
+       (i * 7) % 50 + 0.5, date('2026-01-01', '+' || i || ' day')
+from n;
 """.replace("=1+1", "4000.00")
+
+
+def reading(number: int) -> tuple[str, float]:
+    """Station and level of reading ``number``, by the rule of the schema above."""
+    return ("north", "south", "east")[number % 3], (number * 7) % 50 + 0.5
 
 
 class App:
@@ -380,6 +399,9 @@ def check_date_and_time_pickers_write_iso_values(app: App, page, expect) -> None
     page.locator(".q-date__calendar-item").get_by_text("15", exact=True).click()
     expect(page.get_by_label("hired", exact=True)).to_have_value("2024-01-15")
     page.keyboard.press("Escape")
+    # The popup closes with a transition: wait until it is gone, or the next
+    # calendar would be on the page together with this one.
+    expect(page.locator(".q-date")).to_have_count(0)
 
     # DATETIME: the date popup changes the day and keeps the time of day.
     field("updated").get_by_text("event", exact=True).click()
@@ -388,6 +410,7 @@ def check_date_and_time_pickers_write_iso_values(app: App, page, expect) -> None
         "2024-01-20T03:04:05"
     )
     page.keyboard.press("Escape")
+    expect(page.locator(".q-date")).to_have_count(0)
 
     # TIME: the clock popup changes the hour and keeps minutes and seconds.
     field("shift").get_by_text("schedule", exact=True).click()
@@ -509,7 +532,7 @@ def check_live_analysis_follows_the_editor_in_two_windows(app: App, page, expect
         '.ag-center-cols-container .ag-row[row-index="0"] .ag-cell[col-id="salary"]'
     )
     cell.dblclick()
-    page.keyboard.press("Control+A")
+    page.keyboard.press("ControlOrMeta+A")
     page.keyboard.type("2000.5")
     page.keyboard.press("Enter")
     expect(_status(panel)).to_contain_text("Preview")
@@ -678,7 +701,7 @@ def check_analysis_exports_the_rows_shown(app: App, page, expect) -> None:
         '.ag-center-cols-container .ag-row[row-index="0"] .ag-cell[col-id="salary"]'
     )
     cell.dblclick()
-    page.keyboard.press("Control+A")
+    page.keyboard.press("ControlOrMeta+A")
     page.keyboard.type("2000.5")
     page.keyboard.press("Enter")
     expect(_status(panel)).to_contain_text("Preview")
@@ -819,7 +842,7 @@ def check_notebook_runs_cells_and_reviews_a_write(app: App, page, expect) -> Non
 
     # The page stayed usable meanwhile, and variables survived the interrupt.
     cells.nth(0).locator(".cm-content").click()
-    page.keyboard.press("Control+A")
+    page.keyboard.press("ControlOrMeta+A")
     page.keyboard.type("print('still', kept)")
     page.keyboard.press("Shift+Enter")
     expect(page.get_by_text("still 42")).to_be_visible()
@@ -959,7 +982,7 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
     )
     expect(cell).to_have_text("0.02")  # marble, 500 Hz
     cell.dblclick()
-    page.keyboard.press("Control+A")
+    page.keyboard.press("ControlOrMeta+A")
     page.keyboard.type("0.12")
     page.keyboard.press("Enter")
     expect(_status(panel)).to_contain_text("Preview")
@@ -1010,6 +1033,404 @@ def app_sqlite(path: Path, statement: str) -> list[tuple]:
         connection.close()
 
 
+_GRID_IDS = """
+(arg) => {
+  const wrapper = document.querySelector('.ag-root-wrapper').closest('[id^="c"]');
+  const api = window.getElement(Number(wrapper.id.slice(1))).api;
+  if (arg && arg.filter !== undefined) api.setFilterModel(arg.filter);
+  if (arg && arg.select) api.forEachNode(n => n.setSelected(arg.select.includes(n.data.id)));
+  const rows = [];
+  api.forEachNodeAfterFilterAndSort(node => rows.push(node.data.id));
+  return rows;
+}
+"""
+
+
+def _choose(page, scope, label: str, option: str) -> None:
+    """Pick ``option`` in the select labelled ``label`` inside ``scope``."""
+    scope.get_by_label(label, exact=True).click()
+    page.get_by_role("option", name=option, exact=True).click()
+    expect_closed = page.get_by_role("listbox")
+    expect_closed.wait_for(state="hidden")
+
+
+def _export(app: App, page, item: str) -> Path:
+    entry = page.get_by_role("button", name=item, exact=True)
+    if not entry.is_visible():
+        page.get_by_role("button", name="Export rows").click()
+    with page.expect_download() as started:
+        entry.click()
+    target = app.data_dir / "downloads" / started.value.suggested_filename
+    started.value.save_as(target)
+    return target
+
+
+def check_scopes_agree_in_grid_statistics_chart_notebook_and_exports(
+    app: App, page, expect
+) -> None:
+    """LA-02: 120 rows on three pages; every consumer shows the rows of the scope."""
+    from openpyxl import load_workbook
+
+    # What the user asks for: readings from 11 on, station north, level above 20.
+    matching = [
+        n for n in range(11, 121) if reading(n)[0] == "north" and reading(n)[1] > 20
+    ]
+    on_page_two = [n for n in matching if 61 <= n <= 110]  # ids 61..110
+    chosen = [n for n in on_page_two if n % 2 == 0][:3]
+    assert (len(matching), len(on_page_two), chosen) == (23, 9, [78, 84, 90])
+
+    open_page(page, f"{app.url}/sheets/{app.ids['readings']}")
+    expect(page.get_by_text("Page 1 · 50 rows.")).to_be_visible()
+    page.get_by_label("First id", exact=True).fill("11")  # a typed parameter
+    page.get_by_role("button", name="Apply filters").click()
+    expect(page.locator('.ag-row[row-index="0"] .ag-cell[col-id="id"]')).to_have_text("11")
+    page.get_by_role("button", name="Next page").click()
+    expect(page.get_by_text("Page 2 · 50 rows.")).to_be_visible()
+    page.get_by_placeholder("Search...").fill("north")  # search
+    level = {"level": {"filterType": "number", "type": "greaterThan", "filter": 20}}
+    shown = page.evaluate(_GRID_IDS, {"filter": level, "select": chosen})  # column filter
+    assert shown == on_page_two, shown  # the grid: page 2 of the filtered query
+
+    page.get_by_role("button", name="Analyze", exact=True).click()
+    panel = page.locator(".dbv-analysis")
+    expected = {
+        "All filtered rows": (matching, f"All filtered rows · {len(matching)} rows"),
+        "Current page": (
+            on_page_two,
+            f"Current page · {len(on_page_two)} rows of {len(matching)} matching",
+        ),
+        "Selected rows": (
+            chosen,
+            f"Selected rows · {len(chosen)} rows of {len(matching)} matching",
+        ),
+    }
+    for scope, (ids, description) in expected.items():
+        _choose(page, panel, "Rows analysed", scope)
+        expect(_status(panel)).to_contain_text(description)
+        total = sum(reading(n)[1] for n in ids)
+
+        # Statistics: number of rows and the sum of the level.
+        panel.get_by_role("tab", name="Statistics").click()
+        row = panel.get_by_role("row").filter(
+            has=page.get_by_role("cell", name="level", exact=True)
+        ).first
+        expect(row).to_contain_text(f"{total:,.4f}".rstrip("0").rstrip("."))
+        cells = row.get_by_role("cell").all_inner_texts()
+        assert cells[2] == cells[3] == str(len(ids)), (scope, cells)
+
+        # Chart: one bar per station; only north is left, with the same sum.
+        panel.get_by_role("tab", name="Charts").click()
+        with page.expect_download() as started:
+            panel.get_by_role("button", name="Chart data (CSV)").click()
+        points = list(
+            csv.DictReader(Path(started.value.path()).open(encoding="utf-8-sig"))
+        )
+        drawn = {p["x"]: (float(p["y"]), int(p["n"])) for p in points}
+        assert drawn == {"north": (total, len(ids))}, (scope, points)
+
+        # Tabular exports: the same keys in the same order.
+        with _export(app, page, "Rows (CSV)").open(encoding="utf-8-sig", newline="") as f:
+            table = list(csv.reader(f))
+        assert [int(r[0]) for r in table[1:]] == ids, (scope, "csv")
+        book = load_workbook(_export(app, page, "Snapshot (Excel)"))
+        cells = [[c.value for c in r] for r in book["Snapshot"].iter_rows()]
+        assert [r[0] for r in cells[1:]] == ids, (scope, "xlsx")
+        about = {r[0].value: r[1].value for r in book["About"].iter_rows()}
+        assert about["Rows"] == description and about["Search"] == "north", about
+        assert about["Column filters"] == "level > 20", about
+        html = _export(app, page, "Snapshot (HTML)").read_text(encoding="utf-8")
+        assert [int(n) for n in re.findall(r"<tr><td>(\d+)</td>", html)] == ids
+
+    # Notebook input: the three scopes, read through dbv from the same analysis.
+    with page.context.expect_page() as opened:
+        panel.get_by_role("button", name="Open in another window").click()
+    other = opened.value
+    other.wait_for_load_state()
+    session = other.url.rsplit("/", 1)[1]
+    other.close()
+    _notebook_file(
+        app,
+        "Scopes",
+        {"kind": "sheet", "definition_id": int(app.ids["readings"])},
+        "for scope in ('all', 'page', 'selected'):\n"
+        "    t = dbv.read(scope)\n"
+        "    print(scope, t.scope, [r['id'] for r in t])\n"
+        "print('default', dbv.read().scope)",
+    )
+    notebook = page.context.new_page()
+    open_page(notebook, f"{app.url}/notebooks/Scopes?session={session}")
+    expect(notebook.get_by_text("(live analysis)")).to_be_visible()
+    notebook.get_by_role("button", name="Run all").click()
+    expect(notebook.get_by_text("default selected")).to_be_visible(timeout=60_000)
+    printed = notebook.get_by_text("default selected").inner_text()
+    lines = dict(line.split(" ", 1) for line in printed.splitlines() if " " in line)
+    assert lines["all"] == f"all {matching}", lines
+    assert lines["page"] == f"page {on_page_two}", lines
+    assert lines["selected"] == f"selected {chosen}", lines
+    notebook.close()
+
+    # Another page of the grid: the whole-result figures do not move.
+    _choose(page, panel, "Rows analysed", "All filtered rows")
+    page.get_by_role("button", name="Previous page").click()
+    expect(page.get_by_text("Page 1 · 50 rows.")).to_be_visible()
+    expect(_status(panel)).to_contain_text(f"All filtered rows · {len(matching)} rows")
+
+
+def _chart_points(page, panel) -> dict[str, float]:
+    with page.expect_download() as started:
+        panel.get_by_role("button", name="Chart data (CSV)").click()
+    rows = csv.DictReader(Path(started.value.path()).open(encoding="utf-8-sig"))
+    return {row["x"]: float(row["y"]) for row in rows}
+
+
+def check_live_data_through_edit_discard_save_conflict_and_outage(
+    app: App, page, expect
+) -> None:
+    """LA-03: groups follow a draft, a discard, a save, a conflict, a failed reread."""
+
+    def grid_cell(row: int, column: str):
+        return page.locator(
+            f'.ag-center-cols-container .ag-row[row-index="{row}"] .ag-cell[col-id="{column}"]'
+        )
+
+    def type_into(row: int, column: str, text: str) -> None:
+        grid_cell(row, column).dblclick()
+        page.keyboard.press("ControlOrMeta+A")
+        page.keyboard.type(text)
+        page.keyboard.press("Enter")
+
+    def discard() -> None:
+        page.get_by_role("button", name="Discard edits").click()
+        page.get_by_role("dialog").get_by_role("button", name="Discard changes").click()
+
+    open_page(page, f"{app.url}/sheets/{app.ids['sheet']}")
+    expect(page.get_by_text("Page 1 · 6 rows.")).to_be_visible()
+    page.get_by_role("button", name="Analyze", exact=True).click()
+    panel = page.locator(".dbv-analysis")
+    expect(_status(panel)).to_contain_text("All filtered rows · 6 rows")
+    panel.get_by_label("Reread every (s)").fill("1")
+    panel.get_by_label("Reread every (s)").press("Tab")
+    _choose(page, panel, "X axis / category", "department_id")
+    _choose(page, panel, "Value", "salary")
+    saved = {"1": 4751.35, "2": 6000.25, "3": 500.0}
+    assert _chart_points(page, panel) == saved
+
+    # An unsaved edit moves Ann from department 1 to department 3.
+    type_into(0, "department_id", "3")
+    expect(_status(panel)).to_contain_text("Preview")
+    assert _chart_points(page, panel) == {"1": 3750.85, "2": 6000.25, "3": 1500.5}
+    assert app.sql("select department_id from employee where id = 1") == [(1,)]
+    discard()
+    expect(_status(panel)).not_to_contain_text("Preview")
+    assert _chart_points(page, panel) == saved
+
+    # A successful save: the figures stay and are no longer a preview.
+    type_into(4, "salary", "600.5")
+    expect(_status(panel)).to_contain_text("Preview")
+    page.get_by_role("button", name="Save", exact=True).click()
+    page.get_by_role("dialog").get_by_role("button", name="Save changes").click()
+    expect(_status(panel)).not_to_contain_text("Preview")
+    assert app.sql("select salary from employee where id = 5") == [(600.5,)]
+    saved["3"] = 600.5
+    assert _chart_points(page, panel) == saved
+
+    # A conflict: someone else moves Ann while this window has her edited.
+    type_into(0, "department_id", "3")
+    app.sql("update employee set department_id = 2 where id = 1")
+    page.get_by_role("button", name="Save", exact=True).click()
+    page.get_by_role("dialog").get_by_role("button", name="Save changes").click()
+    conflict = page.get_by_role("dialog").filter(
+        has_text="Resolve changes made by another user"
+    )
+    expect(conflict).to_be_visible()
+    conflict.get_by_role("button", name="Keep editing").click()
+    assert app.sql("select department_id from employee where id = 1") == [(2,)]
+    expect(_status(panel)).to_contain_text("Preview")  # the draft is still there
+    assert _chart_points(page, panel)["3"] == 1601.0  # 600.5 + Ann's 1000.50
+    discard()
+    # After the discard the analysis shows what the other user saved.
+    expect(_status(panel)).not_to_contain_text("Preview")
+    moved = {"1": 3750.85, "2": 7000.75, "3": 600.5}
+    assert _chart_points(page, panel) == moved
+
+    # A save the database refuses is rolled back as a whole.
+    type_into(1, "salary", "2222.25")  # valid
+    type_into(2, "department_id", "99")  # no such department
+    page.get_by_role("button", name="Save", exact=True).click()
+    page.get_by_role("dialog").get_by_role("button", name="Save changes").click()
+    page.wait_for_timeout(1500)
+    assert app.sql("select salary from employee where id = 2") == [(2000.25,)]
+    assert app.sql("select department_id from employee where id = 3") == [(1,)]
+    page.keyboard.press("Escape")
+    expect(_status(panel)).to_contain_text("Preview")
+    discard()
+    expect(_status(panel)).not_to_contain_text("Preview")
+    assert _chart_points(page, panel) == moved
+
+    # The database stops answering: the last result stays, marked Stale; then
+    # it answers again and the mark goes away.
+    stale = panel.get_by_text("Stale", exact=True)
+    expect(stale).to_be_hidden()
+    app.sql("alter table employee rename to employee_away")
+    expect(stale).to_be_visible(timeout=15_000)
+    expect(_status(panel)).to_contain_text("could not be reread")
+    assert _chart_points(page, panel) == moved  # the last good result
+    app.sql("alter table employee_away rename to employee")
+    expect(stale).to_be_hidden(timeout=15_000)
+    expect(_status(panel)).not_to_contain_text("could not be reread")
+    app.sql("update employee set department_id = 1 where id = 1")
+    app.sql("update employee set salary = 500 where id = 5")
+
+
+def check_layouts_keyboard_and_a_pinned_label_at_three_widths(
+    app: App, page, expect
+) -> None:
+    """LA-01/LA-09: each layout at 360, 785 and 1366 px; toggles by keyboard; a pin."""
+    url = f"{app.url}/reports/{app.ids['report']}"
+
+    def fits(target) -> bool:
+        return target.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+
+    def legend_shown(target) -> bool:
+        return target.evaluate(
+            """() => {
+              const el = document.querySelector('.nicegui-echart');
+              return getElement(Number(el.id.slice(1))).chart.getOption().legend[0].show;
+            }"""
+        )
+
+    for width, height in ((360, 640), (785, 548), (1366, 768)):
+        page.set_viewport_size({"width": width, "height": height})
+        open_page(page, url)
+        expect(page.get_by_text("6 rows loaded.")).to_be_visible()
+        page.get_by_role("button", name="Analyze", exact=True).click()
+        panel = page.locator(".dbv-analysis")
+        expect(_status(panel)).to_contain_text("All filtered rows · 6 rows")
+        chart = panel.locator(".nicegui-echart canvas").first
+        expect(chart).to_be_visible()
+        grid = page.locator(".dbv-data")
+        back = panel.get_by_role("button", name="Back to data")
+        expect(back).to_be_visible()
+        if width <= 1100:
+            # The analysis takes the page; the data is one button away.
+            expect(grid).to_be_hidden()
+        else:
+            expect(grid).to_be_visible()  # side by side
+            assert chart.bounding_box()["x"] > grid.bounding_box()["x"]
+        assert fits(page), f"horizontal scrolling at {width}px"
+
+        # Chart elements by keyboard only: open, move to Legend, switch it off.
+        assert legend_shown(page) is True
+        elements = panel.get_by_role("button", name="Chart elements")
+        elements.focus()
+        page.keyboard.press("Enter")
+        legend = page.get_by_role("switch", name="Legend")
+        expect(legend).to_be_visible()
+        # The opened menu takes the focus; Tab then walks through its switches.
+        page.wait_for_function(
+            "() => document.activeElement.getAttribute('role') === 'menu'"
+        )
+        for _ in range(12):
+            if legend.evaluate("el => el === document.activeElement"):
+                break
+            page.keyboard.press("Tab")
+        assert legend.evaluate("el => el === document.activeElement"), "Legend not reachable"
+        page.keyboard.press("Space")
+        expect(legend).to_have_attribute("aria-checked", "false")
+        page.wait_for_function(
+            """() => {
+              const el = document.querySelector('.nicegui-echart');
+              return getElement(Number(el.id.slice(1))).chart.getOption().legend[0].show === false;
+            }"""
+        )
+        page.keyboard.press("Space")
+        expect(legend).to_have_attribute("aria-checked", "true")
+        page.keyboard.press("Escape")
+        expect(legend).to_be_hidden()
+        assert fits(page)
+
+        back.click()  # closes the panel in either layout
+        expect(grid).to_be_visible()
+        expect(panel).to_be_hidden()
+
+        # The separate view at the same width.
+        open_page(page, url)
+        page.get_by_role("button", name="Analyze", exact=True).click()
+        with page.context.expect_page() as opened:
+            page.locator(".dbv-analysis").get_by_role(
+                "button", name="Open in another window"
+            ).click()
+        other = opened.value
+        other.set_viewport_size({"width": width, "height": height})
+        other.wait_for_function("() => window.socket !== undefined && window.socket.connected")
+        expect(other.get_by_text("Live analysis of this report")).to_be_visible()
+        expect(other.locator(".nicegui-echart canvas").first).to_be_visible()
+        assert fits(other), f"the separate view scrolls sideways at {width}px"
+        other.close()
+
+    # A pinned label: click the bar of one person, keep its label, filter the
+    # person out and back in. The label belongs to the record, not the position.
+    page.set_viewport_size({"width": 1366, "height": 768})
+    open_page(page, url)
+    page.get_by_role("button", name="Analyze", exact=True).click()
+    panel = page.locator(".dbv-analysis")
+    expect(_status(panel)).to_contain_text("All filtered rows · 6 rows")
+    _choose(page, panel, "Value", "salary")
+    chart = panel.locator(".nicegui-echart canvas").first
+    expect(chart).to_be_visible()
+    page.wait_for_function(
+        """() => {
+          const el = document.querySelector('.nicegui-echart');
+          const series = getElement(Number(el.id.slice(1))).chart.getOption().series;
+          return series.length > 0 && String(series[0].name).includes('salary');
+        }"""
+    )
+    page.wait_for_timeout(400)  # the bars finish their animation
+    spot = page.evaluate(
+        """() => {
+          const el = document.querySelector('.nicegui-echart');
+          const chart = getElement(Number(el.id.slice(1))).chart;
+          const names = chart.getOption().xAxis[0].data;
+          const index = names.indexOf('Bob');
+          const item = chart.getOption().series[0].data[index];
+          const value = item && item.value !== undefined ? item.value : item;
+          const y = Array.isArray(value) ? value[1] : value;
+          return chart.convertToPixel({seriesIndex: 0}, [index, y / 2]);
+        }"""
+    )
+    chart.click(position={"x": spot[0], "y": spot[1]})
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_role("button", name="Keep a label on this point").click()
+    expect(dialog.get_by_role("button", name="Remove the label from this point")).to_be_visible()
+    dialog.get_by_role("button", name="Close").click()
+
+    def labels() -> dict[str, str]:
+        with page.expect_download() as started:
+            panel.get_by_role("button", name="Chart data (CSV)").click()
+        rows = csv.DictReader(Path(started.value.path()).open(encoding="utf-8-sig"))
+        return {row["x"]: row["label"] for row in rows if row["label"]}
+
+    assert list(labels()) == ["Bob"], labels()
+    # Sort the grid the other way: the label stays on Bob.
+    header = page.locator('.ag-header-cell[col-id="name"]')
+    header.click()
+    header.click()
+    expect(header).to_have_attribute("aria-sort", "descending")
+    assert list(labels()) == ["Bob"], labels()
+    # Filter Bob out: no label is shown, and none moves to another bar.
+    page.evaluate(
+        _GRID_ROWS.replace(
+            "ARG", '{"department_id": {"filterType": "number", "type": "equals", "filter": 1}}'
+        )
+    )
+    expect(_status(panel)).to_contain_text("All filtered rows · 3 rows")
+    assert labels() == {}, labels()
+    # Bring him back: so is his label.
+    page.evaluate(_GRID_ROWS.replace("ARG", "{}"))
+    expect(_status(panel)).to_contain_text("All filtered rows · 6 rows")
+    assert list(labels()) == ["Bob"], labels()
+
+
 CHECKS: list[Callable] = [
     check_form_time_fields_save_and_persist,
     check_form_real_conflict_keeps_the_draft,
@@ -1024,6 +1445,9 @@ CHECKS: list[Callable] = [
     check_saved_analysis_restores_its_view,
     check_notebook_runs_cells_and_reviews_a_write,
     check_sample_database_examples_open_and_run,
+    check_scopes_agree_in_grid_statistics_chart_notebook_and_exports,
+    check_live_data_through_edit_discard_save_conflict_and_outage,
+    check_layouts_keyboard_and_a_pinned_label_at_three_widths,
 ]
 
 

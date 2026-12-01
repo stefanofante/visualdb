@@ -163,7 +163,9 @@ def import_notebook(
             "This is not a notebook file: it is not UTF-8 text."
         ) from exc
     notebook = from_ipynb(text)
-    stem = Path(file_name or "Notebook").name
+    # Keep the last part of a path written with either kind of separator,
+    # whatever the system this runs on.
+    stem = re.split(r"[\\/]", file_name or "Notebook")[-1]
     if stem.lower().endswith(EXTENSION):
         stem = stem[: -len(EXTENSION)]
     stem = re.sub(r"[^\w .\-]", " ", stem, flags=re.UNICODE).strip(" ._-") or "Notebook"

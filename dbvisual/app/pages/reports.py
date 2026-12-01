@@ -188,9 +188,11 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
                         label, value=None if default is None else str(default)
                     ).classes("w-48")
 
+        # ``debounce``: the grid and the analysis follow when typing pauses,
+        # instead of redrawing a large result at every key.
         search = (
             ui.input(placeholder="Search in the report...")
-            .props("dense clearable")
+            .props("dense clearable debounce=250")
             .classes("w-72")
         )
         with (

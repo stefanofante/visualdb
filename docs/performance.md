@@ -49,6 +49,40 @@ Windows 11, Python 3.14.6, SQLite 3.50.4, one million rows, 1 December 2026.
   PostgreSQL and Oracle; PyMySQL and pyodbc offer no thread-safe interrupt, so
   there the operation stops when the server answers.
 
+## Live analysis on 100,000 rows
+
+```sh
+python scripts/measure_live_analysis.py --rows 100000 --browser
+```
+
+A report of 100,000 readings (5 columns) with its analysis: one calculated
+column, statistics per group and a column chart. Windows 11, 32 logical CPUs,
+Python 3.14.6, SQLite 3.50.4, Chromium 159, 1 December 2026. The machine was
+running other work, and repeated runs differed by up to a factor of two; the
+lower figures are given, with the range where it matters.
+
+| What | Result |
+| --- | --- |
+| Query: reread the whole result | 0.2 to 0.3 s |
+| Build: filters, calculated column, statistics, chart | 1.4 to 2.2 s |
+| Peak Python heap of a reread and build | 130 MB |
+| Longest stall of the window during a build | 140 to 180 ms |
+| Ten filter changes 20 ms apart | 1 result shown, after 1.7 to 3.0 s; stall 170 to 270 ms |
+| A reread superseded while the database is still answering | cancelled after about 110 ms; it never replaced the newer result |
+| Browser: load the report with the limit raised to 200,000 | 4.2 s (page, query, grid) |
+| Browser: **Analyze** to the first chart | 3.6 s |
+| Browser: last key of a search to the new row count on the panel | 1.2 to 2.1 s |
+
+- Results above 5,000 rows are computed in a worker thread. While one is being
+  computed, further changes lead to one more computation with the latest state;
+  superseded results are not shown. Before this was done, the ten filter changes
+  above started ten computations and took 11.8 s with a 1.3 s stall.
+- The build is Python code evaluating the calculated column row by row and
+  holds the interpreter lock, which is the stall of 0.15 to 0.3 s. With the
+  default limit of 50,000 rows the figures are about half.
+- The report search box waits 250 ms after the last key before it filters.
+- The navigation menu opened while the panel was recomputing.
+
 ## Not measured
 
 - Server databases. Network latency and server-side cursors change the timings;
