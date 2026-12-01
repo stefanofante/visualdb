@@ -16,8 +16,9 @@ from typing import Any
 from pydantic import BaseModel, Field
 from sqlalchemy import Engine, MetaData, Table
 
+from dbvisual.app.database_files import existing_database_path
 from dbvisual.core.compiler import compile_select
-from dbvisual.core.connections import ConnectionConfig, build_engine
+from dbvisual.core.connections import FILE_DIALECTS, ConnectionConfig, build_engine
 from dbvisual.core.crud import ConflictError, Operation, save_master_detail
 from dbvisual.core.introspect import get_primary_key, reflect_schema
 from dbvisual.core.introspect import resolve_table as get_table
@@ -101,11 +102,14 @@ def config_from_connection(
     encryption_key: str | None = None,
 ) -> ConnectionConfig:
     """Build a :class:`ConnectionConfig` from a stored connection row + password."""
+    database = connection.get("database")
+    if database and connection["dialect"] in FILE_DIALECTS:
+        database = existing_database_path(database)
     return ConnectionConfig(
         dialect=connection["dialect"],
         host=connection.get("host"),
         port=connection.get("port"),
-        database=connection.get("database"),
+        database=database,
         username=connection.get("username"),
         password=password,
         query=connection.get("options") or {},

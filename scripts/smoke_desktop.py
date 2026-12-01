@@ -3,10 +3,12 @@
 import argparse
 import os
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.error import URLError
 from urllib.request import urlopen
 
@@ -26,10 +28,32 @@ def check_layout(base_url: str, browser_name: str) -> None:
         for width, height in [(360, 640), (785, 548), (1366, 768)]:
             page.set_viewport_size({"width": width, "height": height})
             page.goto(base_url + "/schema")
-            expect(page.get_by_role("combobox")).to_be_visible()
+            expect(
+                page.get_by_role("combobox").or_(
+                    page.get_by_role("link", name="Add a connection to open a database")
+                )
+            ).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
             page.goto(base_url + "/connections")
+            menu = page.get_by_role("button", name="Menu", exact=True)
+            navigation = page.get_by_role("navigation", name="Main navigation")
+            if width <= 900:
+                menu.click()
+                expect(
+                    navigation.get_by_role("button", name="Close menu")
+                ).to_be_focused()
+                page.keyboard.press("Escape")
+                expect(menu).to_be_focused()
+                expect(menu).to_have_attribute("aria-expanded", "false")
+                menu.press("Enter")
+            expect(
+                navigation.get_by_role("link", name="Connections")
+            ).to_have_attribute("aria-current", "page")
+            navigation.get_by_role("link", name="Sheet", exact=True).click()
+            expect(page).to_have_url(base_url + "/sheets")
+            page.goto(base_url + "/connections")
+            page.get_by_role("button", name='Expand "PostgreSQL identity"').click()
             identity = page.get_by_label("Current identity", exact=False)
             identity.fill("draft@example.test")
             page.get_by_role("button", name="Help", exact=True).click()
@@ -50,6 +74,59 @@ def check_layout(base_url: str, browser_name: str) -> None:
             expect(back).to_be_in_viewport()
             back.click()
             expect(identity).to_have_value("draft@example.test")
+            page.get_by_role("button", name="New connection").click()
+            editor = page.get_by_role("dialog").filter(
+                has=page.get_by_label("Connection name")
+            )
+            expect(editor.get_by_label("Host", exact=True)).to_be_hidden()
+            editor.get_by_role("button", name="Browse…").click()
+            picker = page.get_by_role("dialog").filter(
+                has=page.get_by_label("Folders and files")
+            )
+            expect(
+                picker.get_by_role("button", name="Open", exact=True)
+            ).to_be_in_viewport()
+            picker.get_by_role("button", name="Cancel").click()
+            expect(picker).to_have_count(0)
+            expect(editor.get_by_label("Database file", exact=True)).to_have_value("")
+            editor.get_by_role("button", name="Cancel").click()
+
+        # Select the actual file through the loopback web picker, including a subfolder.
+        with TemporaryDirectory() as test_folder:
+            folder = Path(test_folder) / "Mario's data"
+            folder.mkdir()
+            path = folder / "Café customers.db"
+            with sqlite3.connect(path) as connection:
+                connection.execute("CREATE TABLE customer (id INTEGER PRIMARY KEY)")
+            connection.close()
+            page.get_by_role("button", name="New connection").click()
+            editor = page.get_by_role("dialog").filter(
+                has=page.get_by_label("Connection name")
+            )
+            editor.get_by_role("button", name="Browse…").click()
+            picker = page.get_by_role("dialog").filter(
+                has=page.get_by_label("Folders and files")
+            )
+            picker.get_by_label("Folder", exact=True).fill(test_folder)
+            picker.get_by_role("button", name="Go", exact=True).click()
+            for item in [folder.name + "/", path.name]:
+                picker.get_by_role("combobox").click()
+                page.get_by_role("option", name=item, exact=True).click()
+                picker.get_by_role("button", name="Open", exact=True).click()
+            expect(editor.get_by_label("Database file", exact=True)).to_have_value(
+                str(path)
+            )
+            expect(editor.get_by_label("Connection name")).to_have_value(path.stem)
+            editor.get_by_role("button", name="Test", exact=True).click()
+            expect(editor.get_by_role("status")).to_have_text("Connection succeeded.")
+            missing = folder / "missing.db"
+            editor.get_by_label("Database file", exact=True).fill(str(missing))
+            editor.get_by_role("button", name="Test", exact=True).click()
+            expect(editor.get_by_role("status")).to_contain_text(
+                "existing database file"
+            )
+            assert not missing.exists()
+            editor.get_by_role("button", name="Cancel").click()
         browser.close()
 
 

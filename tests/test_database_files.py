@@ -44,3 +44,45 @@ def test_file_creation_failure_leaves_no_database(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == []
     with pytest.raises(ValueError, match="file name"):
         create_database_file("duckdb", str(tmp_path), "../practice")
+
+
+def test_moved_saved_database_is_not_recreated(tmp_path):
+    from dbvisual.app.sheet_service import config_from_connection
+
+    missing = tmp_path / "moved.db"
+    with pytest.raises(ValueError, match="existing database"):
+        config_from_connection({"dialect": "sqlite", "database": str(missing)}, None)
+    assert not missing.exists()
+
+
+def test_connection_test_reads_sqlite_catalog(tmp_path):
+    from dbvisual.core.connections import test_connection
+
+    path = tmp_path / "sample.db"
+    path.write_text("A CSV is not a SQLite database")
+    engine = build_engine(ConnectionConfig(dialect="sqlite", database=str(path)))
+    try:
+        assert not test_connection(engine)
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("dialect", ["sqlite", "duckdb", "sqlcipher"])
+def test_native_picker_returns_original_path_or_cancels(tmp_path, monkeypatch, dialect):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from dbvisual.app.components import database_picker
+
+    path = str(tmp_path / "Mario è qui.db")
+    dialog = AsyncMock(side_effect=[(path,), None])
+    monkeypatch.setattr(
+        database_picker.app.native,
+        "main_window",
+        SimpleNamespace(create_file_dialog=dialog),
+    )
+    assert asyncio.run(database_picker.choose_database_file(dialect, path)) == path
+    assert asyncio.run(database_picker.choose_database_file(dialect, path)) is None
+    assert dialog.call_args.kwargs["directory"] == str(tmp_path)
+    assert "All files (*.*)" in dialog.call_args.kwargs["file_types"]

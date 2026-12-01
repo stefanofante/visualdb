@@ -22,6 +22,7 @@ from dbvisual.app.schema_service import (
 from dbvisual.app.sheet_service import get_table, resolve_saved_engine
 from dbvisual.app.shell import frame
 from dbvisual.app.state import get_state
+from dbvisual.core.connections import FILE_DIALECTS
 from dbvisual.core.introspect import (
     detect_foreign_keys,
     get_columns,
@@ -95,8 +96,15 @@ def schema_page() -> None:
         ).classes("text-sm text-gray-500")
 
         conn_select = ui.select(
-            {c["id"]: c["name"] for c in conns}, label="Connection"
+            {c["id"]: c["name"] for c in conns},
+            label="Connection",
+            value=conns[0]["id"]
+            if len(conns) == 1 and conns[0]["dialect"] in FILE_DIALECTS
+            else None,
         ).classes("w-96 max-w-full")
+        if not conns:
+            conn_select.set_visibility(False)
+            ui.link("Add a connection to open a database", "/connections")
         body = ui.column().classes("w-full gap-3")
         ctx: dict[str, Any] = {}
 
@@ -421,3 +429,5 @@ def schema_page() -> None:
             dlg.open()
 
         conn_select.on_value_change(lambda _e: load())
+        if conn_select.value is not None:
+            load()

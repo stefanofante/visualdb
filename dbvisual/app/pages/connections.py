@@ -11,13 +11,20 @@ from typing import Any
 
 from nicegui import app, ui
 from platformdirs import user_documents_path
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from dbvisual.app.database_files import create_database_file
+from dbvisual.app.components.database_picker import choose_database_file
+from dbvisual.app.database_files import create_database_file, existing_database_path
 from dbvisual.app.identity import get_identity, set_identity
+from dbvisual.app.sheet_service import clear_engine_cache, config_from_connection
 from dbvisual.app.shell import frame
 from dbvisual.app.state import get_state
-from dbvisual.core.connections import ConnectionConfig, build_engine, test_connection
+from dbvisual.core.connections import (
+    FILE_DIALECTS,
+    ConnectionConfig,
+    build_engine,
+    test_connection,
+)
 from dbvisual.core.introspect import (
     detect_foreign_keys,
     get_columns,
@@ -130,80 +137,129 @@ def _connection_dialog(on_saved) -> None:
     state = get_state()
     fields: dict[str, Any] = {}
 
-    with ui.dialog() as dialog, ui.card().classes("w-[520px] gap-3"):
+    suggested_name = ""
+    with ui.dialog() as dialog, ui.card().classes("w-[520px] max-w-full gap-3"):
         ui.label("New connection").classes("text-lg font-semibold")
-
-        fields["name"] = ui.input("Name").classes("w-full")
         fields["dialect"] = ui.select(
-            {v: k for k, v in _DIALECTS.items()}, label="Dialect", value="postgresql"
+            {v: k for k, v in _DIALECTS.items()}, label="Database type", value="sqlite"
         ).classes("w-full")
+        fields["name"] = ui.input("Connection name").classes("w-full")
+
+        async def browse() -> None:
+            nonlocal suggested_name
+            dialect = fields["dialect"].value
+            try:
+                browse_button.disable()
+                selected = await choose_database_file(dialect, file_path.value or "")
+            except (OSError, RuntimeError) as exc:
+                report_error(f"Could not open the file browser: {exc}")
+                return
+            finally:
+                browse_button.enable()
+            if selected and fields["dialect"].value == dialect:
+                file_path.set_value(selected)
+                if not fields["name"].value or fields["name"].value == suggested_name:
+                    suggested_name = Path(selected).stem
+                    fields["name"].set_value(suggested_name)
+
+        with ui.row().classes("w-full items-center gap-2") as file_row:
+            file_path = ui.input("Database file").classes("min-w-0 grow")
+            browse_button = ui.button(
+                "Browse…", icon="folder_open", on_click=browse
+            ).props("outline no-caps")
         fields["host"] = ui.input("Host").classes("w-full")
         fields["port"] = ui.number("Port", format="%d").classes("w-full")
-        fields["database"] = ui.input("Database / file path").classes("w-full")
+        fields["database"] = ui.input("Database name").classes("w-full")
         fields["username"] = ui.input("Username").classes("w-full")
         fields["password"] = ui.input("Password", password=True).classes("w-full")
-        fields["passphrase"] = ui.input(
-            "Encrypted file passphrase (SQLCipher / DuckDB)", password=True
-        ).classes("w-full")
-        enc_note = ui.label(
-            "Passphrase used only for encrypted DB files at rest; stored as a secret."
-        ).classes("text-xs text-gray-500")
+        fields["passphrase"] = ui.input("File passphrase", password=True).classes(
+            "w-full"
+        )
+        result = ui.label("").props('role="status"').classes("text-sm")
 
-        def _toggle_enc() -> None:
-            show = fields["dialect"].value in _ENCRYPTED_DIALECTS
-            fields["passphrase"].set_visibility(show)
-            enc_note.set_visibility(show)
+        def report_error(message: str) -> None:
+            result.classes(replace="text-sm text-red-700")
+            result.set_text(message)
 
-        fields["dialect"].on_value_change(lambda _e: _toggle_enc())
-        _toggle_enc()
+        def show_fields() -> None:
+            dialect = fields["dialect"].value
+            local = dialect in FILE_DIALECTS
+            file_row.set_visibility(local)
+            for key in ("host", "port", "database", "username", "password"):
+                fields[key].set_visibility(not local)
+            fields["passphrase"].set_visibility(dialect in _ENCRYPTED_DIALECTS)
+            fields["passphrase"].set_label(
+                "File passphrase (required)"
+                if dialect == "sqlcipher"
+                else "File passphrase (encrypted DuckDB only)"
+            )
 
-        result = ui.label("").classes("text-sm")
+        fields["dialect"].on_value_change(lambda _: show_fields())
+        for field in [*fields.values(), file_path]:
+            field.on_value_change(lambda _: result.set_text(""))
+        show_fields()
 
         def collect() -> tuple[dict[str, Any], str]:
+            dialect = fields["dialect"].value
+            local = dialect in FILE_DIALECTS
+            database = fields["database"].value
+            if local:
+                database = existing_database_path(file_path.value or "")
             data = {
-                "name": fields["name"].value,
-                "dialect": fields["dialect"].value,
-                "host": fields["host"].value,
-                "port": fields["port"].value,
-                "database": fields["database"].value,
-                "username": fields["username"].value,
-                "passphrase": fields["passphrase"].value,
+                "name": (fields["name"].value or "").strip(),
+                "dialect": dialect,
+                "database": database,
+                "host": None if local else fields["host"].value,
+                "port": None if local else fields["port"].value,
+                "username": None if local else fields["username"].value,
+                "passphrase": fields["passphrase"].value
+                if dialect in _ENCRYPTED_DIALECTS
+                else None,
             }
-            return data, fields["password"].value or ""
+            if dialect == "sqlcipher" and not data["passphrase"]:
+                raise ValueError("Enter the passphrase for this encrypted SQLite file.")
+            return data, "" if local else fields["password"].value or ""
 
         def on_test() -> None:
-            data, password = collect()
             try:
+                data, password = collect()
                 engine = build_engine(_to_config(data, password))
                 try:
                     ok = test_connection(engine)
                 finally:
                     engine.dispose()
             except Exception as exc:  # driver missing / bad params
-                result.set_text(f"Error: {exc}")
-                result.classes(replace="text-sm text-red-600")
+                report_error(str(exc))
                 return
             if ok:
                 result.set_text("Connection succeeded.")
                 result.classes(replace="text-sm text-green-600")
             else:
-                result.set_text("Connection failed.")
-                result.classes(replace="text-sm text-red-600")
+                report_error(
+                    "Connection failed. Check the database type, file or server details, and credentials."
+                )
 
         def on_save() -> None:
-            data, password = collect()
-            if not data["name"]:
-                result.set_text("Name is required.")
-                result.classes(replace="text-sm text-red-600")
+            try:
+                data, password = collect()
+                if not data["name"]:
+                    raise ValueError("Enter a name for this connection.")
+                conn_id = state.store.create_connection(
+                    name=data["name"],
+                    dialect=data["dialect"],
+                    host=data["host"] or None,
+                    port=int(data["port"]) if data["port"] else None,
+                    database=data["database"] or None,
+                    username=data["username"] or None,
+                )
+            except IntegrityError:
+                report_error(
+                    "That connection name is already in use. Choose another name."
+                )
                 return
-            conn_id = state.store.create_connection(
-                name=data["name"],
-                dialect=data["dialect"],
-                host=data["host"] or None,
-                port=int(data["port"]) if data["port"] else None,
-                database=data["database"] or None,
-                username=data["username"] or None,
-            )
+            except (ValueError, OSError, SQLAlchemyError) as exc:
+                report_error(str(exc))
+                return
             if password:
                 state.secrets.save_password(conn_id, password)
             if data.get("passphrase") and data["dialect"] in _ENCRYPTED_DIALECTS:
@@ -224,22 +280,14 @@ def _schema_dialog(connection: dict[str, Any]) -> None:
     state = get_state()
     password = state.secrets.get_password(connection["id"])
     encryption_key = state.secrets.get_secret(_enc_secret_key(connection["id"]))
-    config = ConnectionConfig(
-        dialect=connection["dialect"],
-        host=connection.get("host"),
-        port=connection.get("port"),
-        database=connection.get("database"),
-        username=connection.get("username"),
-        password=password,
-        query=connection.get("options") or {},
-        encryption_key=encryption_key,
-    )
-
     with ui.dialog() as dialog, ui.card().classes("w-[720px] h-[560px] gap-3"):
         ui.label(f"Schema — {connection['name']}").classes("text-lg font-semibold")
         body = ui.column().classes("w-full grow overflow-auto")
 
         try:
+            config = config_from_connection(
+                connection, password, encryption_key=encryption_key
+            )
             engine = build_engine(config)
             try:
                 metadata = reflect_schema(engine)
@@ -256,7 +304,9 @@ def _schema_dialog(connection: dict[str, Any]) -> None:
 
         with body:
             if not tables:
-                ui.label("No tables found.")
+                ui.label(
+                    "No tables found. Open Database to create a table or import a CSV."
+                )
             for table in tables:
                 columns = get_columns(metadata, table)
                 fks = detect_foreign_keys(metadata, table)
@@ -319,27 +369,6 @@ def connections_page() -> None:
                     on_click=lambda: _connection_dialog(refresh),
                 ).props("color=primary")
 
-        # Local identity (Phase 8): email passed to Postgres RLS as
-        # app.current_user_email. Empty = RLS inactive.
-        with ui.card().classes("w-full"):
-            with ui.row().classes("w-full items-center gap-2"):
-                ui.icon("badge")
-                email = ui.input(
-                    "Current identity (email for PostgreSQL RLS)",
-                    value=get_identity(),
-                ).classes("grow")
-
-                def _save_identity() -> None:
-                    set_identity(email.value or "")
-                    ui.notify("Identity updated.", type="positive")
-
-                ui.button("Save identity", on_click=_save_identity).props("outline")
-            ui.label(
-                "RLS is delegated to PostgreSQL (the user's SQL policies). The connection "
-                "must use a role that is NOT superuser and NOT the table owner, otherwise "
-                "RLS is bypassed."
-            ).classes("text-xs text-amber-700")
-
         container = ui.column().classes("w-full gap-2")
 
         def refresh() -> None:
@@ -370,16 +399,50 @@ def connections_page() -> None:
                                 ).props("outline size=sm")
                                 ui.button(
                                     icon="delete",
-                                    on_click=lambda c=conn: _delete(c),
-                                ).props("flat color=negative size=sm")
+                                    on_click=lambda c=conn: confirm_remove(c),
+                                ).props(
+                                    'flat color=negative size=sm aria-label="Remove connection"'
+                                ).tooltip("Remove connection")
 
-        def _delete(conn: dict[str, Any]) -> None:
+        async def confirm_remove(conn: dict[str, Any]) -> None:
+            with ui.dialog() as dialog, ui.card().classes("max-w-full"):
+                ui.label(f"Remove connection “{conn['name']}”?").classes(
+                    "text-lg font-semibold"
+                )
+                ui.label(
+                    "Saved sheets, forms and reports that use this connection will lose access. The database itself stays in place."
+                )
+                with ui.row().classes("w-full justify-end"):
+                    ui.button("Cancel", on_click=dialog.close).props("flat autofocus")
+                    ui.button(
+                        "Remove connection", on_click=lambda: dialog.submit(True)
+                    ).props("color=negative")
+            confirmed = await dialog
+            dialog.delete()
+            if not confirmed:
+                return
             state.secrets.delete_password(conn["id"])
             state.secrets.delete_secret(_enc_secret_key(conn["id"]))
             state.store.delete_connection(conn["id"])
-            from dbvisual.app.sheet_service import clear_engine_cache
-
             clear_engine_cache()
             refresh()
 
         refresh()
+
+        with ui.expansion("PostgreSQL identity", icon="badge").classes("w-full"):
+            with ui.row().classes("w-full items-center gap-2"):
+                email = ui.input(
+                    "Current identity (email for PostgreSQL RLS)",
+                    value=get_identity(),
+                ).classes("grow")
+
+                def _save_identity() -> None:
+                    set_identity(email.value or "")
+                    ui.notify("Identity updated.", type="positive")
+
+                ui.button("Save identity", on_click=_save_identity).props("outline")
+            ui.label(
+                "RLS is delegated to PostgreSQL (the user's SQL policies). The connection "
+                "must use a role that is NOT superuser and NOT the table owner, otherwise "
+                "RLS is bypassed."
+            ).classes("text-xs text-amber-700")
