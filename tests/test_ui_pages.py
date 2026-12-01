@@ -134,6 +134,7 @@ _PAGE_MODULES = [
     f"dbvisual.app.pages.{name}"
     for name in (
         "about",
+        "analysis",
         "applications",
         "connections",
         "forms",

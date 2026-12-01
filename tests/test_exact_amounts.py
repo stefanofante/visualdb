@@ -15,6 +15,10 @@ import pytest
 from openpyxl import load_workbook
 from sqlalchemy import text
 
+from dbvisual.app.analysis.charts import build_plot
+from dbvisual.app.analysis.dataset import build_revision
+from dbvisual.app.analysis.model import AnalysisSpec, Chart, FieldRef, Series
+from dbvisual.app.analysis.stats import summarize_revision
 from dbvisual.app.numeric import (
     aggregate,
     exact_sum,
@@ -22,7 +26,7 @@ from dbvisual.app.numeric import (
     rounded,
     to_number,
 )
-from dbvisual.app.pages.reports import _display_row, _echart_option
+from dbvisual.app.pages.reports import _display_row
 from dbvisual.app.report_service import (
     ReportSpec,
     aggregate_summary,
@@ -118,9 +122,23 @@ def test_report_totals_and_subtotals_on_numeric_38_2(ledger) -> None:
     }
     summary = aggregate_summary(rows, category="account", value="amount")
     assert summary["series"][0]["data"] == [CENT, Decimal("10.50")]
-    # Floats appear only in the chart option.
-    option = _echart_option("bar", summary)
-    assert option["series"][0]["data"] == [0.01, 10.5]
+    # Floats appear only in the chart that is drawn.
+    analysis = AnalysisSpec(
+        chart=Chart(
+            type="column",
+            x=FieldRef.source("account"),
+            series=[Series(y=FieldRef.source("amount"))],
+        )
+    )
+    revision = build_revision(rows, fields, key_fields=["id"])
+    plot = build_plot(revision, analysis)
+    assert [d["value"] for d in plot.option["series"][0]["data"]] == [
+        [0, pytest.approx(0.01)],
+        [1, 10.5],
+    ]
+    # The statistics of the same revision keep the exact decimals.
+    overall = summarize_revision(revision, ["amount"])[0].summaries[0]
+    assert overall.sum == Decimal("10.51")
 
     # The grid shows the exact digits of the wide values and plain numbers else.
     shown = [_display_row(r) for r in flatten_group_rows(tree, fields)]

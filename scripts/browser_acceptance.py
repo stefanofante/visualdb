@@ -423,30 +423,121 @@ def _choose(page, expect, label: str, option: str) -> None:
     expect(page.get_by_role("listbox")).to_have_count(0)
 
 
-def check_chart_downloads_as_png(app: App, page, expect) -> None:
-    """The chart toolbar saves the drawn chart as a PNG image."""
+def check_analysis_chart_images_and_data(app: App, page, expect) -> None:
+    """LA-01/LA-10: Analyze opens a chart without a Generate step; PNG, SVG and data export."""
     open_page(page, f"{app.url}/reports/{app.ids['report']}")
     expect(page.get_by_text("6 rows loaded.")).to_be_visible()
-    _choose(page, expect, "Category", "name")
-    _choose(page, expect, "Value", "salary")
-    page.get_by_role("button", name="Generate").click()
-    chart = page.locator(".nicegui-echart canvas").last
-    expect(chart).to_be_visible()
-    page.wait_for_timeout(1200)  # ECharts animates the first draw
+    page.get_by_role("button", name="Analyze", exact=True).click()
+    panel = page.locator(".dbv-analysis")
+    expect(panel.get_by_role("status")).to_contain_text("All filtered rows · 6 rows")
+    for tab in ("Charts", "Statistics", "Formulas"):
+        expect(panel.get_by_role("tab", name=tab)).to_be_visible()
+    chart = panel.locator(".nicegui-echart canvas").first
+    expect(chart).to_be_visible()  # drawn at once: no Generate or Reload
+
+    def download(button: str) -> bytes:
+        with page.expect_download() as started:
+            panel.get_by_role("button", name=button).click()
+        return Path(started.value.path()).read_bytes()
+
+    png = download("Image (PNG)")
+    assert png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) > 2000, len(png)
+    svg = download("Image (SVG)")
+    assert b"<svg" in svg[:300] and b"</svg>" in svg[-20:], svg[:80]
+    rows = list(csv.reader(download("Chart data (CSV)").decode("utf-8-sig").splitlines()))
+    assert rows[0][:3] == ["series", "x", "y"] and len(rows) > 1, rows[:2]
+
+    # The chart toolbar's own "save as image" tool works too.
+    page.wait_for_timeout(800)
     box = chart.bounding_box()
-    # The "Save as image" tool is drawn inside the canvas, at its top right.
-    download = None
+    saved = None
     for inset in (25, 20, 30, 14):
         try:
             with page.expect_download(timeout=3000) as started:
                 chart.click(position={"x": box["width"] - inset, "y": inset})
-            download = started.value
+            saved = started.value
             break
         except Exception:  # noqa: S112 - try the next position
             continue
-    assert download is not None, "the chart's save-as-image tool was not found"
-    data = Path(download.path()).read_bytes()
-    assert data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) > 2000, len(data)
+    assert saved is not None, "the chart's save-as-image tool was not found"
+
+
+def _status(scope) -> object:
+    return scope.get_by_role("status").filter(has_text=re.compile("rows"))
+
+
+def check_live_analysis_follows_the_editor_in_two_windows(app: App, page, expect) -> None:
+    """LA-01/02/03: draft preview, discard, grid filter, external change, closed editor."""
+    open_page(page, f"{app.url}/sheets/{app.ids['sheet']}")
+    expect(page.get_by_text("Page 1 · 6 rows")).to_be_visible()
+    page.get_by_role("button", name="Analyze", exact=True).click()
+    panel = page.locator(".dbv-analysis")
+    expect(_status(panel)).to_contain_text("All filtered rows · 6 rows")
+    panel.get_by_label("Reread every (s)").fill("1")
+    panel.get_by_label("Reread every (s)").press("Tab")
+
+    # A second window: a different browser page on the same live analysis.
+    with page.context.expect_page() as opened:
+        panel.get_by_role("button", name="Open in another window").click()
+    other = opened.value
+    other.wait_for_function("() => window.socket !== undefined && window.socket.connected")
+    expect(other.get_by_text("Live analysis of this sheet")).to_be_visible()
+    expect(_status(other)).to_contain_text("All filtered rows · 6 rows")
+    panel.get_by_role("tab", name="Statistics").click()
+    other.get_by_role("tab", name="Statistics").click()
+    salary = lambda scope: scope.get_by_role("row").filter(  # noqa: E731
+        has=scope.get_by_role("cell", name="salary", exact=True)
+    ).first
+
+    expect(salary(other)).to_contain_text("11,251.6")  # sum of the six salaries
+
+    # Edit a cell without saving: both views show the draft and say Preview.
+    cell = page.locator(
+        '.ag-center-cols-container .ag-row[row-index="0"] .ag-cell[col-id="salary"]'
+    )
+    cell.dblclick()
+    page.keyboard.press("Control+A")
+    page.keyboard.type("2000.5")
+    page.keyboard.press("Enter")
+    expect(_status(panel)).to_contain_text("Preview")
+    expect(_status(other)).to_contain_text("Preview")
+    expect(salary(other)).to_contain_text("12,251.6")
+    assert app.sql("select salary from employee where id = 1") == [(1000.5,)]
+
+    # Discard: the committed figures return and the Preview mark goes away.
+    page.get_by_role("button", name="Discard edits").click()
+    page.get_by_role("dialog").get_by_role("button", name="Discard changes").click()
+    expect(_status(other)).not_to_contain_text("Preview")
+    expect(salary(other)).to_contain_text("11,251.6")
+
+    # A column filter set in the grid narrows what is analysed, in both windows.
+    page.evaluate(
+        _GRID_ROWS.replace(
+            "ARG",
+            '{"department_id": {"filterType": "number", "type": "equals", "filter": 1}}',
+        )
+    )
+    expect(_status(other)).to_contain_text("All filtered rows · 3 rows")
+    expect(_status(panel)).to_contain_text("All filtered rows · 3 rows")
+    expect(salary(other)).to_contain_text("4,751.35")
+
+    # Another program changes a value, same row count: the next reread shows it.
+    app.sql("update employee set salary = 1100.5 where id = 1")
+    expect(salary(other)).to_contain_text("4,851.35", timeout=15_000)
+    expect(other.get_by_text(re.compile(r"Reread at \d\d:\d\d:\d\d"))).to_be_visible()
+
+    # Closing the panel keeps the editor as it was; the other window stays live.
+    panel.get_by_role("button", name="Back to data").click(force=True) if panel.get_by_role(
+        "button", name="Back to data"
+    ).is_visible() else None
+    expect(page.locator(".ag-center-cols-container .ag-row")).to_have_count(3)
+
+    # The editor goes away: the detached window says that the live link ended.
+    open_page(page, f"{app.url}/sheets")
+    expect(other.get_by_text("The live link ended")).to_be_visible(timeout=15_000)
+    other.reload()
+    expect(other.get_by_text("This analysis is no longer live")).to_be_visible()
+    other.close()
 
 
 _GRID_ROWS = """
@@ -521,7 +612,8 @@ CHECKS: list[Callable] = [
     check_menu_asks_before_dropping_a_draft,
     check_date_and_time_pickers_write_iso_values,
     check_relationship_diagram_renders,
-    check_chart_downloads_as_png,
+    check_analysis_chart_images_and_data,
+    check_live_analysis_follows_the_editor_in_two_windows,
     check_exports_match_the_filtered_sorted_grid,
 ]
 

@@ -77,6 +77,7 @@ _NAV = """
   <a href="#sheets">Sheets</a>
   <a href="#form-editor">Forms</a>
   <a href="#reports">Reports</a>
+  <a href="#analysis">Analyze: charts and statistics</a>
   <a href="#masterdetail">Master-detail</a>
   <a href="#applications">Applications</a>
   <a href="#definition">Definition reference</a>
@@ -363,6 +364,8 @@ add or drop a foreign key via ALTER.</div>
   <li><span class="hlp-btn">Save</span> opens <strong>Review pending changes</strong>.
   Check the rows to be added, changed or deleted. Choose <strong>Save changes</strong>
   to commit them together or <strong>Keep editing</strong> to return to the grid.</li>
+  <li><span class="hlp-btn">Analyze</span> - <a href="#analysis">live charts and
+  statistics</a> of the sheet's rows, unsaved edits included.</li>
   <li><span class="hlp-btn">Views</span> - save/load/delete
   <a href="#views">saved views</a>.</li>
   <li><span class="hlp-btn">Webhook</span> - configure
@@ -482,9 +485,103 @@ form starts with one automatic field per column; these settings are added in the
   the column filters and sort order you set.</li>
   <li><span class="hlp-btn">Definition</span> - edit the query and its parameters
   as JSON (<a href="#definition">definition reference</a>).</li>
-  <li>Chart builder: <strong>Type</strong> (Column/Line/Pie),
-  <strong>Category</strong>, <strong>Series</strong>, <strong>Value</strong>,
-  <strong>Aggregate</strong>, then <span class="hlp-btn">Generate</span>.</li>
+  <li><span class="hlp-btn">Analyze</span> - <a href="#analysis">live charts and
+  statistics</a> of the rows loaded. They follow parameters, search, column
+  filters and selection without a Generate step.</li>
+</ul>
+</section>
+
+<section id="analysis">
+<h2>Analyze: live charts and statistics</h2>
+<p><span class="hlp-btn">Analyze</span> on a sheet or a report opens the analysis
+of the rows you are looking at. There is nothing to generate or reload: the
+chart, the statistics and the calculated columns follow the data.</p>
+<h3>Where it opens</h3>
+<ul>
+  <li>Beside the grid on a wide window. On a narrow one it takes the page and
+  <span class="hlp-btn">Back to data</span> returns to the grid.</li>
+  <li><span class="hlp-btn">Open in another window</span> shows the same analysis
+  in a second window (a browser tab in web mode), for example on another monitor.
+  Both show the same result.</li>
+  <li>Opening, closing or moving the analysis never changes the editor: unsaved
+  edits, filters and selection stay as they are.</li>
+</ul>
+<h3>Which rows are analysed</h3>
+<ul>
+  <li>The line under the name always says it, for example
+  <em>All filtered rows · 1,204 rows</em>. <strong>Rows analysed</strong> chooses
+  between <strong>All filtered rows</strong>, <strong>Current page</strong> and
+  <strong>Selected rows</strong>.</li>
+  <li>Parameters, the search box and the column filters and sort order of the
+  grid apply to the analysis as they apply to the grid.</li>
+  <li>On a sheet, an edit you have not saved is included at once and the
+  analysis is marked <strong>Preview</strong>. Save or discard and the mark goes
+  away. A preview is never written to the database and triggers no webhook.</li>
+  <li>When the query has more rows than the row limit, the analysis says that it
+  covers only the rows read.</li>
+</ul>
+<h3>Changes made elsewhere</h3>
+<ul>
+  <li>A save made in DBVisual updates every open analysis at once.</li>
+  <li>Changes made by another program are found by rereading the data every
+  <strong>Reread every (s)</strong> seconds (10 unless you change it; 0 switches
+  it off). The time of the last reread is shown.</li>
+  <li><strong>Stale</strong> means the last reread failed; the previous result
+  stays on screen with the reason and the reread is tried again.</li>
+  <li>Closing the sheet or report ends the link: a separate window then says
+  <em>The live link ended</em>. Reopen the editor and choose the saved analysis.</li>
+</ul>
+<h3>Charts</h3>
+<ul>
+  <li><strong>Chart type</strong>: columns, horizontal bars, line / time series,
+  XY scatter, histogram, pie. <strong>X axis / category</strong>,
+  <strong>Split into series by</strong> and one or more series, each with its
+  <strong>Value</strong> and how it is <strong>summarised</strong> (as is, sum,
+  mean, median, minimum, maximum, count).</li>
+  <li><span class="hlp-btn">Chart elements</span> shows or hides the title,
+  legend, gridlines, data labels, trend lines and error bars, and sets axis
+  titles, units and logarithmic scales.</li>
+  <li>The settings of a series (the gear beside it) hold its legend name, its
+  <strong>trend</strong> (linear, logarithmic, exponential, power, polynomial,
+  moving average, with equation and R²), its <strong>uncertainty</strong> and its
+  <strong>data labels</strong>.</li>
+  <li>The uncertainty of a series always states what it means: a fixed amount, a
+  percentage, a column of the data, lower and upper endpoints, the sample
+  standard deviation, the standard error or a confidence interval of the mean.
+  Standard deviation, standard error and confidence interval need repeated
+  measurements per point; with a single one no bar is drawn and a note says why.</li>
+  <li>Data labels can be shown for all points, the last point, the highest and
+  lowest, or points you choose. A chosen label stays on its record when rows are
+  sorted or filtered.</li>
+</ul>
+<h3>Statistics</h3>
+<p>Count, valid, missing and invalid values, sum, minimum, maximum, mean, median,
+sample standard deviation and the percentiles you list, for the fields you choose
+(all numeric fields when none is chosen), optionally per group. Empty cells are
+counted as missing and never as zero.</p>
+<h3>Formulas</h3>
+<ul>
+  <li><span class="hlp-btn">Add calculated column</span> defines a column from an
+  expression over the fields of a row, with a name and an optional unit. The
+  dialog lists the fields and functions and shows the result on the first rows
+  as you type.</li>
+  <li>A calculated column can be charted, summarised and exported. It is saved
+  with the analysis and never written to your database.</li>
+  <li>An empty input gives an empty result. A division by zero or a value
+  outside a function's domain marks that row as invalid, with the reason.</li>
+  <li><strong>Vary an input</strong> recomputes one calculated column while a
+  single input runs between two values. It shows how the result depends on that
+  input; it is not a statistical interval.</li>
+</ul>
+<h3>Save and export</h3>
+<ul>
+  <li><span class="hlp-btn">Save analysis</span> stores the settings with the
+  sheet or report: no rows are stored. The arrow beside
+  <span class="hlp-btn">Analyze</span> lists the saved analyses, starts a
+  <strong>New analysis</strong> and deletes one.</li>
+  <li><span class="hlp-btn">Chart data (CSV)</span> downloads the points drawn;
+  <span class="hlp-btn">Image (PNG)</span> and <span class="hlp-btn">Image
+  (SVG)</span> download the chart as shown.</li>
 </ul>
 </section>
 

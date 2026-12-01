@@ -76,6 +76,29 @@ Use that entry as the GitHub release notes. Published changelogs contain version
 - Table export writes to a file batch by batch and CSV import streams its rows.
   Both run in the background and can be stopped; a stopped import leaves no table.
 
+### Live analysis
+
+- **Analyze** on sheets and reports opens charts, statistics and calculated
+  columns of the rows shown. They follow parameters, search, column filters,
+  selection and unsaved sheet edits, with no Generate or Reload step. Unsaved
+  edits are marked **Preview**.
+- Show the analysis beside the grid, on the whole page of a small window, or in
+  another window. Every view shows the same result and the editor keeps its
+  edits, filters and selection.
+- Update open analyses after a save in DBVisual, and reread on a chosen interval
+  to find changes made by other programs. A failed reread keeps the last result
+  and marks it **Stale**.
+- Choose the rows analysed: all filtered rows, the current page or the selected
+  rows. The scope and the row count are always shown.
+- Chart columns, bars, lines and time series, XY scatter, histograms and pies.
+  Add trend lines with equation and R², uncertainty bars that state what they
+  mean, and data labels that stay on their record.
+- Add calculated columns with units and see how a result depends on one input.
+  Empty inputs give empty results; invalid rows show the reason.
+- Save named analyses with the sheet or report. Download the chart as PNG or
+  SVG and the points drawn as CSV.
+- The report chart builder with its **Generate** button is replaced by Analyze.
+
 ### Added
 
 - Edit saved connections and enter driver options such as the SQL Server ODBC driver.

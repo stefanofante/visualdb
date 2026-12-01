@@ -231,11 +231,22 @@ Help lists the settings. **Back** and the menu ask before discarding unsaved edi
 ### Report (read-only)
 Query builder or read-only custom SQL (`ensure_readonly`). Multi-value and cascading
 parameters, nested AND/OR filters, summary/pivot aggregation, and **multi-level grouping with
-subtotals** (sum/avg/count/min/max, groups sortable by caption or subtotal), full-text search,
-and embedded `ui.echart` charts (bar, line/time-series with zoom, pie; save as PNG).
+subtotals** (sum/avg/count/min/max, groups sortable by caption or subtotal), full-text search.
+**Analyze** opens live charts and statistics of the loaded rows (see below).
 CSV export plus point-in-time **snapshots** (self-contained HTML and Excel, including
 group subtotals). Exports contain the rows the grid shows, column filters and sort
 order included. Subtotals and totals are exact for integers and decimals.
+
+### Analyze (live charts and statistics)
+**Analyze** on a sheet or report opens charts, statistics and calculated columns
+of the rows shown, beside the grid or in another window. They follow parameters,
+search, column filters, selection and, on a sheet, unsaved edits (marked
+**Preview**), with no Generate or Reload step. A save in DBVisual updates every
+open analysis; changes made by other programs are found by a timed reread.
+Charts: columns, bars, line/time series, XY scatter, histogram, pie, with trend
+lines, uncertainty bars whose meaning is stated, and data labels that stay on
+their record. Analyses are saved with the sheet or report; the chart exports as
+PNG, SVG and CSV of the points drawn.
 
 ### Saved views
 Sheets and reports can save named **views** (search text and grouping) as `private`
