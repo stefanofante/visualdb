@@ -2,9 +2,9 @@
 
 A saved connection has two parts: a row in the metadata store (type, address,
 file path, user, driver options) and, in the secret store, its password and the
-passphrase of an encrypted file. The two stores cannot share a transaction, so
-saving writes the row first and removes it again if a secret cannot be stored;
-removing deletes the row first and then the secrets.
+passphrase of an encrypted file. The two stores cannot share a transaction;
+:mod:`dbvisual.app.connection_profiles` orders the writes and undoes the first
+when the second fails.
 """
 
 from __future__ import annotations
@@ -16,14 +16,22 @@ from typing import Any
 
 from nicegui import app, ui
 from platformdirs import user_documents_path
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import SQLAlchemyError
 
 from dbvisual.app.components.common import confirm, icon_button
 from dbvisual.app.components.database_picker import choose_database_file
+from dbvisual.app.connection_profiles import (
+    ProfileError,
+    create_profile,
+    enc_secret_key,
+    remove_profile,
+    row_values,
+    update_profile,
+)
 from dbvisual.app.database_files import create_database_file, existing_database_path
 from dbvisual.app.identity import get_identity, set_identity
 from dbvisual.app.rls import RLS_ROLE_NOTE
-from dbvisual.app.sheet_service import clear_engine_cache, config_from_connection
+from dbvisual.app.sheet_service import config_from_connection
 from dbvisual.app.shell import frame
 from dbvisual.app.state import get_state
 from dbvisual.core.connections import (
@@ -94,9 +102,7 @@ def _definitions_using(connection_id: int) -> int:
     return count
 
 
-def _enc_secret_key(connection_id: int) -> str:
-    """SecretStore key holding a connection's file encryption passphrase."""
-    return f"enckey:{connection_id}"
+_enc_secret_key = enc_secret_key
 
 
 def _to_config(data: dict[str, Any], password: str | None) -> ConnectionConfig:
@@ -337,61 +343,47 @@ def _connection_dialog(on_saved, existing: dict[str, Any] | None = None) -> None
             else:
                 report_error(f"Connection failed. {problem}")
 
-        def store_secrets(conn_id: int, data: dict[str, Any], password) -> None:
-            if password:
-                state.secrets.save_password(conn_id, password)
-            if data.get("passphrase") and data["dialect"] in _ENCRYPTED_DIALECTS:
-                state.secrets.set_secret(_enc_secret_key(conn_id), data["passphrase"])
-
         def on_save() -> None:
             try:
-                data, password = collect()
+                data, _effective_password = collect()
                 if not data["name"]:
                     raise ValueError("Enter a name for this connection.")
-                values = dict(
-                    name=data["name"],
-                    host=data["host"] or None,
-                    port=int(data["port"]) if data["port"] else None,
-                    database=data["database"] or None,
-                    username=data["username"] or None,
-                )
-                if editing:
-                    conn_id = saved["id"]
-                    state.store.update_connection(
-                        conn_id, options=data["options"], **values
-                    )
-                else:
-                    conn_id = state.store.create_connection(
-                        dialect=data["dialect"], options=data["options"], **values
-                    )
-            except IntegrityError:
-                report_error(
-                    "That connection name is already in use. Choose another name."
-                )
-                return
-            except (ValueError, OSError, SQLAlchemyError) as exc:
+            except (ValueError, OSError) as exc:
                 report_error(str(exc))
                 return
+            dialect = data["dialect"]
+            local = dialect in FILE_DIALECTS
+            # Only what was typed is written; an empty secret field keeps the
+            # stored value when editing.
+            typed_password = None if local else fields["password"].value or None
+            typed_passphrase = (
+                fields["passphrase"].value or None
+                if dialect in _ENCRYPTED_DIALECTS
+                else None
+            )
             try:
-                store_secrets(conn_id, data, password)
-            except Exception as exc:
-                # The keychain refused (locked, denied, unavailable). A new
-                # connection without its password would only fail later with a
-                # confusing login error, so take it back and say why.
-                logger.exception("Could not store connection secrets")
-                if not editing:
-                    state.store.delete_connection(conn_id)
-                report_error(
-                    "The password could not be stored in the system keychain "
-                    f"({type(exc).__name__}). "
-                    + (
-                        "The other changes were saved."
-                        if editing
-                        else "The connection was not saved."
+                if editing:
+                    update_profile(
+                        state,
+                        saved["id"],
+                        values=row_values(data),
+                        password=typed_password,
+                        passphrase=typed_passphrase,
                     )
-                )
+                else:
+                    create_profile(
+                        state,
+                        dialect=dialect,
+                        values=row_values(data),
+                        password=typed_password,
+                        passphrase=typed_passphrase,
+                    )
+            except ProfileError as exc:
+                report_error(str(exc))
+                # The list may have changed (e.g. a profile saved without its
+                # credentials): show its real state behind the dialog.
+                on_saved()
                 return
-            clear_engine_cache()
             dialog.close()
             on_saved()
 
@@ -552,20 +544,19 @@ def connections_page() -> None:
                 "Remove connection",
             ):
                 return
-            # Row first: if the keychain then refuses, what is left behind is an
-            # unused secret, not a listed connection that lost its password.
-            state.store.delete_connection(conn["id"])
             try:
-                state.secrets.delete_password(conn["id"])
-                state.secrets.delete_secret(_enc_secret_key(conn["id"]))
-            except Exception:
-                logger.exception("Could not remove the secrets of a deleted connection")
+                warnings = remove_profile(state, conn["id"])
+            except ProfileError as exc:
+                ui.notify(str(exc), type="negative", multi_line=True)
+                return
+            for warning in warnings:
                 ui.notify(
-                    "Connection removed. Its stored password could not be deleted "
-                    "from the system keychain.",
+                    warning,
                     type="warning",
+                    multi_line=True,
+                    timeout=0,
+                    close_button="Close",
                 )
-            clear_engine_cache()
             refresh()
 
         refresh()
