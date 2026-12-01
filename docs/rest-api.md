@@ -48,7 +48,10 @@ are defined in `form_service.py`, `sheet_service.py`, `report_service.py` and
 connection. Beyond its shape, a specification must be usable: unique output
 names, columns and filters that refer to joined tables and declared parameters,
 compilable validation rules, a single read-only `SELECT` for a custom report, and
-one master parameter per detail query. The checks do not contact the target
+one master parameter per detail query. A sheet or report may carry
+`analyses` (saved charts, statistics and calculated columns, described in
+[live analysis](live-analysis.md)); their ids, names, references and formula
+dependencies are checked too. The checks do not contact the target
 database, so missing tables or columns are reported when the definition is
 opened. When moving a definition to another installation, select its
 connection ID on that machine. Related definitions, views, webhooks and

@@ -24,6 +24,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from dbvisual.app.analysis.model import AnalysisProblem, check_analyses
 from dbvisual.app.form_service import FormSpec, layout_rows
 from dbvisual.app.master_detail_service import MasterDetailSpec, validate_detail_query
 from dbvisual.app.report_service import ReportSpec
@@ -137,6 +138,14 @@ def _check_sheet(model: SheetSpec) -> None:
     for field, rule in model.rules.items():
         for problem in rule_problems(rule):
             raise DefinitionError(f"Rule for {field}: {problem}")
+    _check_analyses(model.analyses, [*names, *model.formulas])
+
+
+def _check_analyses(analyses: list, source_fields: list[str] | None) -> None:
+    try:
+        check_analyses(analyses, source_fields)
+    except AnalysisProblem as exc:
+        raise DefinitionError(str(exc)) from None
 
 
 def _check_form(model: FormSpec) -> None:
@@ -174,10 +183,13 @@ def _check_report(model: ReportSpec, store: MetadataStore) -> None:
             )
         except ValueError as exc:
             raise DefinitionError(str(exc)) from None
+        # The result columns of custom SQL are known only when it runs.
+        _check_analyses(model.analyses, None)
         return
     if model.spec is None:
         raise DefinitionError("A query-builder report needs its query.")
-    _check_query(model.spec, "Query", extra_params=set(names))
+    fields = _check_query(model.spec, "Query", extra_params=set(names))
+    _check_analyses(model.analyses, fields)
 
 
 def _check_master_detail(model: MasterDetailSpec) -> None:

@@ -17,6 +17,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 from sqlalchemy import Engine, MetaData, Table
 
+from dbvisual.app.analysis.model import AnalysisSpec
 from dbvisual.app.database_files import existing_database_path
 from dbvisual.app.validation import FieldRule
 from dbvisual.core.compiler import compile_select
@@ -67,6 +68,8 @@ class SheetSpec(BaseModel):
     formulas: dict[str, str] = Field(default_factory=dict)
     # Pinned totals row: field -> aggregate over the loaded, searched rows.
     totals: dict[str, Literal["sum", "avg", "count"]] = Field(default_factory=dict)
+    # Named analyses (charts, statistics, calculated columns) of this sheet.
+    analyses: list[AnalysisSpec] = Field(default_factory=list)
 
     def to_json(self) -> str:
         """Serialize to the JSON string stored in ``definitions.queryspec_json``."""

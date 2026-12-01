@@ -224,6 +224,33 @@ automatic penalty. The example uses its own spectral data, independently of the
 octave-band room-treatment calculation. [Italian Ministry of the Environment, decree
 of 16 March 1998, Annex B §10](https://www.gazzettaufficiale.it/eli/id/1998/04/01/098A2679/sg).
 
+## Implementation decisions
+
+Decisions taken while implementing the requirements above. They refine, and
+where stated limit, what the requirements leave open.
+
+### Saved analyses (LA-06, LA-09, LA-10)
+
+- A Sheet or Report definition has an optional `analyses` list. A definition
+  without it loads as before. Each analysis carries a `version`; an analysis
+  written by a newer release is kept verbatim on save and offered read-only.
+- Analyses, calculated columns, series and label pins have stable ids. A field
+  is referenced as a query field (by output name) or as a calculated column (by
+  id); captions are stored separately. A label pin stores the row key.
+- In an expression a field is written with its identifier: the field name when
+  it is a valid name, otherwise the name with other characters replaced by `_`
+  (`unit price` becomes `unit_price`, a clash gets a numeric suffix). The
+  formula editor inserts identifiers from its field list.
+- A missing input makes the result missing. `coalesce(a, b)` and
+  `is_missing(a)` handle missing values explicitly. Division by zero and values
+  outside a function's domain make the row invalid, with the reason shown.
+  Calculated values are floating-point; sums of stored decimal columns stay exact.
+- The checks of a saved definition also cover its analyses: unique ids and
+  names, no calculated column named like a query field, no dependency cycle and
+  no reference to an unknown field. For a custom SQL report the result columns
+  are known only when it runs, so references to query fields are accepted as
+  written and resolved when the analysis opens.
+
 ### Design and numerical references
 
 - [Microsoft Excel chart labels](https://support.microsoft.com/en-us/office/edit-titles-or-data-labels-in-a-chart) and [error bars](https://support.microsoft.com/en-us/office/add-change-or-remove-error-bars-in-a-chart).

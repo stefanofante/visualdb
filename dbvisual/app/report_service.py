@@ -15,6 +15,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 from sqlalchemy import Engine, MetaData, text
 
+from dbvisual.app.analysis.model import AnalysisSpec
 from dbvisual.app.form_service import resolve_available_values
 from dbvisual.app.numeric import Agg, Number, aggregate, to_number
 from dbvisual.app.sheet_service import (
@@ -88,6 +89,8 @@ class ReportSpec(BaseModel):
     spec: QuerySpec | None = None
     custom_sql: str | None = None
     params: list[ReportParam] = Field(default_factory=list)
+    # Named analyses (charts, statistics, calculated columns) of this report.
+    analyses: list[AnalysisSpec] = Field(default_factory=list)
 
     def to_json(self) -> str:
         return self.model_dump_json()
