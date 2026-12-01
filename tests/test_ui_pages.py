@@ -140,6 +140,7 @@ _PAGE_MODULES = [
         "forms",
         "help",
         "master_detail",
+        "notebooks",
         "reports",
         "schema",
         "settings",

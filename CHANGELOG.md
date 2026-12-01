@@ -108,6 +108,24 @@ Use that entry as the GitHub release notes. Published changelogs contain version
   column filters or row limit applied.
 - The report chart builder with its **Generate** button is replaced by Analyze.
 
+### Notebooks
+
+- **Notebook** in the menu opens local Python notebooks with Python and Markdown
+  cells: run a cell with Shift+Enter, run all, interrupt, restart the kernel and
+  clear outputs. Text, errors, tables and charts appear under each cell.
+- Cells run in a separate process on this computer. The process gets no
+  password or token and reads data only through `dbv`.
+- `dbv.read()` returns the rows of a sheet, a report or the open analysis with
+  exact decimals, dates and empty values. **Open in notebook** on an analysis
+  passes its filters, scope and unsaved edits.
+- `dbv.publish()` shows a derived table and chart. `dbv.apply()` proposes a
+  write that is saved in one transaction only after **Review write**.
+- Cells that read data are marked **Stale** when the data changes. A cell can
+  be set to run again when that happens.
+- Notebooks are Jupyter v4 `.ipynb` files. Import and export them; opening or
+  importing never runs a cell, and scripts or HTML outputs of an imported file
+  are not kept.
+
 ### Added
 
 - Edit saved connections and enter driver options such as the SQL Server ODBC driver.

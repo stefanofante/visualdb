@@ -250,6 +250,18 @@ PNG, SVG and CSV of the points drawn. **Export rows** writes the rows analysed
 as CSV, clipboard text, HTML or Excel; a file holds one result and says which
 scope, filters and unsaved edits it contains.
 
+### Notebooks (Python)
+**Notebook** in the menu, or **Open in notebook** on an analysis, opens a local
+Python notebook: ordered Python and Markdown cells with Run (Shift+Enter), Run
+all, Interrupt, Restart kernel and Clear outputs. Cells run in a separate local
+process started by DBVisual; nothing is sent to a cloud service and no Python
+has to be installed. A notebook reads the rows of a sheet or report through
+`dbv.read()` with exact decimals, dates and empty values, shows tables and
+charts with `dbv.publish()`, and proposes writes with `dbv.apply()`, which are
+saved only after **Review write**. Notebooks are Jupyter v4 `.ipynb` files:
+import and export work with other tools, and opening one never runs its cells.
+The packaged application offers the Python standard library.
+
 ### Saved views
 Sheets and reports can save named **views** (search text and grouping) as `private`
 (listed only for the current identity) or `shared` (listed for everyone), optionally

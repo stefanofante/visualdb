@@ -221,6 +221,7 @@ class Bridge:
         kernel = self._kernel
         call_id = next(self._ids)
         slot = kernel.calls[call_id] = _Slot()
+        kernel.flush()  # text printed before the call is shown before its effect
         try:
             kernel.channel.send(
                 {

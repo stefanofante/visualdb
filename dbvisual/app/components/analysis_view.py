@@ -106,12 +106,14 @@ class AnalysisView:
         detached: bool = False,
         on_save: Callable[[], str | None] | None = None,
         on_open_window: Callable[[], Any] | None = None,
+        on_open_notebook: Callable[[], Any] | None = None,
         on_close: Callable[[], Any] | None = None,
     ) -> None:
         self.session = session
         self.detached = detached
         self._on_save = on_save
         self._on_open_window = on_open_window
+        self._on_open_notebook = on_open_notebook
         self._on_close = on_close
         self._chart: ui.echart | None = None
         self._series_count = -1
@@ -212,6 +214,14 @@ class AnalysisView:
                         icon="open_in_new",
                         on_click=self._on_open_window,
                     ).props("outline size=sm")
+                if self._on_open_notebook is not None:
+                    ui.button(
+                        "Open in notebook",
+                        icon="terminal",
+                        on_click=self._on_open_notebook,
+                    ).props("outline size=sm").tooltip(
+                        "Read these rows from a Python notebook"
+                    )
                 if self._on_close is not None:
                     ui.button(
                         "Back to data", icon="arrow_back", on_click=self._on_close

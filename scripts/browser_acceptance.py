@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import os
 import re
 import socket
@@ -684,6 +685,140 @@ def check_analysis_exports_the_rows_shown(app: App, page, expect) -> None:
     expect(_status(panel)).not_to_contain_text("Preview")
 
 
+def _notebook_file(app: App, name: str, source: dict, *cells: str) -> None:
+    """Put a notebook in the application's notebooks folder, as an import would."""
+    folder = app.data_dir / "notebooks"
+    folder.mkdir(exist_ok=True)
+    document = {
+        "nbformat": 4,
+        "nbformat_minor": 5,
+        "metadata": {"dbvisual": {"source": source}},
+        "cells": [
+            {
+                "cell_type": "code",
+                "metadata": {},
+                "execution_count": None,
+                "outputs": [],
+                "source": text,
+            }
+            for text in cells
+        ],
+    }
+    (folder / f"{name}.ipynb").write_text(json.dumps(document), encoding="utf-8")
+
+
+def check_notebook_runs_cells_and_reviews_a_write(app: App, page, expect) -> None:
+    """LA-13: type and run, interrupt, restart, publish, review a write, reopen."""
+    report = {"kind": "report", "definition_id": int(app.ids["report"])}
+    _notebook_file(
+        app,
+        "Pay check",
+        report,
+        "",
+        "import time\nprint('sleeping')\ntime.sleep(120)",
+        "t = dbv.read()\nprint('rows:', len(t))\n"
+        "dbv.publish('Pay by person', t, x='name', y='salary', kind='column')\n"
+        "dbv.apply([{'id': 3, 'name': 'Helpdesk'}, {'id': 4, 'name': 'Lab'}],"
+        " table='department', key='id')",
+    )
+    kernel = page.get_by_role("status").filter(has_text="Kernel")
+
+    # The list shows the notebook; opening it starts no kernel and runs nothing.
+    open_page(page, f"{app.url}/notebooks")
+    page.get_by_role("button", name="Open notebook Pay check").click()
+    expect(kernel).to_have_text("Kernel: not started")
+    expect(page.get_by_text("(read when a cell asks)")).to_be_visible()
+    cells = page.locator(".nicegui-codemirror")
+    expect(cells).to_have_count(3)
+    page.wait_for_timeout(1500)
+    expect(kernel).to_have_text("Kernel: not started")
+
+    # Type into the first cell and run it from the keyboard.
+    cells.nth(0).locator(".cm-content").click()
+    page.keyboard.type("kept = 6 * 7; print('answer', kept)")
+    page.keyboard.press("Shift+Enter")
+    expect(page.get_by_text("answer 42")).to_be_visible(timeout=30_000)
+    expect(kernel).to_have_text("Kernel: idle")
+    expect(page.get_by_text("[1]", exact=True)).to_be_visible()
+
+    # A long cell: busy, text shown while it runs, Interrupt stops it.
+    cells.nth(1).locator(".cm-content").click()
+    page.keyboard.press("Shift+Enter")
+    expect(page.get_by_text("sleeping")).to_be_visible()
+    expect(kernel).to_have_text("Kernel: busy")
+    expect(page.get_by_text("[*]", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Interrupt").click()
+    expect(page.get_by_role("alert").filter(has_text="KeyboardInterrupt")).to_be_visible()
+    expect(kernel).to_have_text("Kernel: idle")
+
+    # The page stayed usable meanwhile, and variables survived the interrupt.
+    cells.nth(0).locator(".cm-content").click()
+    page.keyboard.press("Control+A")
+    page.keyboard.type("print('still', kept)")
+    page.keyboard.press("Shift+Enter")
+    expect(page.get_by_text("still 42")).to_be_visible()
+
+    # Restart: a clean kernel, the variable is gone.
+    page.get_by_role("button", name="Restart kernel").click()
+    page.get_by_role("dialog").get_by_role("button", name="Restart kernel").click()
+    expect(page.get_by_text("Kernel restarted.")).to_be_visible(timeout=30_000)
+    expect(kernel).to_have_text("Kernel: idle")
+    cells.nth(0).locator(".cm-content").click()
+    page.keyboard.press("Shift+Enter")
+    expect(page.get_by_role("alert").filter(has_text="NameError")).to_be_visible()
+
+    # The data cell: reads the report, publishes a chart, proposes a write.
+    cells.nth(2).locator(".cm-content").click()
+    page.keyboard.press("Shift+Enter")
+    expect(page.get_by_text("rows: 6")).to_be_visible()
+    expect(page.get_by_text("Published: Pay by person")).to_be_visible()
+    expect(page.locator(".nicegui-echart canvas").first).to_be_visible()
+    expect(page.get_by_text("All filtered rows · 6 rows")).to_be_visible()
+    review = page.locator(".q-card").filter(has_text="Review write to “department”")
+    expect(review).to_contain_text("1 row to add, 1 row to change, 0 already stored")
+    expect(review.get_by_role("cell", name="Support", exact=True)).to_be_visible()
+    expect(review.get_by_role("cell", name="Helpdesk", exact=True)).to_be_visible()
+    assert app.sql("select name from department where id >= 3") == [("Support",)]
+    review.get_by_role("button", name="Write to database").click()
+    expect(page.get_by_text("Written to “department”: 1 added, 1 changed.")).to_be_visible()
+    assert app.sql("select id, name from department where id >= 3 order by id") == [
+        (3, "Helpdesk"),
+        (4, "Lab"),
+    ]
+    expect(review).to_have_count(0)
+
+    # Save, export and reopen: outputs are there, nothing runs by itself.
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.get_by_text("Notebook saved.")).to_be_visible()
+    with page.expect_download() as started:
+        page.get_by_role("button", name="Export (.ipynb)").click()
+    exported = json.loads(Path(started.value.path()).read_text(encoding="utf-8"))
+    assert exported["nbformat"] == 4 and len(exported["cells"]) == 3
+    assert exported["cells"][2]["execution_count"] == 2, exported["cells"][2]
+    assert "print('still', kept)" in "".join(exported["cells"][0]["source"])
+
+    open_page(page, f"{app.url}/notebooks/Pay%20check")
+    expect(kernel).to_have_text("Kernel: not started")
+    expect(page.get_by_text("rows: 6")).to_be_visible()
+    expect(page.get_by_text("Published: Pay by person")).to_be_visible()
+    expect(page.locator(".nicegui-echart canvas").first).to_be_visible()
+    page.wait_for_timeout(1500)
+    expect(kernel).to_have_text("Kernel: not started")
+
+    # Import the exported file: a second notebook, checked, not run.
+    open_page(page, f"{app.url}/notebooks")
+    page.get_by_role("button", name="Import notebook").click()
+    page.locator('input[type="file"]').set_input_files(
+        {
+            "name": "Pay check.ipynb",
+            "mimeType": "application/x-ipynb+json",
+            "buffer": json.dumps(exported).encode("utf-8"),
+        }
+    )
+    expect(page.get_by_text("Imported as “Pay check 2”. No cell was run.")).to_be_visible()
+    expect(page.get_by_role("button", name="Open notebook Pay check 2")).to_be_visible()
+
+
 CHECKS: list[Callable] = [
     check_form_time_fields_save_and_persist,
     check_form_real_conflict_keeps_the_draft,
@@ -695,6 +830,7 @@ CHECKS: list[Callable] = [
     check_live_analysis_follows_the_editor_in_two_windows,
     check_exports_match_the_filtered_sorted_grid,
     check_analysis_exports_the_rows_shown,
+    check_notebook_runs_cells_and_reviews_a_write,
 ]
 
 

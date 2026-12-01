@@ -16,6 +16,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 from dbvisual.app.app_settings import data_dir
 from dbvisual.notebook.document import (
@@ -50,6 +51,12 @@ def notebooks_dir(dir_override: str | Path | None = None) -> Path:
     folder = data_dir(dir_override) / FOLDER
     folder.mkdir(parents=True, exist_ok=True)
     return folder
+
+
+def notebook_url(name: str, session_id: str = "") -> str:
+    """The address of a notebook page, optionally bound to a live analysis."""
+    url = f"/notebooks/{quote(name)}"
+    return f"{url}?session={quote(session_id)}" if session_id else url
 
 
 def check_name(name: str) -> str:
