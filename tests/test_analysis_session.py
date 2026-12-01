@@ -246,9 +246,12 @@ async def test_quick_filter_changes_on_a_large_result_cost_two_computations(
     await session.refresh()
     built: list[str] = []
     original = session._build
+    first_may_finish = threading.Event()
 
     def counting(generation, draft, view):
         built.append(view.search)
+        if len(built) == 1:
+            first_may_finish.wait(10)  # the first computation is a slow one
         return original(generation, draft, view)
 
     monkeypatch.setattr(session, "_build", counting)
@@ -260,12 +263,14 @@ async def test_quick_filter_changes_on_a_large_result_cost_two_computations(
     for number in range(10):
         source.view = ViewState(search=str(number))
         requests.append(asyncio.create_task(session.touch()))
-        await asyncio.sleep(0)
+        await asyncio.sleep(0.01)
+    assert built == ["0"] and shown == []
+    first_may_finish.set()
     await asyncio.gather(*requests)
 
-    # One computation was under way and one more followed, with the last state.
-    assert built[-1] == "9" and len(built) <= 3, built
-    assert shown == ["9"]  # superseded results were never shown
+    # One computation was under way; one more followed, with the last state.
+    assert built == ["0", "9"], built
+    assert shown == ["9"]  # the superseded result was never shown
     # Everyone who asked got the result of the latest state.
     assert session.snapshot.view.search == "9"
     assert [r["value"] for r in session.snapshot.revision.rows[:2]] == [9, 9]
@@ -274,10 +279,20 @@ async def test_quick_filter_changes_on_a_large_result_cost_two_computations(
     source.view = ViewState(search="3")
     first = asyncio.create_task(session.touch())
     second = asyncio.create_task(session.touch())
-    await asyncio.sleep(0)
+    await asyncio.sleep(0.01)
     first.cancel()
     await second
     assert session.snapshot.view.search == "3"
+
+    # A small result is ready when the call returns: no turn of the loop passes
+    # in which the old result is still the current one.
+    small = AnalysisSession(ScriptedSource(_rows(1, 2)), AnalysisSpec(name="B"))
+    await small.refresh()
+    small.source.view = ViewState(search="2")
+    pending = small.touch()
+    with pytest.raises(StopIteration):
+        pending.send(None)  # ran to its end without yielding
+    assert _values(small) == [2]
 
 
 # -- timed rereads, commits, lifetime ------------------------------------------

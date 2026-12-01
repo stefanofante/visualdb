@@ -110,7 +110,9 @@ class AnalysisSession:
         self.generation = 0  # of the computed result (revision, plot, statistics)
         self.data_version = 0  # see Snapshot.version
         self._wanted = 0  # counts the requests for a new result
-        self._computing: asyncio.Future | None = None  # the recomputation loop
+        self._computed = 0  # the request whose result was computed last
+        self._abandoned = 0  # computations in a row that were cut short
+        self._computing: asyncio.Future | None = None  # set while one computes
         self._reads = 0  # of the committed rows: only the latest reread is kept
         self.committed: Rows | None = None
         self.snapshot: Snapshot | None = None
@@ -223,12 +225,21 @@ class AnalysisSession:
                 await self.refresh()
             return  # the reread in progress recomputes when its rows arrive
         self._wanted += 1
-        if self._computing is None or self._computing.done():
-            self._computing = asyncio.ensure_future(self._compute_latest())
-        # Every caller waits for the same loop, which ends only when the state
-        # of the last request has been computed. A caller that is cancelled
-        # does not cancel the others' result.
-        await asyncio.shield(self._computing)
+        mine = self._wanted
+        # Whoever finds nothing being computed computes, at once: a small
+        # result is ready before this call returns to the event loop. Callers
+        # that arrive meanwhile wait, then check that their request was served.
+        while self._computed < mine and not self.ended and self.committed is not None:
+            if self._computing is not None and not self._computing.done():
+                await asyncio.shield(self._computing)
+                continue
+            self._computing = done = asyncio.get_running_loop().create_future()
+            try:
+                await self._compute_latest()
+            finally:
+                # Also when this caller is cancelled: the others must not wait
+                # for ever, and one of them takes over.
+                done.set_result(None)
 
     async def _compute_latest(self) -> None:
         """Compute results until the one for the latest request is shown.
@@ -238,8 +249,7 @@ class AnalysisSession:
         state as it is then, so ten quick filter changes cost two computations,
         not ten.
         """
-        computed = -1
-        while not self.ended and computed != self._wanted and self.committed is not None:
+        while not self.ended and self._computed != self._wanted:
             computed = self._wanted
             self.generation += 1
             generation = self.generation
@@ -248,10 +258,24 @@ class AnalysisSession:
                 snapshot = await run.io_bound(self._build, generation, draft, view)
             else:
                 snapshot = self._build(generation, draft, view)
+            if snapshot is None and not self.ended and not core.app.is_stopping:
+                # The worker call was abandoned because the caller that owned
+                # it was cancelled. The request is still unanswered: whoever is
+                # waiting computes it again. Give up after repeated failures
+                # rather than try for ever.
+                self._abandoned += 1
+                if self._abandoned >= 3:
+                    self._computed = self._wanted
+                return
             if snapshot is None or self.ended:
-                return  # the application is closing, or the session ended
+                # The application is closing, or the session ended: nobody
+                # waits for a result any more.
+                self._computed = self._wanted
+                return
+            self._abandoned = 0
             if computed != self._wanted:
                 continue  # superseded while it was computed: not shown
+            self._computed = computed
             previous = self.snapshot
             if (
                 previous is None
