@@ -15,7 +15,7 @@ from weakref import WeakKeyDictionary
 
 from nicegui import Client, ui
 
-from dbvisual.app.components.common import confirm
+from dbvisual.app.components.common import confirm_discard
 from dbvisual.app.pages.help import help_dialog
 
 # One guard per browser page (NiceGUI client); entries vanish with the client.
@@ -30,13 +30,8 @@ def guard_unsaved(has_changes: Callable[[], bool]) -> None:
 async def leave(target: str) -> None:
     """Go to ``target``; ask first when the current page has unsaved edits."""
     has_changes = _unsaved.get(ui.context.client)
-    if has_changes is not None and has_changes():
-        if not await confirm(
-            "Leave without saving?",
-            "This page has changes that were not saved. Leaving discards them.",
-            "Discard changes",
-        ):
-            return
+    if has_changes is not None and has_changes() and not await confirm_discard():
+        return
     ui.navigate.to(target)
 
 

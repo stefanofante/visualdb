@@ -2,6 +2,7 @@
 
 from nicegui import ui
 
+from dbvisual.app.components.common import confirm_discard
 from dbvisual.app.editor_query import QueryPage, fetch_page
 from dbvisual.app.report_service import resolve_param_options
 from dbvisual.app.state import get_state
@@ -13,7 +14,7 @@ class EditorPager:
     """Filter prompts, page navigation and query settings of a sheet or form.
 
     ``dirty()`` tells whether the editor holds unsaved edits; while it does,
-    every action that would replace the loaded rows is refused. ``show(rows)``
+    every action that would replace the loaded rows first asks to discard them. ``show(rows)``
     displays a freshly loaded page. ``blocked()`` (optional) returns ``True``,
     after telling the user why, when the editor must not query at all.
 
@@ -61,6 +62,7 @@ class EditorPager:
                             lambda _, p=prompt: self.options(p)
                         )
             ui.button("Apply filters", on_click=lambda: self.load(0, apply=True))
+            # (handlers return the coroutine of ``load``; NiceGUI awaits it)
             ui.button("Discard edits", on_click=self.discard).props("flat")
             self.previous = (
                 ui.button(
@@ -91,16 +93,8 @@ class EditorPager:
         self.next.disable()
 
     async def discard(self):
-        if not self.ready or not self.dirty():
-            return
-        with ui.dialog() as dialog, ui.card():
-            ui.label("Discard unsaved edits on this page?")
-            with ui.row():
-                ui.button("Discard", on_click=lambda: dialog.submit(True))
-                ui.button("Keep editing", on_click=lambda: dialog.submit(False)).props(
-                    "flat"
-                )
-        if await dialog:
+        """Reload the page from the database after the user agrees to drop edits."""
+        if self.ready and self.dirty() and await confirm_discard():
             self.refresh()
 
     def options(self, prompt):
@@ -125,22 +119,21 @@ class EditorPager:
             {o["value"]: o["label"] for o in opts}, value=[] if prompt.multi else None
         )
 
-    def allow_navigation(self):
-        if self.dirty():
-            ui.notify(
-                "Save or discard your edits before changing the selection.",
-                type="warning",
-            )
-            return False
-        return True
+    async def allow_navigation(self) -> bool:
+        """True when nothing is unsaved, or the user agreed to discard it."""
+        return not self.dirty() or await confirm_discard()
 
-    def load(self, index=0, *, apply=False, force=False):
-        """Fetch page ``index``; ``apply`` takes filters and page size from the inputs.
+    async def load(self, index=0, *, apply=False):
+        """Fetch page ``index`` after the unsaved-edits question, if any.
 
-        ``force`` skips the unsaved-edits check (first load, and reloads after a
-        save or an explicit discard).
+        ``apply`` takes the filters and the page size from the inputs.
         """
-        if self.blocked() or (not force and not self.allow_navigation()):
+        if await self.allow_navigation():
+            self._load(index, apply=apply)
+
+    def _load(self, index=0, *, apply=False):
+        """Fetch and show page ``index`` without asking (first load, reloads)."""
+        if self.blocked():
             return
         values = {n: w.value for n, w in self.inputs.items()} if apply else self.values
         size = self.limit.value if apply else self.size
@@ -165,11 +158,12 @@ class EditorPager:
         self.show(page.rows)
 
     def refresh(self):
-        self.load(self.page.index, force=True)
+        """Reload the current page, dropping whatever the editor holds."""
+        self._load(self.page.index)
 
-    def configure(self, definition, model):
+    async def configure(self, definition, model):
         """Edit the definition's filters; saving reloads the page."""
-        if not self.allow_navigation():
+        if not await self.allow_navigation():
             return
         with ui.dialog() as dlg, ui.card().classes("w-[750px] max-w-full"):
             ui.label("Query settings").classes("text-xl font-bold")

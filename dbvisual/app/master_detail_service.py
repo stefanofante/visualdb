@@ -20,9 +20,12 @@ from dbvisual.app.sheet_service import (
     ConflictError,
     SheetView,
     build_operations,
+    main_guard,
+    main_key,
+    main_values,
 )
 from dbvisual.core.compiler import compile_select
-from dbvisual.core.crud import Operation, save_master_detail, typed_values
+from dbvisual.core.crud import Operation, save_master_detail
 from dbvisual.core.introspect import detect_foreign_keys, get_primary_key
 from dbvisual.core.queryspec import QuerySpec
 
@@ -155,18 +158,6 @@ class SavePlan:
     master_is_new: bool
 
 
-def _editable_values(
-    view: SheetView, record: dict[str, Any], inserting=False
-) -> dict[str, Any]:
-    f2c = view.field_to_column
-    return {f2c[f]: record[f] for f in view.writable_fields(inserting) if f in record}
-
-
-def _pk_values(view: SheetView, record: dict[str, Any]) -> dict[str, Any]:
-    f2c = view.field_to_column
-    return {f2c[f]: record[f] for f in view.pk_fields}
-
-
 def build_save_plan(
     *,
     master_view: SheetView,
@@ -187,34 +178,22 @@ def build_save_plan(
         master_op = Operation(
             kind="insert",
             table=master_table,
-            values=typed_values(
-                master_table,
-                _editable_values(master_view, master_record, inserting=True),
+            values=main_values(
+                master_view, master_table, master_record, inserting=True
             ),
         )
     else:
-        expected: dict[str, Any] | None = None
-        if master_original is not None:
-            f2c = master_view.field_to_column
-            expected = typed_values(
-                master_table,
-                {
-                    f2c[f]: master_original[f]
-                    for f in master_view.editable_fields
-                    if f in master_record and f in master_original
-                },
-            )
+        loaded = master_original if master_original is not None else master_record
         master_op = Operation(
             kind="update",
             table=master_table,
-            pk_values=_pk_values(
-                master_view,
-                master_original if master_original is not None else master_record,
+            pk_values=main_key(master_view, master_table, loaded),
+            values=main_values(master_view, master_table, master_record),
+            expected=(
+                main_guard(master_view, master_table, master_record, master_original)
+                if master_original is not None
+                else None
             ),
-            values=typed_values(
-                master_table, _editable_values(master_view, master_record)
-            ),
-            expected=expected,
         )
 
     detail_ops: list[Operation] = []
