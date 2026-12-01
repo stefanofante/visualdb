@@ -35,7 +35,14 @@ def check_layout(base_url: str, browser_name: str) -> None:
             ).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
-            page.goto(base_url + "/connections")
+            page.goto(base_url + "/help")
+            if width <= 840:
+                page.locator("summary").filter(has_text="Guide topics").click()
+            page.get_by_role("link", name="Local REST API", exact=True).click()
+            expect(page.locator("#rest-api")).to_be_in_viewport()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.get_by_role("button", name="Back to app").click()
+            expect(page).to_have_url(base_url + "/connections")
             menu = page.get_by_role("button", name="Menu", exact=True)
             navigation = page.get_by_role("navigation", name="Main navigation")
             if width <= 900:
@@ -62,7 +69,7 @@ def check_layout(base_url: str, browser_name: str) -> None:
             heading = guide.get_by_role("heading", name="First steps", exact=True)
             expect(heading).to_have_css("font-size", "22px" if width <= 480 else "26px")
             if width <= 840:
-                guide.get_by_text("Guide topics", exact=True).click()
+                guide.locator("summary").filter(has_text="Guide topics").click()
             guide.get_by_role("link", name="Import a CSV file", exact=True).click()
             expect(guide.locator("#csv")).to_be_in_viewport()
             assert guide.locator(".hlp").evaluate(

@@ -15,6 +15,9 @@ Use that entry as the GitHub release notes. Published changelogs contain version
 - Move PostgreSQL identity into an expandable section and ask for confirmation
   before removing a saved connection. Database selects the sole saved file connection
   automatically and links to Connections when none have been saved.
+- Update in-app Help for opening database files, importing CSV, reviewing edits
+  and using the side menu. Document which filters saved views and report snapshots
+  retain, and explain how to open a file in the v1.2.1.0 desktop release.
 
 ## [1.2.1.0] – 2026-11-27
 
