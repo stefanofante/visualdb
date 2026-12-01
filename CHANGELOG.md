@@ -30,7 +30,11 @@ Use that entry as the GitHub release notes. Published changelogs contain version
 - Keep a table's own columns named `__id__`, `__err__` or `__newRow` intact in
   sheets. Edits and deletes address the real primary key.
 - Calculate totals, subtotals and chart aggregates exactly for integers and
-  decimals. Large amounts no longer lose cents.
+  decimals of any width, including `NUMERIC(38,2)`. Large amounts no longer lose
+  cents. Report grids and Excel snapshots show numbers beyond 15 significant
+  digits as text with every digit.
+- Read and write DuckDB `DECIMAL` columns without rounding them through a
+  floating-point value.
 - Ask before deleting a sheet, form, report, master-detail or application, and
   name the saved views and webhooks removed with it. Ask before leaving an editor
   with unsaved edits through Back, the menu or another master record.

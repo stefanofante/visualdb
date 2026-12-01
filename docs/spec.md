@@ -298,8 +298,14 @@ All of the following are implemented; details are in section 10.
 - Next release: analysis formulas are derived fields. Their values may be filtered, charted
   and exported. They never enter a target-table insert or update.
 - **Exact arithmetic**: totals, subtotals and chart aggregates keep integers and decimals
-  exact (`app/numeric.py`); values become `float` only when a chart is drawn. Formula
-  results are floating-point.
+  exact at any width, including `NUMERIC(38, 2)` (`app/numeric.py`); values become `float`
+  only when a chart is drawn. Formula results are floating-point.
+- A number that a 64-bit float cannot show faithfully (more than 15 significant digits, or
+  10^15 and above) is displayed in report grids and written to Excel snapshots as plain
+  decimal text with all its digits; other numbers stay numeric cells.
+- DuckDB `DECIMAL` columns are read and written as decimals without passing through a
+  float. SQLite has no exact decimal type: it stores `NUMERIC` as an 8-byte float, so
+  amounts beyond 15 significant digits are already rounded in the file.
 - Rules, formulas, totals and attachment columns are set in the Definition (JSON) editor.
 
 **Filters and paging**

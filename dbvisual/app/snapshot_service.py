@@ -15,11 +15,13 @@ from __future__ import annotations
 
 import html
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 from dbvisual.app.app_settings import data_dir
+from dbvisual.app.numeric import plain_number
 from dbvisual.app.report_service import (
     Agg,
     flatten_group_rows,
@@ -66,7 +68,11 @@ tr.subtotal td { background: #eef2f7; font-weight: 700; }
 
 
 def _cell(value: Any) -> str:
-    return "" if value is None else html.escape(str(value))
+    if value is None:
+        return ""
+    if isinstance(value, Decimal):
+        value = format(value, "f")  # never scientific notation for an amount
+    return html.escape(str(value))
 
 
 def render_html(
@@ -205,8 +211,12 @@ def write_xlsx_snapshot(
 
         cells = []
         for value in values:
+            # Excel stores numbers as 64-bit floats. A NUMERIC(38, 2) amount or
+            # a 20-digit integer is written as text so every digit survives.
+            value = plain_number(value)
             cell = Cell(ws, value=value)
             if isinstance(value, str):
+                # Explicit string type: never evaluated as a formula.
                 cell.data_type = "s"
             cells.append(cell)
         ws.append(cells)

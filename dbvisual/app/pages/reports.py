@@ -29,6 +29,7 @@ from dbvisual.app.components.query_picker import QueryPicker
 from dbvisual.app.components.views_ui import open_views_dialog
 from dbvisual.app.editor_query import collect_params
 from dbvisual.app.exports import spreadsheet_csv
+from dbvisual.app.numeric import plain_number
 from dbvisual.app.report_service import (
     ReportSpec,
     aggregate_summary,
@@ -275,7 +276,9 @@ def report_viewer(definition_id: int) -> None:
                                 for f in fields
                             ),
                         ],
-                        "rowData": [{**r, key: index_of[id(r)]} for r in rows],
+                        "rowData": [
+                            {**_display_row(r), key: index_of[id(r)]} for r in rows
+                        ],
                         "defaultColDef": {"flex": 1, "minWidth": 110},
                     }
                 ).classes("w-full h-[55vh]")
@@ -294,7 +297,9 @@ def report_viewer(definition_id: int) -> None:
             flat = flatten_group_rows(tree, detail_fields)
             for r in flat:
                 if "_group" in r:
-                    r["_group"] = (" " * int(r["_level"])) + r["_group"]
+                    # Indent nested groups with em spaces.
+                    r["_group"] = ("\u2003" * int(r["_level"])) + r["_group"]
+            flat = [_display_row(r) for r in flat]
             col_defs: list[dict[str, Any]] = [
                 {"headerName": "Group", "field": "_group", "minWidth": 260}
             ]
@@ -527,6 +532,16 @@ def report_viewer(definition_id: int) -> None:
 
         # Load once the page is displayed, without delaying its first paint.
         ui.timer(0, load, once=True)
+
+
+def _display_row(row: dict[str, Any]) -> dict[str, Any]:
+    """A copy of ``row`` for the browser grid.
+
+    The grid receives JSON, whose numbers are floats. Amounts a float cannot
+    hold exactly are sent as text so the digits on screen are the real ones;
+    exports read the server-side rows and are unaffected.
+    """
+    return {key: plain_number(value) for key, value in row.items()}
 
 
 def _echart_option(chart_type: str, summary: dict[str, Any]) -> dict[str, Any]:

@@ -1,4 +1,10 @@
-"""Reflect DuckDB using its own catalog rather than PostgreSQL compatibility views."""
+"""Reflect DuckDB using its own catalog rather than PostgreSQL compatibility views.
+
+duckdb-engine derives from SQLAlchemy's PostgreSQL dialect, whose reflection
+queries ``pg_catalog`` views that DuckDB emulates only in part. Reading
+``duckdb_columns()`` and ``duckdb_constraints()`` gives the real types, the
+column order of composite keys and the defaults.
+"""
 
 from sqlalchemy import (
     Column,
@@ -23,7 +29,26 @@ class DuckType(UserDefinedType):
         return self.name
 
 
+class DuckDecimal(Numeric):
+    """A DECIMAL column exchanged with the driver as ``decimal.Decimal``.
+
+    duckdb-engine does not declare native decimal support, so SQLAlchemy's
+    ``Numeric`` converts every value through ``float`` in both directions. A
+    ``DECIMAL(38, 2)`` amount came back rounded to 16 digits. The DuckDB driver
+    reads and binds ``Decimal`` itself; no conversion is wanted.
+    """
+
+    cache_ok = True
+
+    def bind_processor(self, dialect):
+        return None
+
+    def result_processor(self, dialect, coltype):
+        return None
+
+
 def reflect_duckdb(engine, schema):
+    """Return the ``MetaData`` of ``schema`` (default: the current schema)."""
     metadata = MetaData(schema=schema)
     scope = "database_name = current_database() AND schema_name = coalesce(:schema, current_schema())"
     columns = text("""
@@ -43,7 +68,7 @@ def reflect_duckdb(engine, schema):
                 tables[name] = Table(name, metadata)
             cls = engine.dialect.ischema_names.get(dtype.lower())
             if dtype.startswith("DECIMAL"):
-                sa_type = Numeric(precision, scale)
+                sa_type = DuckDecimal(precision, scale)
             else:
                 sa_type = cls() if cls else DuckType(dtype)
             tables[name].append_column(

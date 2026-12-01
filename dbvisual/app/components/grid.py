@@ -26,7 +26,7 @@ from nicegui import ui
 
 from dbvisual.app.exports import spreadsheet_csv
 from dbvisual.app.formula import FormulaError, evaluate
-from dbvisual.app.numeric import aggregate, to_number
+from dbvisual.app.numeric import aggregate, plain_number, rounded, to_number
 from dbvisual.app.sheet_service import SheetView
 from dbvisual.app.validation import FieldRule, validate_field
 
@@ -493,7 +493,8 @@ class SheetGrid:
                     continue
                 nums = [n for n in (to_number(r.get(f)) for r in rows) if n is not None]
                 value = aggregate(nums, "avg" if agg == "avg" else "sum")
-                pinned[f] = round(value, 4) if agg == "avg" else value
+                # A total a float cannot hold is shown as exact text.
+                pinned[f] = plain_number(rounded(value, 4) if agg == "avg" else value)
             elif not label_placed:
                 pinned[f] = "Σ"
                 label_placed = True
