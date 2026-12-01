@@ -607,7 +607,11 @@ target="_blank" rel="noopener noreferrer">REST API reference</a>.</p>
 <section id="about">
 <h2>About</h2>
 <p>Open <strong>About</strong> in the side menu to check the version you are
-running. The page also lists the author, credits, license and project links.</p>
+running. The page also lists the author, credits, license and project links.
+<strong>Diagnostics</strong> lists the versions, database drivers, ODBC drivers
+and folders of this installation; use <span class="hlp-btn">Copy</span> or
+<span class="hlp-btn">Save as text</span> when reporting a problem. It contains
+no connection details or passwords.</p>
 </section>
 
 <section id="views">

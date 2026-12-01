@@ -43,6 +43,21 @@ access is needed on the build machine. On the Mac the disk-image step in the
 workflow uses `ditto` and `hdiutil` on the generated app. Both installers are
 written under `dist/`.
 
+## What each kind of test covers
+
+| Evidence | Where it runs | What it proves |
+| --- | --- | --- |
+| `pytest` | Source tests and both packaging runners | Services, database behaviour on SQLite and DuckDB, and every page with NiceGUI's simulated user (no browser). Tests against PostgreSQL, MySQL, SQL Server, Oracle and SQLCipher are skipped unless their connection is configured. |
+| `scripts/browser_acceptance.py` | Source tests, Windows and macOS, in Chromium | The application run from source in a real browser: grid filters and sorting, date and time pickers, the relationship diagram, chart image download, exported files compared with the grid. |
+| `scripts/smoke_desktop.py` | Packaging runners, Chromium on Windows and WebKit on macOS | The frozen executable in web mode: pages, menu, help and the web file picker. |
+| `dist/environment/` | Packaging runners | `requirements-*.txt` lists every bundled Python distribution at its resolved version, and `diagnostics-*.txt` is what the frozen application reports about itself. Both are uploaded as the `environment-*` artifact of the build. |
+| Installed-product acceptance | A person, on each installed package | The native window, the system Open dialog, the keychain, upgrades. None of the automated tests opens the native window. |
+
+The same report is available to a user from **About → Diagnostics** and from
+`DBVisual --diagnostics`, which writes `diagnostics.txt` to the user data
+folder. Errors of the windowed desktop application go to `dbvisual.log` in
+that folder.
+
 ## Installed-product acceptance
 
 1. Install on Windows 10 x64 and on an Apple Silicon Mac with no system Python.
@@ -57,6 +72,13 @@ written under `dist/`.
 6. Install the next build over the existing installation and confirm that saved
    connections, secrets, definitions and attachments remain available in the
    per-user data directory shown in Settings.
+7. In the native window: **New connection → Browse…** opens the system Open
+   dialog; choose a file, cancel once, reopen and choose again. Open **Help** and
+   return to the page.
+8. Open **About → Diagnostics** and compare it with the `diagnostics-*.txt` of
+   the build: same versions, the ODBC drivers of this computer, a WebView2
+   runtime on Windows and the system keychain backend. Save a connection with a
+   password, quit, start again and browse its schema.
 
 ## Publish a tagged release
 

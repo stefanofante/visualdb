@@ -34,3 +34,8 @@ jobs:
         run: python -m pip install ".[dev,all-drivers]"
       - name: Test source
         run: python -m pytest -q -rs
+      - name: Acceptance checks in a real browser
+        run: |
+          python -m pip install playwright
+          python -m playwright install chromium
+          python scripts/browser_acceptance.py --browser chromium

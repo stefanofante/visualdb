@@ -43,6 +43,13 @@ jobs:
           python -m pip install playwright
           python -m playwright install ${{ matrix.browser }}
           python scripts/smoke_desktop.py --browser ${{ matrix.browser }}
+      - name: Record resolved versions and the application's diagnostics
+        run: python scripts/record_environment.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: environment-${{ matrix.os }}-${{ matrix.architecture }}
+          path: dist/environment/
+          if-no-files-found: error
       - name: Create Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
