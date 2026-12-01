@@ -1,10 +1,16 @@
-"""LLM providers for natural-language → SQL generation (Task C).
+"""LLM providers for natural-language to SQL generation.
 
-Each provider talks to its own HTTP endpoint with the user's API key (a plain
-HTTP call — no SDK required) and returns the model's SQL text. The HTTP client is
-injectable so tests can mock it (no real network, no real key). The generated SQL
-is treated as a **read-only** report query: callers must pass it through
-``ensure_readonly`` (Phase 5) before executing it.
+Each provider talks to its own HTTPS endpoint with the user's API key (a plain
+HTTP call, no SDK) and returns the model's SQL text. The HTTP client is
+injectable so tests can mock it (no real network, no real key).
+
+What leaves the machine: the request text typed by the user and the schema
+dictionary the caller passes in (table names with the column names it chose to
+include). Row data is never part of a prompt.
+
+The answer is untrusted text. Callers validate it before showing it for review:
+report queries with ``ensure_readonly``, table proposals with
+``schema_service.ensure_create_table``. Nothing here executes SQL.
 """
 
 from __future__ import annotations
@@ -24,6 +30,9 @@ _SYSTEM = (
     "with no explanation and no code fences. Never write INSERT/UPDATE/DELETE/DDL."
 )
 
+# A SQL answer is a few kilobytes; refuse to buffer an unbounded response.
+_MAX_RESPONSE_BYTES = 2_000_000
+
 _FENCE = re.compile(r"^```(?:sql)?\s*|\s*```$", re.IGNORECASE | re.MULTILINE)
 
 
@@ -37,8 +46,10 @@ def default_http(
         headers={"Content-Type": "application/json", **headers},
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=30) as resp:  # noqa: S310 (local app)
-        return json.loads(resp.read().decode("utf-8"))
+    # Every caller passes one of the fixed https provider endpoints defined in
+    # this module, never a user-supplied URL (bandit S310).
+    with urllib.request.urlopen(request, timeout=30) as resp:  # noqa: S310
+        return json.loads(resp.read(_MAX_RESPONSE_BYTES).decode("utf-8"))
 
 
 def format_schema(schema: dict[str, list[str]]) -> str:
@@ -189,15 +200,17 @@ def get_provider(
     try:
         cls = _PROVIDERS[name]
     except KeyError as exc:
-        raise ValueError(f"Provider LLM sconosciuto: {name!r}") from exc
+        raise ValueError(f"Unknown AI provider: {name!r}") from exc
     return cls(api_key=api_key, model=model, http=http, system=system)
 
 
 def ddl_system_prompt(dialect: str) -> str:
     """System prompt instructing the model to emit reviewable DDL for ``dialect``."""
     return (
-        "You are a database schema assistant. Generate DDL (e.g. CREATE TABLE) for "
-        f"the {dialect} dialect from the user's description: columns with types, "
-        "primary keys and foreign keys. Return ONLY the SQL DDL, no explanation and "
-        "no code fences. The statement will be reviewed by a human before execution."
+        "You are a database schema assistant. Generate exactly one CREATE TABLE "
+        f"statement for the {dialect} dialect from the user's description: columns "
+        "with types, a primary key and foreign keys. The schema lists the existing "
+        "tables with their primary-key columns. Return ONLY the SQL, no explanation "
+        "and no code fences. The statement will be reviewed by a human before "
+        "execution."
     )

@@ -1,4 +1,4 @@
-"""Task C tests: LLM providers (mocked HTTP), read-only guard, secret API keys."""
+"""AI assistant tests: LLM providers (mocked HTTP), read-only guard, secret API keys."""
 
 from __future__ import annotations
 

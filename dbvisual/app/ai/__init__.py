@@ -1,1 +1,1 @@
-"""AI assistant (Task C): optional NL -> read-only SQL for Reports."""
+"""Optional AI assistant: natural language to read-only report SQL and table DDL."""

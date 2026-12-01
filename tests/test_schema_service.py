@@ -1,4 +1,4 @@
-"""Phase 9 tests: schema service (CSV import/export, AI DDL) + route smoke."""
+"""Schema service tests: CSV import/export, AI DDL, route smoke."""
 
 from __future__ import annotations
 
@@ -76,8 +76,8 @@ def test_generate_ddl_via_ai_mock() -> None:
         http=fake_http,
     )
     assert ddl == "CREATE TABLE t(a INT)"
-    # DDL system prompt must permit DDL (not the read-only SELECT prompt).
-    assert "DDL" in captured["payload"]["messages"][0]["content"]
+    # The DDL system prompt asks for a table definition, not the read-only SELECT.
+    assert "CREATE TABLE" in captured["payload"]["messages"][0]["content"]
 
 
 # --- smoke -----------------------------------------------------------------

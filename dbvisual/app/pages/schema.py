@@ -1,8 +1,9 @@
-"""Database tab (Phase 9): visual schema browser and editor with reviewed DDL.
+"""Database page: visual schema browser and editor with reviewed DDL.
 
 Every schema change composes DDL, shows the exact SQL in a **review dialog** and
 runs it only after explicit confirmation (double confirmation for destructive
-operations). The DDL channel is separate from the report read-only guard.
+operations and for SQL proposed by the AI assistant). The DDL channel is
+separate from the report read-only guard.
 """
 
 from __future__ import annotations
@@ -10,13 +11,17 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from nicegui import ui
+from nicegui import run, ui
 
 from dbvisual.app.ai.settings import get_ai_config, get_api_key
 from dbvisual.app.schema_service import (
     csv_create_table_ddl,
+    ensure_create_table,
     generate_ddl_via_ai,
     insert_csv_rows,
+    primary_key_candidates,
+    rows_from_csv,
+    schema_for_ddl_prompt,
     table_to_csv,
 )
 from dbvisual.app.sheet_service import get_table, resolve_saved_engine
@@ -30,6 +35,7 @@ from dbvisual.core.introspect import (
 )
 from dbvisual.core.schema_ddl import (
     ColumnSpec,
+    DDLError,
     TableSpec,
     compose_add_column,
     compose_create_table,
@@ -47,8 +53,14 @@ def _review_and_execute(
     destructive: bool,
     on_done: Callable[[], None],
     after_ddl=None,
+    undo_sql: str | None = None,
+    done_message: str = "DDL executed.",
 ) -> None:
-    """Show the exact SQL and execute only after (double) confirmation."""
+    """Show the exact SQL and execute only after (double) confirmation.
+
+    ``after_ddl`` runs in the same transaction (the CSV row load); ``undo_sql``
+    removes the new object again on servers that cannot roll DDL back.
+    """
     with ui.dialog() as dialog, ui.card().classes("w-[620px] gap-3"):
         ui.label("Review and execute").classes("text-lg font-semibold")
         if destructive:
@@ -65,11 +77,21 @@ def _review_and_execute(
                 )
                 return
             try:
-                execute_ddl(engine, sql, after_ddl=after_ddl)
-            except Exception as exc:
-                ui.notify(str(exc), type="negative")
+                execute_ddl(engine, sql, after_ddl=after_ddl, undo_sql=undo_sql)
+            except DDLError as exc:
+                ui.notify(
+                    str(exc),
+                    type="negative",
+                    multi_line=True,
+                    timeout=0,
+                    close_button="Close",
+                )
+                # A table that could not be removed is now part of the schema.
+                if getattr(exc, "object_kept", False):
+                    dialog.close()
+                    on_done()
                 return
-            ui.notify("DDL executed.", type="positive")
+            ui.notify(done_message, type="positive")
             dialog.close()
             on_done()
 
@@ -202,8 +224,17 @@ def schema_page() -> None:
                             ui.button(
                                 "Export CSV",
                                 icon="download",
-                                on_click=lambda t=table: _export_csv(t),
-                            ).props("flat size=sm")
+                                on_click=lambda t=table: _export_csv(t, False),
+                            ).props("flat size=sm").tooltip(
+                                "Values exactly as stored, for re-import or other tools"
+                            )
+                            ui.button(
+                                "Export for spreadsheet",
+                                icon="table_view",
+                                on_click=lambda t=table: _export_csv(t, True),
+                            ).props("flat size=sm").tooltip(
+                                "Text that Excel would run as a formula is escaped"
+                            )
                             ui.button(
                                 "Delete table",
                                 icon="delete",
@@ -287,35 +318,51 @@ def schema_page() -> None:
             with ui.dialog() as dlg, ui.card().classes("w-[560px] gap-2"):
                 ui.label("Generate DDL with AI").classes("text-lg font-semibold")
                 ui.label(
-                    "The description is sent to the chosen cloud provider."
+                    "Sent to the chosen cloud provider: your description, plus the "
+                    "names of this database's tables and of their primary-key "
+                    "columns (so the new table can reference them). No row data "
+                    "is sent. Only a single CREATE TABLE is accepted back."
                 ).classes("text-xs text-amber-700")
                 prompt = ui.textarea("Describe the table").classes("w-full")
 
-                def go() -> None:
+                async def go() -> None:
                     engine, metadata = ctx["engine"], ctx["metadata"]
-                    schema = {
-                        t: [c.name for c in get_columns(metadata, t)]
-                        for t in list_tables(metadata)
-                    }
+                    dialect = ctx["dialect"].name
+                    waiting.set_visibility(True)
                     try:
-                        sql = generate_ddl_via_ai(
+                        # The provider call can take many seconds: keep it off
+                        # the UI thread.
+                        sql = await run.io_bound(
+                            generate_ddl_via_ai,
                             cfg.provider,
                             key,
                             cfg.model,
                             prompt.value or "",
-                            schema,
-                            ctx["dialect"].name,
+                            schema_for_ddl_prompt(metadata),
+                            dialect,
                         )
+                        if sql is None:  # application shutting down
+                            return
+                        ensure_create_table(
+                            sql, "sqlite" if dialect == "sqlcipher" else dialect
+                        )
+                    except ValueError as exc:
+                        ui.notify(str(exc), type="warning")
+                        return
                     except Exception as exc:
                         ui.notify(f"AI error: {exc}", type="negative")
                         return
+                    finally:
+                        waiting.set_visibility(False)
                     dlg.close()
                     parent.close()
                     _review_and_execute(engine, sql, destructive=True, on_done=on_done)
 
-                with ui.row().classes("w-full justify-end gap-2"):
-                    ui.button("Generate", on_click=go).props("color=primary")
+                with ui.row().classes("w-full items-center justify-end gap-2"):
+                    waiting = ui.spinner(size="sm")
+                    waiting.set_visibility(False)
                     ui.button("Cancel", on_click=dlg.close).props("flat")
+                    ui.button("Generate", on_click=go).props("color=primary")
             dlg.open()
 
         def _add_column_dialog(table: str, on_done: Callable[[], None]) -> None:
@@ -366,36 +413,83 @@ def schema_page() -> None:
             sql = compose_drop_table(ctx["dialect"], table)
             _review_and_execute(ctx["engine"], sql, destructive=True, on_done=on_done)
 
-        def _export_csv(table: str) -> None:
+        async def _export_csv(table: str, for_spreadsheet: bool) -> None:
             tbl = get_table(ctx["metadata"], table)
-            csv_text = table_to_csv(ctx["engine"], tbl)
-            ui.download(csv_text.encode("utf-8"), f"{table}.csv")
+            try:
+                csv_text = await run.io_bound(
+                    lambda: table_to_csv(
+                        ctx["engine"], tbl, for_spreadsheet=for_spreadsheet
+                    )
+                )
+            except Exception as exc:
+                ui.notify(f"Export failed: {exc}", type="negative")
+                return
+            if csv_text is None:  # application shutting down
+                return
+            # A BOM makes Excel read the spreadsheet variant as UTF-8; the data
+            # variant stays byte-exact for re-import.
+            encoding = "utf-8-sig" if for_spreadsheet else "utf-8"
+            ui.download(csv_text.encode(encoding), f"{table}.csv")
 
         def _import_csv_dialog(on_done) -> None:
             engine, dialect = ctx["engine"], ctx["dialect"]
-            with ui.dialog() as dlg, ui.card().classes("w-[560px] gap-2"):
+            no_key = "No key (browse only)"
+            with ui.dialog() as dlg, ui.card().classes("w-[560px] max-w-full gap-2"):
                 ui.label("Import CSV").classes("text-lg font-semibold")
+                ui.label(
+                    "Creates a new table from a UTF-8 CSV with a header row. "
+                    "Columns of whole numbers become integer, everything else text."
+                ).classes("text-sm text-gray-600")
                 tname = ui.input("New table name").classes("w-full")
                 holder: dict[str, str] = {}
 
                 async def _on_upload(e: Any) -> None:
                     holder.clear()
+                    key_select.set_options([no_key], value=no_key)
                     try:
-                        holder["text"] = await e.file.text(encoding="utf-8-sig")
+                        text = await e.file.text(encoding="utf-8-sig")
+                        header, rows = rows_from_csv(text)
                     except UnicodeError:
                         ui.notify("Use a UTF-8 encoded CSV file.", type="warning")
                         return
-                    ui.notify(f"CSV loaded: {e.file.name}", type="info")
+                    except ValueError as exc:
+                        ui.notify(str(exc), type="warning")
+                        return
+                    holder["text"] = text
+                    candidates = primary_key_candidates(header, rows)
+                    # Prefer a key so the table can be edited right away.
+                    key_select.set_options(
+                        [no_key, *candidates],
+                        value=candidates[0] if candidates else no_key,
+                    )
+                    key_note.set_text(
+                        f"{len(rows)} rows. "
+                        + (
+                            "Pick the column that identifies a row."
+                            if candidates
+                            else "No column has a distinct value on every row, so "
+                            "the table can be browsed but not edited in a sheet."
+                        )
+                    )
 
                 ui.upload(on_upload=_on_upload, auto_upload=True).classes("w-full")
+                key_select = ui.select(
+                    [no_key], value=no_key, label="Primary key"
+                ).classes("w-full")
+                key_note = ui.label(
+                    "A primary key lets sheets and forms edit and page the rows."
+                ).classes("text-sm text-gray-600")
 
                 def go() -> None:
                     if not tname.value or "text" not in holder:
                         ui.notify("Table name and CSV are required.", type="warning")
                         return
                     table_name, csv_text = tname.value, holder["text"]
+                    key = None if key_select.value == no_key else key_select.value
                     try:
-                        sql, _ = csv_create_table_ddl(dialect, table_name, csv_text)
+                        sql, _ = csv_create_table_ddl(
+                            dialect, table_name, csv_text, primary_key=key
+                        )
                     except ValueError as exc:
                         ui.notify(str(exc), type="warning")
                         return
@@ -408,23 +502,44 @@ def schema_page() -> None:
                         after_ddl=lambda conn: insert_csv_rows(
                             conn, table_name, csv_text
                         ),
+                        # Only ever drops the table this import has just created.
+                        undo_sql=compose_drop_table(dialect, table_name),
+                        done_message=f"Table {table_name} created and loaded.",
                     )
 
                 with ui.row().classes("w-full justify-end gap-2"):
-                    ui.button("Review DDL", on_click=go).props("color=primary")
                     ui.button("Cancel", on_click=dlg.close).props("flat")
+                    ui.button("Review DDL", on_click=go).props("color=primary")
             dlg.open()
 
         def _diagram_dialog() -> None:
             metadata, tables = ctx["metadata"], ctx["tables"]
+            # Mermaid node ids must be plain identifiers; the real table names
+            # (which may contain spaces or punctuation) go in quoted labels.
+            ids = {t: f"t{n}" for n, t in enumerate(tables)}
+            edges = sorted(
+                {
+                    (t, fk.remote_table)
+                    for t in tables
+                    for fk in detect_foreign_keys(metadata, t)
+                    if fk.remote_table in ids
+                }
+            )
+            linked = {name for edge in edges for name in edge}
+
+            def label(name: str) -> str:
+                return name.replace('"', "#quot;")
+
             lines = ["graph LR"]
-            for t in tables:
-                for fk in detect_foreign_keys(metadata, t):
-                    lines.append(f"  {t} --> {fk.remote_table}")
-            diagram = "\n".join(lines) if len(lines) > 1 else "graph LR\n  (no FK)"
+            lines += [f'  {ids[t]}["{label(t)}"]' for t in tables if t in linked]
+            lines += [f"  {ids[a]} --> {ids[b]}" for a, b in edges]
+            diagram = "\n".join(lines)
             with ui.dialog() as dlg, ui.card().classes("w-[640px] gap-2"):
                 ui.label("Relationship diagram").classes("text-lg font-semibold")
-                ui.mermaid(diagram)
+                if edges:
+                    ui.mermaid(diagram)
+                else:
+                    ui.label("No foreign keys are declared between these tables.")
                 ui.button("Close", on_click=dlg.close).props("flat")
             dlg.open()
 
