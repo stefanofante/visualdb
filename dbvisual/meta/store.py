@@ -1,4 +1,4 @@
-"""Local metadata store — CRUD over the SQLite metadata database.
+"""Local metadata store: CRUD over the SQLite metadata database.
 
 Uses SQLAlchemy Core (no ORM). The store owns its own :class:`Engine` pointed at
 a SQLite file inside the user's data directory (resolved with ``platformdirs``),
@@ -136,6 +136,27 @@ class MetadataStore:
             )
             return int(result.inserted_primary_key[0])
 
+    def get_or_create_application(self, name: str) -> int:
+        """Return the id of the application called ``name``, creating it if needed.
+
+        Lookup and insert share one transaction, so two dialogs that both fall
+        back to the same default name end up with the same application.
+        """
+        with self.engine.begin() as conn:
+            return self._application_id(conn, name)
+
+    @staticmethod
+    def _application_id(conn: Any, name: str) -> int:
+        found = conn.execute(
+            select(applications.c.id).where(applications.c.name == name)
+        ).scalar()
+        if found is not None:
+            return int(found)
+        result = conn.execute(
+            insert(applications).values(id=secrets.randbits(52) + 1, name=name)
+        )
+        return int(result.inserted_primary_key[0])
+
     def list_applications(self) -> list[dict[str, Any]]:
         """Return all applications as dicts (ordered by name)."""
         with self.engine.connect() as conn:
@@ -163,9 +184,14 @@ class MetadataStore:
             return result.rowcount
 
     def delete_application(self, app_id: int) -> int:
-        """Delete an application (and its definitions) by id."""
+        """Delete an application and, by cascade, everything defined in it.
+
+        Webhook URLs live in the secret store, which this class cannot reach;
+        callers that own both stores use ``dbvisual.app.definitions`` instead.
+        """
         with self.engine.begin() as conn:
-            # Explicit cascade: SQLite does not enforce FK cascade by default.
+            # Foreign keys are enforced on this engine, so views and webhooks go
+            # with their definitions; the explicit delete keeps the order clear.
             conn.execute(delete(definitions).where(definitions.c.app_id == app_id))
             result = conn.execute(
                 delete(applications).where(applications.c.id == app_id)
@@ -179,6 +205,32 @@ class MetadataStore:
     ) -> int:
         """Insert a definition (form/sheet/report) and return its new id."""
         with self.engine.begin() as conn:
+            result = conn.execute(
+                insert(definitions).values(
+                    id=secrets.randbits(52) + 1,
+                    app_id=app_id,
+                    kind=kind,
+                    name=name,
+                    queryspec_json=queryspec_json,
+                )
+            )
+            return int(result.inserted_primary_key[0])
+
+    def create_definition_in(
+        self, application: int | str, kind: str, name: str, queryspec_json: str
+    ) -> int:
+        """Insert a definition into an application given by id or by name.
+
+        A name is looked up and created if missing in the same transaction as
+        the definition, so a failed insert (e.g. a duplicate definition name)
+        never leaves an empty application behind.
+        """
+        with self.engine.begin() as conn:
+            app_id = (
+                application
+                if isinstance(application, int)
+                else self._application_id(conn, application)
+            )
             result = conn.execute(
                 insert(definitions).values(
                     id=secrets.randbits(52) + 1,
@@ -223,6 +275,11 @@ class MetadataStore:
     def replace_definition_spec(
         self, definition_id: int, original: str, new: str
     ) -> bool:
+        """Store ``new`` only if the definition still holds ``original``.
+
+        Returns ``False`` when another editor or an API client changed the
+        definition in the meantime; nothing is written in that case.
+        """
         with self.engine.begin() as conn:
             result = conn.execute(
                 update(definitions)
@@ -237,7 +294,12 @@ class MetadataStore:
     def change_definition_if_current(
         self, row, *, name: str | None = None, spec: str | None = None
     ) -> bool:
-        """Compare and write atomically, including rename races between UI and API."""
+        """Update (``spec`` given) or delete ``row`` only if it is unchanged.
+
+        ``row`` is the definition as the caller last read it. Every stored field
+        is compared in the same statement that writes, so a concurrent rename or
+        edit from the UI or the API makes this return ``False``.
+        """
         condition = (
             definitions.c.id == row["id"],
             definitions.c.app_id == row["app_id"],
@@ -254,7 +316,11 @@ class MetadataStore:
             return conn.execute(command.where(*condition)).rowcount == 1
 
     def delete_definition(self, definition_id: int) -> int:
-        """Delete a definition by id; return the affected row count."""
+        """Delete a definition with its views and webhooks; return the row count.
+
+        Webhook URLs are secrets kept outside this database: use
+        ``dbvisual.app.definitions.delete_definition`` to remove those as well.
+        """
         with self.engine.begin() as conn:
             conn.execute(
                 delete(webhooks).where(webhooks.c.definition_id == definition_id)
@@ -361,6 +427,8 @@ class MetadataStore:
 
         Shared views are always visible; private views only when their
         ``owner_identity`` matches the given ``identity`` (empty matches empty).
+        The identity is the self-declared local email, so "private" keeps one
+        person's views out of another's list; it is not access control.
         """
         want = identity or None
         with self.engine.connect() as conn:
@@ -375,6 +443,15 @@ class MetadataStore:
                 if data["scope"] == "shared" or data["owner_identity"] == want:
                     out.append(data)
             return out
+
+    def count_views(self, definition_id: int) -> int:
+        """Number of saved views of a definition, whoever owns them."""
+        with self.engine.connect() as conn:
+            return len(
+                conn.execute(
+                    select(views.c.id).where(views.c.definition_id == definition_id)
+                ).all()
+            )
 
     def get_view(self, view_id: int) -> dict[str, Any] | None:
         """Return a single view by id, or ``None``."""
@@ -404,7 +481,7 @@ class MetadataStore:
             return result.rowcount
 
     def delete_view(self, view_id: int) -> int:
-        """Delete a view by id; return the affected row count."""
+        """Delete an unlocked view; return the row count (0 for a locked view)."""
         with self.engine.begin() as conn:
             result = conn.execute(
                 delete(views).where(views.c.id == view_id, views.c.locked == 0)

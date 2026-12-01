@@ -1,4 +1,4 @@
-"""Tests for Phase 6: master-detail atomic save (one-to-many & many-to-many)."""
+"""Master-detail tests: atomic save (one-to-many and many-to-many)."""
 
 from __future__ import annotations
 

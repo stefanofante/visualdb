@@ -1,4 +1,11 @@
-"""Local versioned API for exporting and maintaining application definitions."""
+"""Local versioned API for exporting and maintaining application definitions.
+
+Every route is scoped to one application and requires that application's bearer
+token; only a SHA-256 digest of the token is kept in the secret store. Writes go
+through the same checks as the UI (:mod:`dbvisual.app.definitions`), and updates
+and deletes are conditional on the ETag of the representation the client read.
+The API never returns secrets and never reads or writes business data.
+"""
 
 import hashlib
 import hmac
@@ -8,30 +15,33 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError
 
-from dbvisual.app.form_service import FormSpec
-from dbvisual.app.master_detail_service import MasterDetailSpec
-from dbvisual.app.report_service import ReportSpec
-from dbvisual.app.sheet_service import SheetSpec
+from dbvisual.app.definitions import (
+    MODELS,
+    DefinitionError,
+    delete_definition_if_current,
+    validated_json,
+)
 from dbvisual.app.state import get_state
 
-MODELS = {
-    "sheet": SheetSpec,
-    "form": FormSpec,
-    "report": ReportSpec,
-    "master_detail": MasterDetailSpec,
-}
+__all__ = ["MODELS", "issue_token", "router", "token_key"]
+
 Kind = Literal["sheet", "form", "report", "master_detail"]
 bearer = HTTPBearer(auto_error=False)
 
 
 def token_key(app_id: int) -> str:
+    """SecretStore key holding the digest of an application's API token."""
     return f"rest:v1:{app_id}"
 
 
 def issue_token(app_id: int) -> str:
+    """Create a token for ``app_id``, replacing any earlier one, and return it.
+
+    The clear token is shown once to the user; only its digest is stored.
+    """
     token = secrets.token_urlsafe(32)
     get_state().secrets.set_secret(
         token_key(app_id), hashlib.sha256(token.encode()).hexdigest()
@@ -43,6 +53,7 @@ def authorize(
     app_id: int,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ):
+    """Reject the request unless it carries this application's current token."""
     expected = get_state().secrets.get_secret(token_key(app_id))
     supplied = (
         hashlib.sha256(credentials.credentials.encode()).hexdigest()
@@ -72,6 +83,7 @@ class DefinitionInput(BaseModel):
 
 
 def representation(row):
+    """The JSON resource for a stored definition row."""
     return {
         "id": row["id"],
         "app_id": row["app_id"],
@@ -82,6 +94,7 @@ def representation(row):
 
 
 def etag(row):
+    """Strong ETag: a digest of the canonical JSON of the representation."""
     data = json.dumps(
         representation(row), sort_keys=True, separators=(",", ":")
     ).encode()
@@ -96,15 +109,11 @@ def lookup(app_id, definition_id):
 
 
 def validated(body):
+    """Return the normalized JSON to store, or answer 422 with the reason."""
     try:
-        model = MODELS[body.kind].model_validate(body.specification)
-    except ValidationError:
-        raise HTTPException(
-            422, "Invalid specification for the requested kind."
-        ) from None
-    if get_state().store.get_connection(model.connection_id) is None:
-        raise HTTPException(422, "Choose an existing local connection.")
-    return model.model_dump_json()
+        return validated_json(body.kind, body.specification, get_state().store)
+    except DefinitionError as exc:
+        raise HTTPException(422, str(exc)) from None
 
 
 def check_version(row, match):
@@ -173,6 +182,6 @@ def remove_definition(
 ):
     row = lookup(app_id, definition_id)
     check_version(row, if_match)
-    if not get_state().store.change_definition_if_current(row):
+    if not delete_definition_if_current(get_state(), row):
         raise HTTPException(412, "The stored definition changed.")
     return Response(status_code=204)

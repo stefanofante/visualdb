@@ -1,4 +1,4 @@
-"""Master-detail orchestration (Phase 6) — atomic master + details save.
+"""Master-detail orchestration: atomic save of a master and its details.
 
 UI-agnostic and testable. A *master-detail* is a ``kind='master_detail'``
 definition holding a :class:`MasterDetailSpec`: a master query plus one or more
