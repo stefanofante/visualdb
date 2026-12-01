@@ -389,6 +389,15 @@ notebook runs no cell.
 - A cell that read the input is marked **Stale** when the input changes
   afterwards. A cell marked **Rerun when data changes** by its author is run
   again automatically, but only in a kernel where the author already ran it.
+- What "the input changed" means is decided by the rows the cell actually
+  read, scope by scope. A cell that read `dbv.read("all")` is stale when any
+  row of the filtered result changes, also while the analysis itself shows
+  only the selected rows; a cell that read the selected rows is not.
+- The rows a call returns and its `revision` number belong to the same result:
+  both are taken at the same instant, before the rows are prepared for the
+  kernel. `revision` counts the changes of the rows of that scope. If the
+  input changes while a read is in progress, the cell gets the earlier rows
+  with their own number and is stale as soon as it has them.
 - `dbv.apply` opens **Review write**: the destination, the key, the rows to add
   and to change with old and new values. **Write to database** saves all of
   them in one transaction; a row changed meanwhile, an unknown column, a key

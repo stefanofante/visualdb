@@ -146,6 +146,10 @@ Use that entry as the GitHub release notes. Published changelogs contain version
   write that is saved in one transaction only after **Review write**.
 - Cells that read data are marked **Stale** when the data changes. A cell can
   be set to run again when that happens.
+- The rows `dbv.read()` returns and their `revision` number belong to the
+  same result, also when the data changes during the read. A cell is marked
+  **Stale** by the rows it actually read: a cell that read all rows notices a
+  change outside the selection the analysis shows.
 - Notebooks are Jupyter v4 `.ipynb` files. Import and export them; opening or
   importing never runs a cell, and scripts or HTML outputs of an imported file
   are not kept.

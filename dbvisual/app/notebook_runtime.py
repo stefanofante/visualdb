@@ -8,12 +8,25 @@ A :class:`NotebookRuntime` belongs to one open notebook page. It
 * answers the bridge calls of a cell (``dbv.fields``, ``read``, ``publish``,
   ``apply``) with the application's own connection, so the kernel never holds
   one;
-* knows which cells read the input and marks them stale when the input changes.
+* knows which rows each cell read and marks the cell stale when *those* rows
+  change (see "What a cell read" below).
 
 Nothing runs by itself: a kernel is started by the first **Run**, and opening a
 notebook only builds this object. The exception the author can choose is a cell
 marked *Rerun when data changes*, and even that only after the author ran it in
 the current kernel.
+
+What a cell read
+    ``dbv.read`` can ask for the rows the analysis shows or, by name, for all
+    filtered rows, the page or the selection. For every scope a cell has asked
+    for, the runtime keeps the rows last seen and a number that goes up when
+    they differ from the ones before. A read takes the rows and their number
+    together, before it waits for anything, and the cell remembers that
+    number. So the number a cell holds always describes the rows it holds:
+    when the input changes while a read is still preparing its answer, the
+    cell receives the earlier rows with the earlier number and is stale at
+    once. A cell is stale when any scope it read has moved on, whatever the
+    analysis itself is showing.
 
 Threads
     The kernel client calls back on its reader thread. Messages are handed to
@@ -34,7 +47,7 @@ from typing import Any
 from nicegui import core, run
 
 from dbvisual.app.analysis.charts import Plot, build_plot
-from dbvisual.app.analysis.dataset import build_revision
+from dbvisual.app.analysis.dataset import Revision, build_revision
 from dbvisual.app.analysis.model import AnalysisSpec, Chart, FieldRef, Series
 from dbvisual.app.analysis.session import AnalysisSession
 from dbvisual.app.analysis.sources import ReportSource, SavedSheetSource
@@ -66,6 +79,18 @@ CALL_TIMEOUT = 300.0
 class _Run:
     id: str
     cell_id: str
+
+
+@dataclass
+class _Seen:
+    """The rows of one scope as last seen, and how many times they changed."""
+
+    number: int
+    revision: Revision
+
+
+#: The scope key of a read that did not name a scope: "what the analysis shows".
+_ANALYSIS_SCOPE = ""
 
 
 def open_saved_source(state: AppState, binding: dict[str, Any] | None):
@@ -156,11 +181,12 @@ class NotebookRuntime:
         self._queue: deque[str] = deque()
         self._current: _Run | None = None
         self._ran: set[str] = set()  # cells run in the current kernel
-        self._read_version: dict[str, int] = {}  # cell -> data version it read
+        self._seen: dict[str, _Seen] = {}  # scope asked for -> rows last seen
+        # cell -> {scope it read: the number those rows had}
+        self._reads: dict[str, dict[str, int]] = {}
         self._session: AnalysisSession | None = None
         self._owns_session = False
         self._unsubscribe: Callable[[], None] | None = None
-        self._seen_version: int | None = None
         self._loop = core.loop
         if session is not None and not session.ended:
             self._attach(session, owned=False)
@@ -251,28 +277,58 @@ class NotebookRuntime:
             self._session = None
             self._emit("input")
             return
-        version = session.snapshot.version if session.snapshot else None
-        if version == self._seen_version:
+        if session.snapshot is None:
             return
-        self._seen_version = version
-        self._emit("input")
+        # Look again at every scope that was ever read: this is where a change
+        # of those rows is noticed, also when the analysis shows other rows,
+        # and also for a read that is still preparing its answer and is not
+        # yet recorded for its cell.
+        before = {scope: seen.number for scope, seen in self._seen.items()}
+        for scope in list(self._seen):
+            self._look(session, scope)
+        if before != {scope: seen.number for scope, seen in self._seen.items()}:
+            self._emit("input")
+            self._rerun_reactive()
+
+    def _look(self, session: AnalysisSession, scope: str) -> _Seen:
+        """The rows of ``scope`` as they are now, numbered by their changes.
+
+        Nothing is awaited here, so the rows and their number are one result.
+        """
+        revision = session.revision_for(scope or None)
+        seen = self._seen.get(scope)
+        if seen is None:
+            seen = self._seen[scope] = _Seen(1, revision)
+        elif revision is not seen.revision and (
+            revision.fields != seen.revision.fields
+            or revision.keys != seen.revision.keys
+            or revision.rows != seen.revision.rows
+            or revision.scope != seen.revision.scope
+        ):
+            seen = self._seen[scope] = _Seen(seen.number + 1, revision)
+        return seen
+
+    def _rerun_reactive(self) -> None:
+        """Run again the cells set to follow the data, if their rows changed."""
+        if self.state != "idle":
+            return  # looked at again when the running cell is done
         stale = [
             cell.id
             for cell in self.notebook.cells
             if cell.reactive and cell.id in self._ran and self.is_stale(cell.id)
         ]
-        if stale and self.state == "idle":
+        if stale:
             self.request_run(stale)
 
     def is_stale(self, cell_id: str) -> bool:
-        """True when the cell read the input and the input changed afterwards."""
-        read = self._read_version.get(cell_id)
-        session = self._session
-        if read is None:
+        """True when rows the cell read have changed since it read them."""
+        reads = self._reads.get(cell_id)
+        if not reads:
             return False
-        if session is None or session.snapshot is None:
-            return True
-        return session.snapshot.version != read
+        return any(
+            scope not in self._seen or self._seen[scope].number != number
+            for scope, number in reads.items()
+        )
 
     # -- kernel --------------------------------------------------------------------
 
@@ -307,7 +363,7 @@ class NotebookRuntime:
             return False
         self._client = client
         self._ran.clear()
-        self._read_version.clear()
+        self._reads.clear()
         self._set_state("idle")
         return True
 
@@ -345,7 +401,7 @@ class NotebookRuntime:
                 continue
             self._current = _Run(secrets.token_hex(8), cell.id)
             cell.outputs, cell.execution_count = [], None
-            self._read_version.pop(cell.id, None)
+            self._reads.pop(cell.id, None)
             self.touch()
             self._set_state("busy")
             self._emit("cell", cell.id)
@@ -392,7 +448,7 @@ class NotebookRuntime:
         for cell in self.notebook.cells:
             if cell.kind == "code" and (cell.outputs or cell.execution_count):
                 cell.outputs, cell.execution_count = [], None
-                self._read_version.pop(cell.id, None)
+                self._reads.pop(cell.id, None)
                 self._emit("cell", cell.id)
         self.touch()
 
@@ -464,6 +520,8 @@ class NotebookRuntime:
                 self.request_run([])
             else:
                 self._set_state("idle")
+                # Data that changed while a cell was running is followed now.
+                self._rerun_reactive()
             return
         self._emit("cell", cell.id)
 
@@ -551,22 +609,29 @@ class NotebookRuntime:
 
     async def _read(self, current: _Run, scope: str | None) -> dict[str, Any]:
         session = await self._input()
-        revision = session.revision_for(scope)
+        # The rows and their number are taken here, together. Everything after
+        # the next ``await`` uses these two and never looks at the session
+        # again: the session may have moved on by the time the rows are ready.
+        asked = scope or _ANALYSIS_SCOPE
+        seen = self._look(session, asked)
+        revision, number = seen.revision, seen.number
         fields = list(revision.fields)
+        key_fields = list(session.source.key_fields)
         rows = await run.io_bound(wire.encode_rows, fields, revision.rows)
         if rows is None:
             raise LookupError("DBVisual is closing.")
-        self._read_version[current.cell_id] = session.snapshot.version
-        self._seen_version = session.snapshot.version
+        # The cell holds the rows numbered ``number``. If the scope has moved
+        # on meanwhile, ``is_stale`` says so from now on.
+        self._reads.setdefault(current.cell_id, {})[asked] = number
         self._emit("input")
         return {
             "fields": fields,
             "rows": rows,
             "keys": list(revision.keys),
             "units": dict(revision.units),
-            "key_fields": list(session.source.key_fields),
+            "key_fields": key_fields,
             "scope": revision.scope,
-            "revision": session.snapshot.version,
+            "revision": number,
             "preview": revision.preview,
             "truncated": revision.truncated,
             "description": revision.describe(),
