@@ -1,10 +1,17 @@
-"""Local metadata store — SQLAlchemy Core schema definitions.
+"""Local metadata store: SQLAlchemy Core schema definitions.
 
-Three tables persist the user's local configuration:
+Five tables persist the user's local configuration:
 
-* ``connections``  — saved database connections (credentials live in ``secrets``).
-* ``applications`` — logical groupings of definitions.
-* ``definitions``  — form/sheet/report query-specs (JSON) bound to an application.
+* ``connections``  - saved database connections (credentials live in ``secrets``).
+* ``applications`` - logical groupings of definitions.
+* ``definitions``  - form/sheet/report/master-detail specifications (JSON) bound
+  to an application.
+* ``webhooks``     - HTTP notifications configured for a definition.
+* ``views``        - saved search/grouping settings for a definition.
+
+A definition's JSON names its connection by id. That reference is not a
+database foreign key: removing a connection leaves its definitions in place,
+and they report the missing connection when opened.
 
 No ORM is used: everything is declared with :class:`sqlalchemy.Table`.
 """
@@ -58,10 +65,11 @@ definitions = Table(
         ForeignKey("applications.id", ondelete="CASCADE"),
         nullable=False,
     ),
-    # One of: "form", "sheet", "report".
+    # One of: "form", "sheet", "report", "master_detail".
     SAColumn("kind", String(20), nullable=False),
     SAColumn("name", String(200), nullable=False),
-    # Serialized dbvisual.core.queryspec.QuerySpec.
+    # The kind's serialized model (SheetSpec, FormSpec, ReportSpec or
+    # MasterDetailSpec). The column keeps its original name.
     SAColumn("queryspec_json", Text, nullable=False),
     UniqueConstraint("app_id", "name", name="uq_definition_app_name"),
 )
