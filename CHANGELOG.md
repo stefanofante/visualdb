@@ -5,6 +5,18 @@ Use that entry as the GitHub release notes. Published changelogs contain version
 
 ## [1.2.2.0] – 2026-12-01
 
+- Add persistent Compact/Standard/Large density and System/Light/Dark appearance;
+  update open views without losing edits or rerunning notebook cells.
+- Open a saved database directly from Connections and view table data without
+  saving a sheet. Keep PostgreSQL identity in Settings and add menu status help.
+- Resize the data/analysis layout and inspect formulas against keyed input rows.
+  Show chart columns, calculations, contributor rows and exclusions from one revision.
+- Replace the financial demo with Sales, costs and margins, independent purchases
+  and a Discount impact notebook. Preserve existing personal examples on upgrade.
+- Preserve CSV destination values, decimal precision and fractional times, reject
+  superseded previews and compile ordinary MySQL text columns correctly.
+- Remove internal development reports/plans and keep verification artifacts external.
+
 - Browse for existing SQLite, DuckDB and SQLCipher files from New connection.
   Desktop uses the system Open dialog and web mode browses local folders.
   The selected file supplies a suggested connection name.

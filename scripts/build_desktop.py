@@ -65,6 +65,16 @@ def main() -> None:
     if not (DEMO_ASSETS / "DBVisual_Demo.sqlite").is_file():
         raise SystemExit("Run `python -m dbvisual.demo.build` first.")
     (ROOT / "build").mkdir(exist_ok=True)
+    try:
+        revision = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        revision = ""
+    if revision:
+        revision_file = ROOT / "build" / "build-revision.txt"
+        revision_file.write_text(revision, encoding="utf-8")
+        args.extend(["--add-data", f"{revision_file}{os.pathsep}dbvisual"])
     subprocess.run([*args, str(ROOT / "main.py")], cwd=ROOT, check=True)
 
 

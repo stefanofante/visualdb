@@ -82,6 +82,58 @@ class SheetSource:
         self._engine, self._metadata, self._spec = engine, metadata, spec
         self._grid, self._pager = grid, pager
 
+    @property
+    def params(self):
+        return collect_params(self._spec.params, self._pager.values)
+
+    @property
+    def formulas(self):
+        return self._grid.formulas
+
+    async def locate(self, key):
+        """Locate a keyed record, keeping the current page and drafts where possible."""
+        from nicegui import ui
+
+        for row in self._grid.rows:
+            if self._key(row) == key:
+                rid = row[self._grid._ID]
+                self._grid.grid.run_row_method(rid, "setSelected", True, True)
+                self._grid.grid.run_grid_method(
+                    "ensureIndexVisible", self._grid.rows.index(row), "middle"
+                )
+                return
+        # A query page change follows the normal draft guard. Read pages using
+        # the same query parameters rather than assuming display order is key order.
+        from dbvisual.app.editor_query import fetch_page
+        from nicegui import run
+
+        index = 0
+        while True:
+            page = await run.io_bound(
+                fetch_page,
+                self._engine,
+                self._metadata,
+                self._spec,
+                self._pager.values,
+                index,
+                self._pager.size,
+            )
+            if any(self._key(row) == key for row in page.rows):
+                await self._pager.load(index)
+                for row in self._grid.rows:
+                    if self._key(row) == key:
+                        self._grid.grid.run_row_method(
+                            row[self._grid._ID], "setSelected", True, True
+                        )
+                        self._grid.grid.run_grid_method(
+                            "ensureIndexVisible", self._grid.rows.index(row), "middle"
+                        )
+                return
+            if not page.has_next:
+                break
+            index += 1
+        ui.notify("This record is no longer in the source query.", type="warning")
+
     def load(self, cancel: CancelToken) -> Rows:
         values = collect_params(self._spec.params, self._pager.values)
         statement = compile_select(self._spec, self._metadata, values)

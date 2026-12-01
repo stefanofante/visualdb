@@ -14,6 +14,7 @@ from typing import Literal
 from nicegui import app, ui
 
 from dbvisual.app import state as app_state
+from dbvisual.build_info import TITLE
 from dbvisual.app.pages import about as _about  # noqa: F401
 from dbvisual.app.pages import analysis as _analysis  # noqa: F401
 
@@ -83,10 +84,10 @@ def run(
     app.on_shutdown(_flush_webhooks)
     app.on_shutdown(_end_analyses)
     common = {
-        "title": "dbvisual",
+        "title": TITLE,
         "reload": reload,
     }
     if mode == "desktop":
-        ui.run(native=True, **common)
+        ui.run(native=True, host=host, port=port, **common)
     else:
         ui.run(host=host, port=port, show=True, **common)

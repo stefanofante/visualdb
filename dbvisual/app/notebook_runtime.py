@@ -154,7 +154,13 @@ def published_plot(payload: dict[str, Any]) -> Plot | None:
         ),
     )
     revision = build_revision(rows, fields, key_fields=[], units=payload.get("units"))
-    return build_plot(revision, analysis)
+    plot = build_plot(
+        revision, analysis, source="Notebook published result: " + payload["name"]
+    )
+    plot.revision, plot.analysis = revision, analysis
+    plot.notebook_input = payload.get("input")
+    plot.row_keys = payload.get("row_keys") or []
+    return plot
 
 
 class NotebookRuntime:
@@ -421,7 +427,10 @@ class NotebookRuntime:
         """End the kernel process and start a clean one; variables are lost."""
         self._drop_kernel()
         self._set_state("stopped")
-        await self._start()
+        if await self._start():
+            # Run all may queue cells while the replacement kernel is starting.
+            # That caller cannot pump yet; the restart owns resuming the queue.
+            await self._pump()
 
     def _drop_kernel(self) -> None:
         client, self._client = self._client, None
@@ -652,6 +661,8 @@ class NotebookRuntime:
             "x": args.get("x"),
             "y": args.get("y"),
             "kind": args.get("kind"),
+            "input": args.get("input"),
+            "row_keys": args.get("row_keys"),
         }
         # A fresh result with the same name replaces the earlier one of this cell.
         cell.outputs[:] = [

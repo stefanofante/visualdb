@@ -275,6 +275,8 @@ class Bridge:
         y: str | list[str] | None = None,
         kind: str = "line",
         title: str = "",
+        source: Table | None = None,
+        row_keys: list[list[str]] | None = None,
     ) -> None:
         """Show ``rows`` under Published results, with a chart when x and y are given.
 
@@ -306,6 +308,19 @@ class Bridge:
             y=series,
             kind=kind,
             title=title,
+            input=(
+                {
+                    "fields": source.fields,
+                    "rows": wire.encode_rows(source.fields, source.rows),
+                    "keys": source.keys,
+                    "revision": source.revision,
+                    "scope": source.scope,
+                    "description": source.description,
+                }
+                if source is not None
+                else None
+            ),
+            row_keys=row_keys,
         )
 
     def apply(self, rows: Any, *, table: str, key: list[str] | str) -> str:

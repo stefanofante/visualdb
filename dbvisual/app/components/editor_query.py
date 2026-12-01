@@ -84,10 +84,11 @@ class EditorPager:
                 [25, 50, 100, 250], value=self.size, label="Rows per page"
             )
             ui.button(
-                "Query settings",
                 icon="tune",
                 on_click=lambda: self.configure(definition, model),
-            ).props("flat")
+            ).props('flat dense aria-label="Query settings"').tooltip(
+                "Query settings"
+            ).set_visibility(not definition.get("temporary"))
         self.status.move()
         self.previous.disable()
         self.next.disable()

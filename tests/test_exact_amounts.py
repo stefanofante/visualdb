@@ -148,7 +148,7 @@ def test_report_totals_and_subtotals_on_numeric_38_2(ledger) -> None:
 
 
 def test_sheet_totals_row_on_wide_decimals(ledger, monkeypatch) -> None:
-    from unittest.mock import Mock
+    from unittest.mock import MagicMock, Mock
 
     from dbvisual.app.components.grid import SheetGrid
     from dbvisual.app.query_builder import build_queryspec
@@ -158,7 +158,7 @@ def test_sheet_totals_row_on_wide_decimals(ledger, monkeypatch) -> None:
         SheetGrid,
         "_build",
         lambda self: (
-            setattr(self, "grid", Mock(options={}))
+            setattr(self, "grid", MagicMock(options={}))
             or setattr(self, "_search", Mock(value=""))
         ),
     )

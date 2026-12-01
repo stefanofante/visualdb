@@ -84,6 +84,7 @@ _LABEL_CONTENT = {
     "value": "Value",
     "category": "Category",
     "percent": "Percentage of the total",
+    "category_value_percent": "Category, value and percentage",
     "field": "A field",
 }
 _ELEMENTS = {
@@ -116,6 +117,8 @@ class AnalysisView:
         self._on_open_notebook = on_open_notebook
         self._on_close = on_close
         self._chart: ui.echart | None = None
+        self._displayed = None
+        self._display_history = {}
         self._series_count = -1
         self._build()
         self._unsubscribe = session.subscribe(self._on_revision)
@@ -158,74 +161,80 @@ class AnalysisView:
 
     def _build(self) -> None:
         with ui.column().classes("w-full gap-2") as self.root:
-            with ui.row().classes("w-full items-center gap-2 flex-wrap"):
-                self._name_input = (
-                    ui.input("Analysis", value=self.analysis.name)
-                    .props("dense outlined")
-                    .classes("w-56")
-                )
-                self._name_input.on("blur", self._rename)
-                self._scope = (
-                    ui.select(_SCOPES, value=self.analysis.scope, label="Rows analysed")
-                    .props("dense outlined")
-                    .classes("w-48")
-                )
-                self._scope.on_value_change(self._set_scope)
-                self._interval = (
-                    ui.number(
-                        "Reread every (s)",
-                        value=self.analysis.refresh_seconds,
-                        min=0,
-                        max=3600,
-                        precision=0,
+            with ui.expansion("Analysis settings", icon="settings").classes(
+                "w-full"
+            ) as self._analysis_settings:
+                with ui.row().classes("w-full items-center gap-2 flex-wrap"):
+                    self._name_input = (
+                        ui.input("Analysis", value=self.analysis.name)
+                        .props("dense outlined")
+                        .classes("w-56")
                     )
-                    .props("dense outlined")
-                    .classes("w-36")
-                    .tooltip(
-                        "How often changes made elsewhere are looked for; 0 = never"
-                    )
-                )
-                self._interval.on_value_change(self._set_interval)
-                if self._on_save is not None:
-                    ui.button("Save analysis", icon="save", on_click=self._save).props(
-                        "outline size=sm"
-                    )
-                with ui.dropdown_button("Export rows", icon="download").props(
-                    "outline size=sm"
-                ):
-                    with ui.column().classes("gap-0 p-2 min-w-[260px]"):
-                        # What will be exported, before the user chooses a format.
-                        self._export_scope = (
-                            ui.label("").props('role="note"').classes("text-xs")
+                    self._name_input.on("blur", self._rename)
+                    self._scope = (
+                        ui.select(
+                            _SCOPES, value=self.analysis.scope, label="Rows analysed"
                         )
-                        ui.separator().classes("my-1")
-                        for label, fmt in (
-                            ("Rows (CSV)", "csv"),
-                            ("Copy rows (TSV)", "tsv"),
-                            ("Snapshot (HTML)", "html"),
-                            ("Snapshot (Excel)", "xlsx"),
-                        ):
-                            ui.button(
-                                label, on_click=lambda fmt=fmt: self._export_rows(fmt)
-                            ).props("flat no-caps align=left").classes("w-full")
-                if self._on_open_window is not None and not self.detached:
-                    ui.button(
-                        "Open in another window",
-                        icon="open_in_new",
-                        on_click=self._on_open_window,
-                    ).props("outline size=sm")
-                if self._on_open_notebook is not None:
-                    ui.button(
-                        "Open in notebook",
-                        icon="terminal",
-                        on_click=self._on_open_notebook,
-                    ).props("outline size=sm").tooltip(
-                        "Read these rows from a Python notebook"
+                        .props("dense outlined")
+                        .classes("w-48")
                     )
-                if self._on_close is not None:
-                    ui.button(
-                        "Back to data", icon="arrow_back", on_click=self._on_close
-                    ).props("flat size=sm")
+                    self._scope.on_value_change(self._set_scope)
+                    self._interval = (
+                        ui.number(
+                            "Reread every (s)",
+                            value=self.analysis.refresh_seconds,
+                            min=0,
+                            max=3600,
+                            precision=0,
+                        )
+                        .props("dense outlined")
+                        .classes("w-36")
+                        .tooltip(
+                            "How often changes made elsewhere are looked for; 0 = never"
+                        )
+                    )
+                    self._interval.on_value_change(self._set_interval)
+                    if self._on_save is not None:
+                        ui.button(
+                            "Save analysis", icon="save", on_click=self._save
+                        ).props("outline size=sm")
+                    with ui.dropdown_button("Export rows", icon="download").props(
+                        "outline size=sm"
+                    ):
+                        with ui.column().classes("gap-0 p-2 min-w-[260px]"):
+                            # What will be exported, before the user chooses a format.
+                            self._export_scope = (
+                                ui.label("").props('role="note"').classes("text-xs")
+                            )
+                            ui.separator().classes("my-1")
+                            for label, fmt in (
+                                ("Rows (CSV)", "csv"),
+                                ("Copy rows (TSV)", "tsv"),
+                                ("Snapshot (HTML)", "html"),
+                                ("Snapshot (Excel)", "xlsx"),
+                            ):
+                                ui.button(
+                                    label,
+                                    on_click=lambda fmt=fmt: self._export_rows(fmt),
+                                ).props("flat no-caps align=left").classes("w-full")
+                    if self._on_open_window is not None and not self.detached:
+                        ui.button(
+                            "Open in another window",
+                            icon="open_in_new",
+                            on_click=self._on_open_window,
+                        ).props("outline size=sm")
+                    if self._on_open_notebook is not None:
+                        ui.button(
+                            "Open in notebook",
+                            icon="terminal",
+                            on_click=self._on_open_notebook,
+                        ).props("outline size=sm").tooltip(
+                            "Read these rows from a Python notebook"
+                        )
+                    if self._on_close is not None:
+                        ui.button(
+                            "Back to data", icon="arrow_back", on_click=self._on_close
+                        ).props("flat size=sm")
             with ui.row().classes("w-full items-center gap-2"):
                 self._status = ui.label("").props('role="status"').classes("text-sm")
                 self._preview = ui.badge("Preview", color="orange").tooltip(
@@ -233,7 +242,9 @@ class AnalysisView:
                 )
                 self._stale = ui.badge("Stale", color="red")
                 self._busy = ui.spinner(size="xs")
-                self._refreshed = ui.label("").classes("text-xs text-gray-500")
+                self._refreshed = ui.label("").classes(
+                    "text-xs text-gray-500 hidden lg:block"
+                )
             # Why a scope cannot be used with this result (LA-02).
             self._scope_note = ui.label("").classes("text-xs text-amber-700")
             with ui.tabs().classes("w-full") as tabs:
@@ -247,6 +258,7 @@ class AnalysisView:
                     self._build_statistics_tab()
                 with ui.tab_panel(formulas).classes("p-0 gap-2"):
                     self._build_formula_tab()
+            self._analysis_settings.move()
 
     async def _rename(self) -> None:
         name = (self._name_input.value or "").strip()
@@ -278,83 +290,101 @@ class AnalysisView:
     # -- charts ---------------------------------------------------------------
 
     def _build_chart_tab(self) -> None:
-        chart = self.analysis.chart
-        with ui.row().classes("w-full items-end gap-2 flex-wrap"):
-            self._type = (
-                ui.select(_TYPES, value=chart.type, label="Chart type")
-                .props("dense outlined")
-                .classes("w-44")
-            )
-            self._type.on_value_change(lambda e: self._set_chart("type", e.value))
-            self._x = (
-                ui.select([], label="X axis / category", clearable=True)
-                .props("dense outlined")
-                .classes("w-44")
-            )
-            self._x.on_value_change(lambda e: self._set_chart("x", self._ref(e.value)))
-            self._split = (
-                ui.select([], label="Split into series by", clearable=True)
-                .props("dense outlined")
-                .classes("w-44")
-            )
-            self._split.on_value_change(
-                lambda e: self._set_chart("split_by", self._ref(e.value))
-            )
-            self._pie = (
-                ui.select({}, label="Pie shows").props("dense outlined").classes("w-44")
-            )
-            self._pie.on_value_change(lambda e: self._set_chart("pie_series", e.value))
-            with ui.button("Chart elements", icon="tune").props("outline size=sm"):
-                with (
-                    ui.menu().props("auto-close=false"),
-                    ui.column().classes("p-3 gap-1"),
-                ):
-                    ui.label("Show").classes("text-sm font-semibold")
-                    for key, label in _ELEMENTS.items():
-                        ui.switch(
-                            label, value=getattr(chart.elements, key)
-                        ).on_value_change(
-                            lambda e, key=key: self._set_element(key, e.value)
-                        )
-                    ui.separator()
-                    ui.label("Axes").classes("text-sm font-semibold")
-                    for axis, caption in (("x_axis", "X"), ("y_axis", "Y")):
-                        current = getattr(chart, axis)
-                        with ui.row().classes("items-center gap-2"):
-                            ui.input(f"{caption} title", value=current.title).props(
-                                "dense"
-                            ).classes("w-32").on(
-                                "blur",
-                                lambda e, axis=axis: self._set_axis(
-                                    axis, "title", e.sender.value
-                                ),
-                            )
-                            ui.input(f"{caption} unit", value=current.unit).props(
-                                "dense"
-                            ).classes("w-20").on(
-                                "blur",
-                                lambda e, axis=axis: self._set_axis(
-                                    axis, "unit", e.sender.value
-                                ),
-                            )
-                            ui.switch("Log", value=current.log).on_value_change(
-                                lambda e, axis=axis: self._set_axis(
-                                    axis, "log", e.value
-                                )
-                            )
-                    ui.input("Chart title", value=chart.title).props("dense").classes(
-                        "w-full"
-                    ).on(
-                        "blur", lambda e: self._set_chart("title", e.sender.value or "")
-                    )
-                    ui.number(
-                        "Histogram bins", value=chart.bins, min=1, max=500, precision=0
-                    ).props("dense").classes("w-32").on_value_change(
-                        lambda e: e.value and self._set_chart("bins", int(e.value))
-                    )
-        self._series_box = ui.column().classes("w-full gap-1")
-        self._empty = ui.label("").classes("text-sm text-amber-700")
+        self._chart_summary = ui.label("").classes("text-xs max-h-20 overflow-auto")
         self._chart_box = ui.column().classes("w-full")
+        ui.button(
+            "Show chart data", icon="table_chart", on_click=self._show_chart_data
+        ).props("outline size=sm")
+        with ui.expansion("Chart context", icon="info").classes("w-full"):
+            self._chart_context = ui.column().classes("w-full gap-0")
+        with ui.expansion("Chart settings", icon="settings").classes("w-full"):
+            chart = self.analysis.chart
+            with ui.row().classes("w-full items-end gap-2 flex-wrap"):
+                self._type = (
+                    ui.select(_TYPES, value=chart.type, label="Chart type")
+                    .props("dense outlined")
+                    .classes("w-44")
+                )
+                self._type.on_value_change(lambda e: self._set_chart("type", e.value))
+                self._x = (
+                    ui.select([], label="X axis / category", clearable=True)
+                    .props("dense outlined")
+                    .classes("w-44")
+                )
+                self._x.on_value_change(
+                    lambda e: self._set_chart("x", self._ref(e.value))
+                )
+                self._split = (
+                    ui.select([], label="Split into series by", clearable=True)
+                    .props("dense outlined")
+                    .classes("w-44")
+                )
+                self._split.on_value_change(
+                    lambda e: self._set_chart("split_by", self._ref(e.value))
+                )
+                self._pie = (
+                    ui.select({}, label="Pie shows")
+                    .props("dense outlined")
+                    .classes("w-44")
+                )
+                self._pie.on_value_change(
+                    lambda e: self._set_chart("pie_series", e.value)
+                )
+                with ui.button("Chart elements", icon="tune").props("outline size=sm"):
+                    with (
+                        ui.menu().props("auto-close=false"),
+                        ui.column().classes("p-3 gap-1"),
+                    ):
+                        ui.label("Show").classes("text-sm font-semibold")
+                        for key, label in _ELEMENTS.items():
+                            ui.switch(
+                                label, value=getattr(chart.elements, key)
+                            ).on_value_change(
+                                lambda e, key=key: self._set_element(key, e.value)
+                            )
+                        ui.separator()
+                        ui.label("Axes").classes("text-sm font-semibold")
+                        for axis, caption in (("x_axis", "X"), ("y_axis", "Y")):
+                            current = getattr(chart, axis)
+                            with ui.row().classes("items-center gap-2"):
+                                ui.input(f"{caption} title", value=current.title).props(
+                                    "dense"
+                                ).classes("w-32").on(
+                                    "blur",
+                                    lambda e, axis=axis: self._set_axis(
+                                        axis, "title", e.sender.value
+                                    ),
+                                )
+                                ui.input(f"{caption} unit", value=current.unit).props(
+                                    "dense"
+                                ).classes("w-20").on(
+                                    "blur",
+                                    lambda e, axis=axis: self._set_axis(
+                                        axis, "unit", e.sender.value
+                                    ),
+                                )
+                                ui.switch("Log", value=current.log).on_value_change(
+                                    lambda e, axis=axis: self._set_axis(
+                                        axis, "log", e.value
+                                    )
+                                )
+                        ui.input("Chart title", value=chart.title).props(
+                            "dense"
+                        ).classes("w-full").on(
+                            "blur",
+                            lambda e: self._set_chart("title", e.sender.value or ""),
+                        )
+                        ui.number(
+                            "Histogram bins",
+                            value=chart.bins,
+                            min=1,
+                            max=500,
+                            precision=0,
+                        ).props("dense").classes("w-32").on_value_change(
+                            lambda e: e.value and self._set_chart("bins", int(e.value))
+                        )
+            self._series_box = ui.column().classes("w-full gap-1")
+        self._empty = ui.label("").classes("text-sm text-amber-700")
         self._notes = ui.column().classes("w-full gap-0")
         with ui.row().classes("gap-2"):
             ui.button(
@@ -400,7 +430,7 @@ class AnalysisView:
                         lambda e, s=series: self._set_series(s, "aggregate", e.value)
                     )
                     ui.button(
-                        "Trend, error bars, labels",
+                        "Series settings",
                         icon="settings",
                         on_click=lambda s=series: self._series_dialog(s),
                     ).props("flat size=sm")
@@ -608,31 +638,46 @@ class AnalysisView:
         dialog.open()
 
     def _on_chart_click(self, event) -> None:
-        """Clicking a bar, point or line opens that series' settings."""
-        snapshot = self.session.snapshot
+        """Inspect the snapshot that supplied the mounted chart."""
+        from dbvisual.app.components.chart_details import chart_click
+
+        data = getattr(event, "data", {})
+        generation = data.get("dbvGeneration") if isinstance(data, dict) else None
+        snapshot = (
+            self._display_history.get(generation)
+            if generation is not None
+            else self._displayed
+        )
         if snapshot is None:
             return
-        # The event names the drawn series by position; the option built for
-        # that position carries the id of the analysis series it belongs to.
-        drawn = snapshot.plot.option.get("series", [])
-        position = getattr(event, "series_index", None)
-        if not isinstance(position, int) or not 0 <= position < len(drawn):
-            return
-        series_id = str(drawn[position].get("id", "")).split(":")[0]
+        chart_click(
+            event,
+            snapshot.plot,
+            snapshot.revision,
+            snapshot.analysis,
+            locate=getattr(self.session.source, "locate", None),
+            on_settings=lambda index: self._point_settings(snapshot, index),
+        )
+
+    def _point_settings(self, snapshot, index):
+        series_id = snapshot.plot.lineage[index]["series_id"].split(":")[0]
         series = next(
             (s for s in self.analysis.chart.series if s.id == series_id), None
         )
-        if series is None:
-            return  # a trend line or an error bar: not a data series
-        name = getattr(event, "series_name", None)
-        index = getattr(event, "data_index", None)
-        points = [p for p in snapshot.plot.table if p.get("series") == name]
-        key = (
-            points[index].get("key")
-            if index is not None and index < len(points)
-            else None
-        )
-        self._series_dialog(series, pin_key=key)
+        if series:
+            self._series_dialog(series, pin_key=snapshot.plot.table[index].get("key"))
+
+    def _show_chart_data(self):
+        from dbvisual.app.components.chart_details import show_data
+
+        snapshot = self._displayed
+        if snapshot:
+            show_data(
+                snapshot.plot,
+                snapshot.revision,
+                snapshot.analysis,
+                locate=getattr(self.session.source, "locate", None),
+            )
 
     async def _export_rows(self, fmt: str) -> None:
         """Export the rows of the revision on screen, frozen at this moment."""
@@ -667,30 +712,61 @@ class AnalysisView:
         ui.notify(f"Exported: {snapshot.revision.describe()}", type="positive")
 
     async def _export_png(self) -> None:
-        if self._chart is None:
-            return
-        data = await self._chart.run_chart_method(
-            "getDataURL", {"type": "png", "pixelRatio": 2, "backgroundColor": "#fff"}
-        )
-        ui.download(_decode_data_url(data), "chart.png")
+        await self._export_image("png")
 
     async def _export_svg(self) -> None:
-        """Render the same option once with the SVG renderer and download it."""
-        snapshot = self.session.snapshot
+        await self._export_image("svg")
+
+    async def _export_image(self, fmt):
+        """Freeze plotted values and their explanatory context before awaiting."""
+        from copy import deepcopy
+        import textwrap
+
+        snapshot = self._displayed
         if snapshot is None or not snapshot.plot.option:
             ui.notify("There is no chart to export.", type="warning")
             return
-        with self._chart_box:
-            vector = ui.echart(snapshot.plot.option, renderer="svg").classes(
-                "w-full h-[420px]"
+        option = deepcopy(snapshot.plot.option)
+        lines = [textwrap.fill(line, 100) for line in snapshot.plot.context]
+        caption = "\n".join(lines)
+        caption_height = 18 * (caption.count("\n") + 1) + 30
+        option["graphic"] = [
+            {
+                "type": "text",
+                "left": 20,
+                "bottom": 10,
+                "style": {
+                    "text": caption,
+                    "fontSize": 12,
+                    "fill": "#334155",
+                    "lineHeight": 18,
+                },
+            }
+        ]
+        option["backgroundColor"] = "#ffffff"
+        option.setdefault("grid", {})["bottom"] = caption_height + 60
+        if snapshot.analysis.chart.type == "pie":
+            for series in option.get("series", []):
+                series["center"] = ["50%", 210]
+                series["radius"] = 150
+            option["legend"] = {**option.get("legend", {}), "top": 420}
+        with ui.element("div").style(
+            "position:fixed;left:-10000px;top:0;width:900px"
+        ) as box:
+            vector = (
+                ui.echart(option, renderer="svg" if fmt == "svg" else "canvas")
+                .classes("dbv-export-chart")
+                .style(f"width:900px;height:{480 + caption_height}px")
             )
         try:
             await ui.context.client.connected()
             await ui.run_javascript("new Promise(r => setTimeout(r, 600))", timeout=5)
-            data = await vector.run_chart_method("getDataURL", {"type": "svg"})
-            ui.download(_decode_data_url(data), "chart.svg")
+            data = await vector.run_chart_method(
+                "getDataURL", {"type": fmt, "pixelRatio": 2}
+            )
+            ui.download(_decode_data_url(data), f"chart.{fmt}")
         finally:
-            vector.delete()
+            box.delete()
 
     # -- statistics -----------------------------------------------------------
 
@@ -875,10 +951,18 @@ class AnalysisView:
         source_fields = list(committed.fields) if committed else []
         identifiers = identifier_map(source_fields)
         others = [f for f in self.analysis.formulas if f is not existing]
-        sample = (
-            [dict(r) for r in self.session.snapshot.revision.rows[:5]]
-            if self.session.snapshot
+        snapshot = self.session.snapshot
+        selected = self.session.source.view_state().selected_keys
+        indexes = (
+            sorted(
+                range(snapshot.revision.count),
+                key=lambda i: snapshot.revision.keys[i] not in selected,
+            )
+            if snapshot
             else []
+        )
+        sample = (
+            [dict(snapshot.revision.rows[i]) for i in indexes[:10]] if snapshot else []
         )
         with ui.dialog() as dialog, ui.card().classes("w-[620px] max-w-full gap-2"):
             ui.label(
@@ -919,6 +1003,7 @@ class AnalysisView:
                 + ". An empty input gives an empty result."
             ).classes("text-xs text-gray-600")
             result = ui.label("").props('role="status"').classes("text-sm")
+            preview_box = ui.column().classes("w-full")
 
             def show_preview() -> None:
                 values, problem = preview(
@@ -928,22 +1013,60 @@ class AnalysisView:
                     source_fields,
                     name=(name.value or "").strip() or "_preview",
                 )
-                shown = ", ".join(
-                    "—" if v is None else f"{v:.6g}" if isinstance(v, float) else str(v)
-                    for v in values
+                result.set_text(
+                    problem
+                    or (
+                        "Analysis formula preview · unsaved data"
+                        if snapshot and snapshot.revision.preview
+                        else "Analysis formula preview"
+                    )
                 )
-                if problem:
-                    result.classes(replace="text-sm text-amber-700")
-                    result.set_text(
-                        f"{problem}" + (f"  First rows: {shown}" if shown else "")
+                import ast
+
+                try:
+                    names = {
+                        node.id
+                        for node in ast.walk(ast.parse(expression.value or ""))
+                        if isinstance(node, ast.Name)
+                    }
+                except SyntaxError:
+                    names = set()
+                inputs = [
+                    field for ident, field in identifiers.items() if ident in names
+                ]
+                from dbvisual.app.components.chart_details import data_table
+
+                rows = []
+                for position, row in enumerate(sample):
+                    value, error = preview(
+                        expression.value or "",
+                        [row],
+                        others,
+                        source_fields,
+                        name=(name.value or "").strip() or "_preview",
                     )
-                else:
-                    result.classes(replace="text-sm text-green-700")
-                    result.set_text(
-                        f"First rows: {shown}" if shown else "No rows to preview."
+                    v = value[0] if value else None
+                    unit_text = unit.value or ""
+                    shown_value = (
+                        (f"{v:.6g}" if isinstance(v, float) else str(v))
+                        if v is not None
+                        else "—"
                     )
+                    rows.append(
+                        {
+                            "Record": snapshot.revision.keys[indexes[position]]
+                            or f"Row {indexes[position] + 1}",
+                            **{field: row.get(field) for field in inputs},
+                            "Result": shown_value + unit_text,
+                            "Reason": error or ("Missing input" if v is None else ""),
+                        }
+                    )
+                preview_box.clear()
+                with preview_box:
+                    data_table(rows)
 
             expression.on_value_change(lambda _e: show_preview())
+            unit.on_value_change(lambda _e: show_preview())
             show_preview()
 
             async def save() -> None:
@@ -1151,6 +1274,25 @@ class AnalysisView:
             self._preview.set_visibility(False)
             return
         revision, plot = snapshot.revision, snapshot.plot
+        self._displayed = snapshot
+        self._chart_summary.set_text(
+            " · ".join(
+                line
+                for line in plot.context
+                if line.startswith(
+                    ("Source =", "Category / X =", "Parameters:", "100% =")
+                )
+                or ": Value =" in line
+                or "rows contribute" in line
+            )
+        )
+        self._display_history[snapshot.revision.generation] = snapshot
+        if len(self._display_history) > 2:
+            del self._display_history[next(iter(self._display_history))]
+        self._chart_context.clear()
+        with self._chart_context:
+            for line in plot.context:
+                ui.label(line).classes("text-xs")
         self._status.set_text(revision.describe())
         self._status.classes(
             replace="text-sm "

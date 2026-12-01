@@ -4,8 +4,8 @@ The same host is used by the Sheet and the Report page, so both get the same
 three presentations of one live analysis (LA-01):
 
 * **beside the data** on a wide window - the panel shares the row with the grid;
-* **the available page** on a small window - the data is hidden while the panel
-  is open. **Back to data** closes the panel in either layout;
+* **a resizable split** on desktop and small windows; phone controls switch
+  between the mounted data and analysis panes without replacing their state;
 * **another window** - a native window in the desktop application, a browser tab
   in web mode. It is a different client subscribed to the same session.
 
@@ -40,13 +40,25 @@ from dbvisual.core.rowstream import Rows
 from dbvisual.notebook.document import NotebookError
 
 _CSS = """
-.dbv-split { display: flex; gap: 1rem; width: 100%; align-items: flex-start; }
-.dbv-split > .dbv-data { flex: 1 1 52%; min-width: 0; }
-.dbv-split > .dbv-analysis { flex: 1 1 48%; min-width: 0; }
+.dbv-split { display: flex; gap: 8px; width: 100%; align-items: flex-start; --data-share:66%; }
+.dbv-split > .dbv-data { flex:1 1 var(--data-share); min-width:0; }
+.dbv-split > .dbv-analysis { flex:1 1 calc(100% - var(--data-share)); min-width:0; max-height:72vh; overflow:auto; }
+.dbv-divider { align-self:stretch; width:8px; cursor:col-resize; background:#94a3b8; border-radius:4px; }
+.dbv-split:not(.analysing) > .dbv-divider { display:none; }
+.dbv-split.presenting > .dbv-data, .dbv-split.presenting > .dbv-divider { display:none; }
+.dbv-split.presenting > .dbv-analysis { max-height:none; }
+.dbv-layout-phone { display:none; }
+.dbv-analysis .nicegui-echart:not(.dbv-export-chart) { height:min(36vh,340px) !important; min-height:180px; }
+.dbv-analysis .q-tab__icon { display:none; }
+.dbv-analysis .q-tab { min-height:32px; padding:4px 8px; }
+.dbv-split.presenting .nicegui-echart:not(.dbv-export-chart) { height:60vh !important; }
 .dbv-split:not(.analysing) > .dbv-analysis { display: none; }
-/* Small window: the analysis takes the page; Back to data returns to the grid. */
-@media (max-width: 1100px) {
-  .dbv-split.analysing > .dbv-data { display: none; }
+@media (max-width:600px) {
+ .dbv-layout-phone { display:flex; }
+ .dbv-split > .dbv-divider { display:none; }
+ .dbv-split.analysing:not(.phone-data) > .dbv-data { display:none; }
+ .dbv-split.analysing.phone-data > .dbv-analysis { display:none; }
+ .dbv-split > .dbv-analysis { max-height:none; }
 }
 """
 
@@ -139,10 +151,42 @@ class AnalysisHost:
     @contextmanager
     def layout(self):
         """Wrap the editor's data area; the analysis panel is placed beside it."""
+        with ui.row().classes("dbv-layout-phone gap-2"):
+            ui.button(
+                "Data", on_click=lambda: self._split.classes(add="phone-data")
+            ).props("outline")
+            ui.button(
+                "Analysis", on_click=lambda: self._split.classes(remove="phone-data")
+            ).props("outline")
         with ui.element("div").classes("dbv-split") as self._split:
             with ui.column().classes("dbv-data gap-2"):
                 yield
+            divider = (
+                ui.element("div")
+                .classes("dbv-divider")
+                .props(
+                    'role="separator" tabindex="0" aria-label="Resize data and analysis" aria-orientation="vertical"'
+                )
+            )
             self._panel = ui.column().classes("dbv-analysis gap-2")
+        divider.on(
+            "pointerdown",
+            js_handler="""e => {
+          const bar=e.currentTarget, split=bar.parentElement;
+          bar.setPointerCapture(e.pointerId);
+          bar.onpointermove=ev=>{const r=split.getBoundingClientRect();split.style.setProperty('--data-share',Math.max(25,Math.min(80,100*(ev.clientX-r.left)/r.width))+'%');window.dispatchEvent(new Event('resize'));};
+          bar.onpointerup=()=>{bar.onpointermove=null;};
+        }""",
+        )
+        divider.on(
+            "keydown",
+            js_handler="""e => {
+          if(!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();
+          const s=e.currentTarget.parentElement;
+          const p=parseFloat(s.style.getPropertyValue('--data-share')||'66');
+          s.style.setProperty('--data-share',Math.max(25,Math.min(80,p+(e.key==='ArrowRight'?5:-5)))+'%');window.dispatchEvent(new Event('resize'));
+        }""",
+        )
 
     # -- session --------------------------------------------------------------
 
@@ -238,14 +282,27 @@ class AnalysisHost:
             return
         self._panel.clear()
         with self._panel:
+
+            def presentation():
+                if "presenting" in self._split.classes:
+                    self._split.classes(remove="presenting")
+                    expand.set_text("Expand analysis")
+                else:
+                    self._split.classes(add="presenting")
+                    expand.set_text("Restore layout")
+                ui.run_javascript("window.dispatchEvent(new Event('resize'))")
+
+            expand = ui.button(
+                "Expand analysis", icon="fullscreen", on_click=presentation
+            ).props("flat size=sm")
             self._view = AnalysisView(
                 self.session,
-                on_save=self._save,
+                on_save=None if self.definition.get("temporary") else self._save,
                 on_open_window=self._open_window,
                 on_open_notebook=self._open_notebook,
                 on_close=self.hide,
             )
-        self._split.classes(add="analysing")
+        self._split.classes(add="analysing", remove="phone-data")
 
     def hide(self) -> None:
         """Close the panel; the editor, its draft and the session are untouched."""

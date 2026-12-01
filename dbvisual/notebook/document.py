@@ -127,13 +127,17 @@ def _clean_published(value: Any) -> dict[str, Any] | None:
     series = [str(f) for f in y if str(f) in names] if isinstance(y, list) else []
     x = value.get("x")
     kind = value.get("kind")
+    raw_links = value.get("row_keys")
+    if not isinstance(raw_links, list):
+        raw_links = []
     units = value.get("units")
     total = value.get("total")
-    kept = [
-        row
-        for row in rows[:MAX_STORED_ROWS]
+    valid_indexes = [
+        i
+        for i, row in enumerate(rows[:MAX_STORED_ROWS])
         if isinstance(row, list) and len(row) == len(names)
     ]
+    kept = [rows[i] for i in valid_indexes]
     return {
         "name": str(value.get("name") or "Result")[:120],
         "title": str(value.get("title") or "")[:200],
@@ -146,6 +150,45 @@ def _clean_published(value: Any) -> dict[str, Any] | None:
         "x": str(x) if isinstance(x, str) and x in names else None,
         "y": series,
         "kind": kind if kind in CHART_KINDS else "line",
+        "input": _clean_input(value.get("input")),
+        "row_keys": [
+            [str(key) for key in raw_links[i][:MAX_STORED_ROWS]]
+            if i < len(raw_links) and isinstance(raw_links[i], list)
+            else []
+            for i in valid_indexes
+        ]
+        if raw_links
+        else [],
+    }
+
+
+def _clean_input(value):
+    if (
+        not isinstance(value, dict)
+        or not isinstance(value.get("fields"), list)
+        or not isinstance(value.get("rows"), list)
+    ):
+        return None
+    fields = [str(f) for f in value["fields"]]
+    indexed = [
+        (i, r)
+        for i, r in enumerate(value["rows"][:MAX_STORED_ROWS])
+        if isinstance(r, list) and len(r) == len(fields)
+    ]
+    rows = [r for i, r in indexed]
+    keys = value.get("keys")
+    if not isinstance(keys, list):
+        keys = []
+    return {
+        "fields": fields,
+        "rows": rows,
+        "keys": [
+            str(keys[i]) if i < len(keys) and keys[i] is not None else None
+            for i, r in indexed
+        ],
+        "revision": value.get("revision"),
+        "scope": str(value.get("scope") or ""),
+        "description": str(value.get("description") or "")[:1000],
     }
 
 

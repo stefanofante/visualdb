@@ -94,6 +94,88 @@ async def _open(installed, key: str, analysis: str, **params) -> AnalysisSession
 # -- the shipped file -----------------------------------------------------------------
 
 
+@pytest.mark.anyio
+async def test_run_all_queued_during_kernel_restart_is_resumed(
+    app_loop, installed, monkeypatch
+):
+    from dbvisual.notebook.client import KernelClient
+    from dbvisual.notebook.document import Cell, Notebook
+
+    gate = threading.Event()
+    original = KernelClient.start
+
+    def delayed(client):
+        assert gate.wait(10)
+        return original(client)
+
+    monkeypatch.setattr(KernelClient, "start", delayed)
+    notebook = Notebook(cells=[Cell(source="print('after restart')")])
+    runtime = open_runtime(app_state.get_state(), "Queued restart", notebook)
+    task = asyncio.create_task(runtime.restart())
+    try:
+        await _until(lambda: runtime.state == "starting")
+        await runtime.run_cells([notebook.cells[0].id])
+        assert runtime.is_queued(notebook.cells[0].id)
+        gate.set()
+        await task
+        await _until(
+            lambda: runtime.state == "idle" and notebook.cells[0].execution_count == 1
+        )
+        assert "after restart" in _texts(notebook.cells[0])
+    finally:
+        gate.set()
+        await task
+        runtime.close()
+
+
+def test_upgrade_adds_sales_and_archives_retired_definitions_preserving_edits(
+    user_data,
+):
+    app_main.bootstrap(user_data / "meta.db", use_keyring=False, data_dir=user_data)
+    state = app_state.get_state()
+    path = personal_copy()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    build(path)
+    database = sqlite3.connect(path)
+    try:
+        database.executescript(
+            "DROP TABLE sale; DROP TABLE purchase; DELETE FROM demo_dataset WHERE dataset='sales'; CREATE TABLE fi_holding(holding_id INTEGER PRIMARY KEY, quantity INTEGER); INSERT INTO fi_holding VALUES(1,99);"
+        )
+        database.execute("UPDATE ac_room SET name='My edited room' WHERE room_id=1")
+        database.commit()
+    finally:
+        database.close()
+    cid = state.store.create_connection("DBVisual Demo", "sqlite", database=str(path))
+    from dbvisual.app.sheet_service import resolve_saved_engine
+
+    _, md = resolve_saved_engine(state.store.get_connection(cid), state.secrets)
+    from dbvisual.app.query_builder import build_queryspec
+    from dbvisual.app.sheet_service import SheetSpec
+
+    previous = SheetSpec(
+        connection_id=cid, spec=build_queryspec(md, "fi_holding", ["quantity"], [])
+    )
+    old_id = state.store.create_definition_in(
+        APPLICATION, "sheet", "Holdings", previous.to_json()
+    )
+    upgraded = install(state)
+    assert not upgraded.created and "sales_sheet" in upgraded.definitions
+    old = state.store.get_definition(old_id)
+    assert state.store.get_application(old["app_id"])["name"] == "Archived examples"
+    with sqlite3.connect(path) as con:
+        assert con.execute("SELECT quantity FROM fi_holding").fetchone() == (99,)
+        assert con.execute("SELECT name FROM ac_room WHERE room_id=1").fetchone() == (
+            "My edited room",
+        )
+        assert con.execute("SELECT count(*) FROM sale").fetchone() == (8,)
+        con.execute("UPDATE sale SET quantity=77 WHERE sale_id=1")
+    install(state)
+    with sqlite3.connect(path) as con:
+        assert con.execute("SELECT quantity FROM sale WHERE sale_id=1").fetchone() == (
+            77,
+        )
+
+
 def _dump(path: Path) -> list[str]:
     connection = sqlite3.connect(path)
     try:
@@ -131,17 +213,18 @@ def test_tables_have_keys_units_and_enough_rows_to_page() -> None:
             for table in tables
         }
         assert foreign["ac_t20"] == 3 and foreign["rt_surface_band"] == 2
-        assert foreign["fi_price"] == 1 and foreign["tn_level"] == 2
+        assert "fi_price" not in tables and foreign["tn_level"] == 2
+        assert {"sale", "purchase"} <= set(tables)
         assert connection.execute("pragma foreign_key_check").fetchall() == []
         count = lambda table: connection.execute(  # noqa: E731
             f"select count(*) from {table}"
         ).fetchone()[0]
-        assert count("ac_t20") == 648 and count("fi_price") > 400
+        assert count("ac_t20") == 648 and count("sale") == 8 and count("purchase") == 5
         assert count("rt_surface_band") == 186 and count("op_spectrum") > 90
         origins = dict(connection.execute("select dataset, origin from demo_dataset"))
         assert origins == {
             "ac": "synthetic", "rt": "workbook", "op": "synthetic",
-            "fi": "synthetic", "tn": "synthetic",
+            "sales": "synthetic", "tn": "synthetic",
         }  # fmt: skip
         # The inputs of the workbook case are the fixture's, value for value.
         initial = REFERENCE["scenarios"]["initial"]["surfaces"]
@@ -197,7 +280,7 @@ def test_the_first_use_copies_and_registers_and_later_uses_change_nothing(
         if entry.analysis:
             assert entry.analysis in installed.analyses[entry.open_key], entry.title
     app_id = state.store.get_or_create_application(APPLICATION)
-    assert len(state.store.list_definitions(app_id)) == 13
+    assert len(state.store.list_definitions(app_id)) == 15
     assert load_notebook(NOTEBOOK).source == {
         "kind": "report",
         "definition_id": installed.definitions["tn_report"],
@@ -218,7 +301,7 @@ def test_the_first_use_copies_and_registers_and_later_uses_change_nothing(
     assert again.connection_id == installed.connection_id
     assert again.definitions == installed.definitions
     assert len(state.store.list_connections()) == 1
-    assert len(state.store.list_definitions(app_id)) == 13
+    assert len(state.store.list_definitions(app_id)) == 15
     check = sqlite3.connect(path)
     assert check.execute("select name from ac_room where room_id = 1").fetchone() == (
         "My lecture room",
@@ -327,7 +410,7 @@ def test_an_interrupted_setup_is_completed_without_touching_existing_work(
 
     done = install(state)
 
-    assert not done.created and len(done.definitions) == 13
+    assert not done.created and len(done.definitions) == 15
     assert len(state.store.list_connections()) == 1
     check = sqlite3.connect(path)
     assert check.execute("select name from ac_room where room_id = 2").fetchone() == (
@@ -652,52 +735,84 @@ async def test_transmittance_its_sensitivity_and_the_calibration_line(
     )
 
 
-# -- portfolio ---------------------------------------------------------------------------------
+# -- sales and independent purchases ---------------------------------------------------
 
 
 @pytest.mark.anyio
-async def test_allocation_uses_the_latest_price_and_marks_a_missing_one(
-    app_loop, installed
-) -> None:
-    session = await _open(installed, "fi_report", "Allocation")
-    rows = {r["instrument"]: r for r in session.snapshot.revision.rows}
-
-    # 17 January 2026 is a Saturday: the price in force is Friday's.
-    assert set(rows) == {"Alpen Bond 2030", "Nordwind Equity", "Tiber Note"}
-    assert rows["Alpen Bond 2030"]["price_date"] == "2026-01-16"
-    assert rows["Alpen Bond 2030"]["value_eur"] == 30
-    assert rows["Nordwind Equity"]["value_eur"] == 70
-    assert rows["Tiber Note"]["price_eur"] is None  # no price yet
-    assert rows["Tiber Note"]["value_eur"] is None  # missing, not zero
-    summary = session.snapshot.statistics[0].summaries[0]
-    assert (summary.valid, summary.missing, float(summary.sum)) == (2, 1, 100.0)
-    slices = {p["x"]: p["y"] for p in session.snapshot.plot.table}
-    assert slices == {"Alpen Bond 2030": 30, "Nordwind Equity": 70}
-    text = json.dumps(session.snapshot.plot.option, default=str)
-    assert "30.0%" in text and "70.0%" in text
-    assert "No value, so not drawn: Tiber Note." in session.snapshot.plot.notes
-
-    # A later date: other holdings and prices are in force.
+async def test_sales_revenue_margin_and_period_lineage(app_loop, installed):
+    session = await _open(installed, "sales_report", "Revenue by sales area")
+    snapshot = session.snapshot
+    assert {p["x"]: p["y"] for p in snapshot.plot.table} == {"North": 300, "South": 200}
+    assert [p["share"] for p in snapshot.plot.table] == [0.6, 0.4]
+    assert any("100% = 500 EUR" in line for line in snapshot.plot.context)
+    for point, lineage in zip(snapshot.plot.table, snapshot.plot.lineage):
+        rows = [snapshot.revision.rows[i] for i in lineage["indexes"]]
+        assert sum(r["quantity"] * r["unit_price_eur"] for r in rows) == point["y"]
+        assert {r["sales_area"] for r in rows} == {point["x"]}
+    session.source.pending = None
     later = await _open(
-        installed, "fi_report", "Allocation", valuation_date="2026-04-10"
+        installed,
+        "sales_report",
+        "Gross margin by product",
+        period_start="2026-02-01",
+        period_end="2026-02-28",
     )
-    held = {r["instrument"]: r["quantity"] for r in later.snapshot.revision.rows}
-    assert held == {
-        "Alpen Bond 2030": 6, "Nordwind Equity": 9, "Solaris Fund": 4, "Tiber Note": 5,
-    }  # fmt: skip
-    assert all(r["value_eur"] is not None for r in later.snapshot.revision.rows)
+    assert any(p["y"] < 0 for p in later.snapshot.plot.table)
+    for row in later.snapshot.revision.rows:
+        assert row["gross_margin_eur"] == row["quantity"] * (
+            row["unit_price_eur"] - row["production_unit_cost_eur"]
+        )
+    purchases = await _open(installed, "purchases_report", "Purchases by supplier area")
+    assert {p["x"]: p["y"] for p in purchases.snapshot.plot.table} == {
+        "North": 120,
+        "South": 80,
+    }
 
-    history = await _open(installed, "fi_history", "Price and moving average")
-    points = [p for p in history.snapshot.plot.table if p["series"] == "Price"]
-    assert len(points) > 100 and points[0]["x"] < points[-1]["x"]
-    names = [str(s.get("name")) for s in history.snapshot.plot.option["series"]]
-    assert names == ["Price", "Price trend"], names
-    note = next(n for n in history.snapshot.plot.notes if n.startswith("Price trend"))
-    assert "20" in note and "average" in note.lower(), note
-    smoothed = history.snapshot.plot.option["series"][1]["data"]
-    assert len(smoothed) == len(points) - 19  # it starts on the 20th observation
-    labelled = json.dumps(history.snapshot.plot.option, default=str)
-    assert f"{points[-1]['y']:.2f}" in labelled  # the last value carries a label
+
+@pytest.mark.anyio
+async def test_discount_notebook_from_clean_kernel(app_loop, installed):
+    from dbvisual.demo.sales import DISCOUNT_NOTEBOOK
+
+    notebook = load_notebook(DISCOUNT_NOTEBOOK)
+    runtime = open_runtime(app_state.get_state(), DISCOUNT_NOTEBOOK, notebook)
+    try:
+        for discount, extra in [("0.10", 4), ("0.20", 10), ("0.40", None)]:
+            notebook.cells[1].source = (
+                notebook.cells[1]
+                .source.replace("discount = 0.10", f"discount = {discount}")
+                .replace("discount = 0.20", f"discount = {discount}")
+            )
+            await runtime.restart()
+            await runtime.run_cells([c.id for c in notebook.cells if c.kind == "code"])
+            await _until(
+                lambda: (
+                    runtime.state == "idle"
+                    and runtime.running_cell is None
+                    and not runtime._queue
+                )
+            )
+            assert not any(
+                o["output_type"] == "error" for c in notebook.cells for o in c.outputs
+            ), _texts(notebook.cells[-1])
+            published = [
+                o["data"][PUBLISHED_MIME]
+                for o in notebook.cells[-1].outputs
+                if PUBLISHED_MIME in o.get("data", {})
+            ]
+            table = next(
+                p for p in published if p["name"] == "Discount impact by product"
+            )
+            row = decode_rows(table["fields"], table["rows"])[0]
+            assert row["quantity"] == 10 and row["gross_margin_eur"] == 200
+            assert row["additional_units"] == extra
+            if extra is None:
+                assert "cannot be recovered" in row["status"]
+            else:
+                assert row["required_total_units"] == 10 + extra
+                assert row["discounted_unit_margin_eur"] == (15 if extra == 4 else 10)
+            assert table["input"]["keys"][:2] == ["[1]", "[2]"]
+    finally:
+        runtime.close()
 
 
 # -- tonal component: the notebook, in a real kernel ------------------------------------------

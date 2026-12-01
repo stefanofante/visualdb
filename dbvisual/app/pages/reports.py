@@ -224,6 +224,35 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
         status = ui.label("").props('role="status"').classes("text-sm text-gray-600")
         source = ReportSource(definition, engine, metadata, report)
         host = AnalysisHost(definition, source, on_data=lambda s: follow_reread(s))
+
+        def locate(key):
+            from dbvisual.app.analysis.dataset import row_key
+            import json
+
+            grid = state_holder.get("grid")
+            index = next(
+                (
+                    i
+                    for i, row in enumerate(state_holder["rows"])
+                    if row_key(row, source.key_fields) == key
+                ),
+                None,
+            )
+            if (
+                grid is None
+                or grid.is_deleted
+                or index is None
+                or state_holder.get("grouped")
+            ):
+                ui.notify(
+                    "This record is no longer in the report result.", type="warning"
+                )
+                return
+            field = json.dumps(state_holder["row_key"])
+            ui.run_javascript(f"""const api=getElement({grid.id}).api;
+                api.forEachNode(n=>{{if(n.data[{field}]==={index}){{n.setSelected(true,true);api.ensureNodeVisible(n,'middle');}}}});""")
+
+        source.locate = locate
         with host.layout():
             grid_box = ui.column().classes("w-full")
 

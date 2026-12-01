@@ -29,8 +29,6 @@ from dbvisual.app.connection_profiles import (
     update_profile,
 )
 from dbvisual.app.database_files import create_database_file, existing_database_path
-from dbvisual.app.identity import get_identity, set_identity
-from dbvisual.app.rls import RLS_ROLE_NOTE
 from dbvisual.app.sheet_service import config_from_connection
 from dbvisual.app.shell import frame
 from dbvisual.app.state import get_state
@@ -517,6 +515,13 @@ def connections_page(new: str = "") -> None:
                                 )
                             with ui.row().classes("gap-1"):
                                 ui.button(
+                                    "Open database",
+                                    icon="folder_open",
+                                    on_click=lambda c=conn: ui.navigate.to(
+                                        f"/schema?connection_id={c['id']}"
+                                    ),
+                                ).props("color=primary")
+                                ui.button(
                                     "Browse schema",
                                     icon="account_tree",
                                     on_click=lambda c=conn: _schema_dialog(c),
@@ -567,21 +572,3 @@ def connections_page(new: str = "") -> None:
         if new:
             # Arrived from "Open another database": go straight to the dialog.
             ui.timer(0, lambda: _connection_dialog(refresh), once=True)
-
-        with ui.expansion("PostgreSQL identity", icon="badge").classes("w-full"):
-            with ui.row().classes("w-full items-center gap-2"):
-                email = ui.input(
-                    "Current identity (email for PostgreSQL RLS)",
-                    value=get_identity(),
-                ).classes("grow")
-
-                def _save_identity() -> None:
-                    set_identity(email.value or "")
-                    ui.notify(
-                        "Identity updated. Reopen any RLS sheet or form that is "
-                        "already open.",
-                        type="positive",
-                    )
-
-                ui.button("Save identity", on_click=_save_identity).props("outline")
-            ui.label(RLS_ROLE_NOTE).classes("text-xs text-amber-700")

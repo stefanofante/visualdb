@@ -206,12 +206,12 @@ def test_duckdb_generated_key_and_readonly_scope(tmp_path):
 
 def _headless_grid(monkeypatch, view, rows, **options):
     """Build a SheetGrid whose AG Grid widget is a mock (no NiceGUI page needed)."""
-    from unittest.mock import Mock
+    from unittest.mock import Mock, MagicMock
 
     from dbvisual.app.components.grid import SheetGrid
 
     def fake_build(self):
-        self.grid, self._search = Mock(options={}), Mock(value="")
+        self.grid, self._search = MagicMock(options={}), Mock(value="")
 
     monkeypatch.setattr(SheetGrid, "_build", fake_build)
     return SheetGrid(view, rows, **options)

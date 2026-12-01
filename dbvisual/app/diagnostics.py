@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 import dbvisual
+from dbvisual.build_info import revision
 from dbvisual.app.app_settings import data_dir, get_startup_mode
 
 # Distribution name -> what it provides, in the order shown.
@@ -107,6 +108,8 @@ def collect() -> dict[str, str]:
         "Python": f"{platform.python_version()} ({platform.python_implementation()})",
         "SQLite library": sqlite3.sqlite_version,
     }
+    if revision():
+        facts["Build revision"] = revision()
     for distribution, role in _PACKAGES.items():
         facts[f"{distribution} ({role})"] = _version(distribution)
     sqlcipher = importlib.util.find_spec("pysqlcipher3") or importlib.util.find_spec(

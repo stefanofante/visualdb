@@ -1,7 +1,7 @@
 """Measure a live analysis on a large result: time, memory, freshness.
 
 Builds a SQLite table of ``--rows`` readings (default 100,000), opens it as a
-report with its analysis, and prints what docs/performance.md records:
+report with its analysis, and prints these measurements to standard output:
 
 * query            - rereading the whole result from the database;
 * build            - filtering, calculated column, statistics and chart;

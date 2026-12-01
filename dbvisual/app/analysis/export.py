@@ -225,6 +225,7 @@ def freeze(session: AnalysisSession) -> Frozen | None:
             _details(
                 session, analysis, revision, snapshot.view, snapshot.read_at, taken_at
             )
+            + [("Chart context", line) for line in snapshot.plot.context]
         ),
         statistic_fields=stat_fields,
         statistic_rows=stat_rows,

@@ -287,8 +287,8 @@ def test_histogram_bins_total_the_valid_inputs() -> None:
         x_axis=Axis(unit="mm"),
     )
     plot = _plot(rows, chart, fields=["id", "v"])
-    assert _series(plot)["data"] == [4, 0, 2]
-    assert sum(_series(plot)["data"]) == 6
+    assert [point["value"] for point in _series(plot)["data"]] == [4, 0, 2]
+    assert sum(point["value"] for point in _series(plot)["data"]) == 6
     assert plot.option["xAxis"]["data"] == ["[1, 4)", "[4, 7)", "[7, 10]"]
     assert plot.table[1] == {
         "series": "v",

@@ -106,12 +106,34 @@ def sheets_page() -> None:
 
 
 @ui.page("/sheets/{definition_id}")
-def sheet_editor(definition_id: int, analysis: str = "") -> None:
+def sheet_editor(
+    definition_id: int, analysis: str = "", connection_id: int = 0, table: str = ""
+) -> None:
     """Open a saved sheet as an editable grid with transactional save."""
     state = get_state()
 
     with frame(active="/sheets"):
         definition = state.store.get_definition(definition_id)
+        temporary = definition_id == 0 and bool(connection_id and table)
+        if temporary:
+            from dbvisual.app.query_builder import build_queryspec
+
+            connection = state.store.get_connection(connection_id)
+            try:
+                _, md = resolve_saved_engine(connection, state.secrets)
+                query = build_queryspec(md, table, list(md.tables[table].c.keys()), [])
+                model = SheetSpec(connection_id=connection_id, spec=query)
+                definition = {
+                    "id": 0,
+                    "name": f"{connection['name']} · {table}",
+                    "kind": "sheet",
+                    "app_id": 0,
+                    "temporary": True,
+                    "queryspec_json": model.to_json(),
+                }
+            except Exception as exc:
+                ui.label(f"Unable to view table: {exc}").classes("text-negative")
+                return
         if definition is None or definition["kind"] != "sheet":
             ui.label("Sheet not found.").classes("text-red-600")
             return
@@ -131,6 +153,7 @@ def sheet_editor(definition_id: int, analysis: str = "") -> None:
             view = build_view(sheet_spec.spec, metadata)
         except Exception as exc:
             ui.label(f"Unable to open the sheet: {exc}").classes("text-red-600")
+            ui.link("Identity / Row-Level Security", "/settings#identity")
             return
 
         def has_changes() -> bool:
@@ -147,37 +170,49 @@ def sheet_editor(definition_id: int, analysis: str = "") -> None:
             return True
 
         with ui.row().classes("w-full items-center justify-between"):
-            editor_title(definition["name"], "/sheets", "Sheets")
+            editor_title(
+                definition["name"],
+                f"/schema?connection_id={connection_id}" if temporary else "/sheets",
+                "Database" if temporary else "Sheets",
+            )
+            if temporary and not view.pk_fields:
+                ui.label("Read-only: this table has no primary key.").classes("text-sm")
             with ui.row().classes("gap-2"):
                 save_btn = ui.button("Save", icon="save").props("color=primary")
                 host = AnalysisHost(definition, None)
                 host.button()
-                ui.button(
-                    "Views",
-                    icon="bookmark",
-                    on_click=lambda: open_views_dialog(
-                        definition["id"],
-                        grid.capture_view,
-                        grid.apply_view,
-                    ),
-                ).props("flat")
-                ui.button(
-                    "Webhook",
-                    icon="webhook",
-                    on_click=lambda: open_webhooks_dialog(
-                        definition["id"], sheet_spec.spec.main_table
-                    ),
-                ).props("flat")
+                with ui.dropdown_button("More", icon="more_horiz").props(
+                    "flat"
+                ) as more:
+                    with ui.column().classes("gap-0"):
+                        ui.button(
+                            "Views",
+                            icon="bookmark",
+                            on_click=lambda: open_views_dialog(
+                                definition["id"],
+                                grid.capture_view,
+                                grid.apply_view,
+                            ),
+                        ).props("flat").set_visibility(not temporary)
+                        ui.button(
+                            "Webhook",
+                            icon="webhook",
+                            on_click=lambda: open_webhooks_dialog(
+                                definition["id"], sheet_spec.spec.main_table
+                            ),
+                        ).props("flat").set_visibility(not temporary)
 
-                async def open_definition() -> None:
-                    if await pager.allow_navigation():
-                        edit_definition_json(definition, ui.navigate.reload)
+                        async def open_definition() -> None:
+                            if await pager.allow_navigation():
+                                edit_definition_json(definition, ui.navigate.reload)
 
-                ui.button(
-                    "Definition", icon="data_object", on_click=open_definition
-                ).props("flat").tooltip(
-                    "Validation rules, formulas, totals and attachment columns"
-                )
+                        ui.button(
+                            "Definition", icon="data_object", on_click=open_definition
+                        ).props("flat").tooltip(
+                            "Validation rules, formulas, totals and attachment columns"
+                        ).set_visibility(not temporary)
+
+                more.set_visibility(not temporary)
 
         # ``?analysis=<id>`` opens that saved analysis once the data is shown.
         wanted = {"analysis": analysis}
@@ -185,7 +220,7 @@ def sheet_editor(definition_id: int, analysis: str = "") -> None:
         def show_page(rows):
             grid.reload(rows)
             grid_box.set_visibility(True)
-            save_btn.enable()
+            save_btn.set_enabled(bool(view.pk_fields))
             # A new page, new filters or a reload after save: the analysis
             # rereads the whole filtered query.
             host.changed(reload=True)
@@ -232,6 +267,9 @@ def sheet_editor(definition_id: int, analysis: str = "") -> None:
         grid_box.set_visibility(False)
         save_btn.disable()
         pager.refresh()
+        if not view.pk_fields:
+            grid.grid.run_grid_method("setGridOption", "readOnlyEdit", True)
+            save_btn.disable()
 
         async def save() -> None:
             if stale_identity():

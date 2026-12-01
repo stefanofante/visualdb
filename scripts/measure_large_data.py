@@ -13,7 +13,7 @@ master-detail editor and exporting a table. For each it prints
 
     python scripts/measure_large_data.py [--rows 1000000]
 
-The numbers recorded in docs/performance.md come from this script.
+Save measurement output outside the checkout.
 """
 
 from __future__ import annotations

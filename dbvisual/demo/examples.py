@@ -99,14 +99,29 @@ ENTRIES = [
         "op_sheet",
     ),
     Entry(
-        "Portfolio",
+        "Sales, costs and margins",
         "synthetic",
-        "Allocation of fictional EUR holdings at a valuation date, using the most "
-        "recent price at or before that date, and a price history with a moving "
-        "average.",
-        "fi_report",
-        "Allocation",
-        "fi_sheet",
+        "Revenue by sales area, gross margin by product, and production costs. Edit quantities and inspect the contributing sales.",
+        "sales_sheet",
+        "Revenue by sales area",
+        "sales_sheet",
+    ),
+    Entry(
+        "Purchases by supplier area",
+        "synthetic",
+        "Material spending by supplier area, separate from the production costs attributed to sales.",
+        "purchases_report",
+        "Purchases by supplier area",
+        "purchases_sheet",
+    ),
+    Entry(
+        "Discount impact — Python notebook",
+        "synthetic",
+        "How many extra units recover gross margin after a 10% discount? Change discount, period and area, then rerun.",
+        "sales_input",
+        "",
+        "sales_sheet",
+        notebook=True,
     ),
     Entry(
         "Tonal component — Python notebook",
@@ -536,123 +551,6 @@ def _optics(connection_id: int, metadata: MetaData) -> list[Definition]:
     ]
 
 
-# -- portfolio ------------------------------------------------------------------------
-
-
-def _finance(connection_id: int, metadata: MetaData) -> list[Definition]:
-    sheet = SheetSpec(
-        connection_id=connection_id,
-        spec=build_queryspec(
-            metadata, "fi_holding", ["as_of_date", "quantity"], ["fi_instrument"]
-        ),
-    )
-    value = FormulaField(
-        name="value_eur", expression="quantity * price_eur", unit="EUR"
-    )
-    # The holding in force and the price in force at the valuation date: for
-    # each, the most recent row dated at or before it. No price yet: empty.
-    allocation = ReportSpec(
-        connection_id=connection_id,
-        source="custom",
-        custom_sql=(
-            "SELECT h.holding_id, i.name AS instrument, i.kind,\n"
-            "       h.as_of_date AS held_since, h.quantity,\n"
-            "       (SELECT p.price_eur FROM fi_price p\n"
-            "         WHERE p.instrument_id = h.instrument_id\n"
-            "           AND p.price_date <= :valuation_date\n"
-            "         ORDER BY p.price_date DESC LIMIT 1) AS price_eur,\n"
-            "       (SELECT p.price_date FROM fi_price p\n"
-            "         WHERE p.instrument_id = h.instrument_id\n"
-            "           AND p.price_date <= :valuation_date\n"
-            "         ORDER BY p.price_date DESC LIMIT 1) AS price_date\n"
-            "FROM fi_holding h\n"
-            "JOIN fi_instrument i ON i.instrument_id = h.instrument_id\n"
-            "WHERE h.as_of_date = (SELECT max(h2.as_of_date) FROM fi_holding h2\n"
-            "                       WHERE h2.instrument_id = h.instrument_id\n"
-            "                         AND h2.as_of_date <= :valuation_date)\n"
-            "ORDER BY i.name"
-        ),
-        params=[
-            ReportParam(
-                name="valuation_date",
-                label="Valuation date (YYYY-MM-DD)",
-                default="2026-01-17",
-                required=True,
-            )
-        ],
-        key_fields=["holding_id"],
-        analyses=[
-            AnalysisSpec(
-                name="Allocation",
-                formulas=[value],
-                chart=Chart(
-                    type="pie",
-                    title="Allocation at the valuation date",
-                    x=src("instrument"),
-                    series=[
-                        Series(
-                            y=FieldRef.formula(value.id),
-                            name="Value",
-                            aggregate="sum",
-                            labels=Labels(mode="all", content="percent", decimals=1),
-                        )
-                    ],
-                ),
-                statistics=Statistics(fields=[FieldRef.formula(value.id)]),
-            )
-        ],
-    )
-    history = ReportSpec(
-        connection_id=connection_id,
-        source="custom",
-        custom_sql=(
-            "SELECT p.price_id, i.name AS instrument, p.price_date, p.price_eur\n"
-            "FROM fi_price p\n"
-            "JOIN fi_instrument i ON i.instrument_id = p.instrument_id\n"
-            "WHERE i.name = :instrument\n"
-            "ORDER BY p.price_date"
-        ),
-        params=[
-            ReportParam(
-                name="instrument",
-                label="Instrument",
-                default="Nordwind Equity",
-                required=True,
-                available=AvailableValues(
-                    source="query",
-                    query="SELECT name, name FROM fi_instrument ORDER BY name",
-                ),
-            )
-        ],
-        key_fields=["price_id"],
-        analyses=[
-            AnalysisSpec(
-                name="Price and moving average",
-                chart=Chart(
-                    type="line",
-                    title="Price history",
-                    x=src("price_date"),
-                    x_axis=Axis(title="Date"),
-                    y_axis=Axis(title="Price", unit="EUR"),
-                    series=[
-                        Series(
-                            y=src("price_eur"),
-                            name="Price",
-                            trend=Trend(kind="moving_average", period=20),
-                            labels=Labels(mode="last", decimals=2),
-                        )
-                    ],
-                ),
-            )
-        ],
-    )
-    return [
-        Definition("fi_sheet", "sheet", "Holdings", sheet),
-        Definition("fi_report", "report", "Allocation at a date", allocation),
-        Definition("fi_history", "report", "Price history", history),
-    ]
-
-
 # -- tonal component --------------------------------------------------------------------
 
 
@@ -702,11 +600,13 @@ def _tonal(connection_id: int, metadata: MetaData) -> list[Definition]:
 
 def definitions(connection_id: int, metadata: MetaData) -> list[Definition]:
     """Every sheet and report of the examples, for this connection."""
+    from dbvisual.demo.sales import definitions as _sales
+
     return [
         *_acoustics(connection_id, metadata),
         *_room(connection_id, metadata),
         *_optics(connection_id, metadata),
-        *_finance(connection_id, metadata),
+        *_sales(connection_id, metadata),
         *_tonal(connection_id, metadata),
     ]
 

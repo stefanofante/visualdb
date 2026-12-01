@@ -20,7 +20,6 @@ from __future__ import annotations
 import json
 import math
 import sqlite3
-from datetime import date, timedelta
 from pathlib import Path
 
 DATABASE_NAME = "DBVisual_Demo.sqlite"
@@ -213,28 +212,6 @@ CREATE TABLE op_calibration (
     absorbance_u REAL NOT NULL
 );
 
--- Portfolio (synthetic, fictional instruments, EUR) ------------------------------
-CREATE TABLE fi_instrument (
-    instrument_id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL UNIQUE,
-    kind TEXT NOT NULL,
-    currency TEXT NOT NULL CHECK (currency = 'EUR')
-);
-CREATE TABLE fi_holding (
-    holding_id INTEGER PRIMARY KEY,
-    instrument_id INTEGER NOT NULL REFERENCES fi_instrument(instrument_id),
-    as_of_date TEXT NOT NULL,
-    quantity REAL NOT NULL,
-    UNIQUE (instrument_id, as_of_date)
-);
-CREATE TABLE fi_price (
-    price_id INTEGER PRIMARY KEY,
-    instrument_id INTEGER NOT NULL REFERENCES fi_instrument(instrument_id),
-    price_date TEXT NOT NULL,
-    price_eur NUMERIC(12, 2) NOT NULL,
-    UNIQUE (instrument_id, price_date)
-);
-
 -- Third-octave spectra for the tonal screening (synthetic) -------------------------
 CREATE TABLE tn_measurement (
     measurement_id INTEGER PRIMARY KEY,
@@ -279,13 +256,6 @@ _DATASETS = [
         "synthetic",
         "Incident and transmitted power in mW by wavelength in nm for filter "
         "samples, and a calibration line of absorbance against concentration.",
-    ),
-    (
-        "fi",
-        "Portfolio",
-        "synthetic",
-        "Fictional instruments in EUR with dated holdings and daily prices. Not "
-        "real securities and not investment information.",
     ),
     (
         "tn",
@@ -368,53 +338,6 @@ _CALIBRATION = [
     (4, "Standard 3", 1.2, 0.32),
     (5, "Standard 4", 1.6, 0.42),
     (6, "Standard 5", 2.0, 0.52),
-]
-
-
-# -- portfolio ----------------------------------------------------------------------
-
-
-def _business_days(first: date, last: date) -> list[date]:
-    days, day = [], first
-    while day <= last:
-        if day.weekday() < 5:
-            days.append(day)
-        day += timedelta(days=1)
-    return days
-
-
-def _price_rows() -> list[tuple]:
-    """Daily prices for the first half of 2026.
-
-    On Friday 16 January the first two instruments close at exactly EUR 10.00:
-    with 3 and 7 units held they are worth EUR 30 and EUR 70 on the following
-    Saturday, when there is no price of the day. The fourth instrument has no
-    price before March.
-    """
-    rows = []
-    number = 0
-    pin = date(2026, 1, 16)
-    for instrument, base, swing, drift, first in (
-        (1, 10.0, 0.15, 0.002, date(2026, 1, 2)),
-        (2, 10.0, 0.60, 0.010, date(2026, 1, 2)),
-        (3, 24.0, 0.90, -0.004, date(2026, 1, 2)),
-        (4, 50.0, 0.40, 0.006, date(2026, 3, 2)),
-    ):
-        for day in _business_days(first, date(2026, 6, 30)):
-            offset = (day - pin).days
-            price = base + drift * offset + swing * math.sin(offset / (5 + instrument))
-            number += 1
-            rows.append((number, instrument, day.isoformat(), f"{price:.2f}"))
-    return rows
-
-
-_HOLDINGS = [
-    (1, 1, "2026-01-05", 3.0),
-    (2, 2, "2026-01-05", 7.0),
-    (3, 4, "2026-01-05", 5.0),
-    (4, 3, "2026-02-02", 4.0),
-    (5, 2, "2026-03-02", 9.0),
-    (6, 1, "2026-04-01", 6.0),
 ]
 
 
@@ -573,17 +496,9 @@ def build(path: str | Path, fixture: str | Path = ROOM_FIXTURE) -> Path:
         many("INSERT INTO op_spectrum VALUES (?, ?, ?, ?, ?)", _spectrum_rows())
         many("INSERT INTO op_calibration VALUES (?, ?, ?, ?, 0.02, 0.01)", _CALIBRATION)
 
-        many(
-            "INSERT INTO fi_instrument VALUES (?, ?, ?, 'EUR')",
-            [
-                (1, "Alpen Bond 2030", "bond"),
-                (2, "Nordwind Equity", "equity"),
-                (3, "Solaris Fund", "fund"),
-                (4, "Tiber Note", "note"),
-            ],
-        )
-        many("INSERT INTO fi_holding VALUES (?, ?, ?, ?)", _HOLDINGS)
-        many("INSERT INTO fi_price VALUES (?, ?, ?, ?)", _price_rows())
+        from dbvisual.demo.sales import ensure_data
+
+        ensure_data(connection)
 
         many(
             "INSERT INTO tn_measurement VALUES (?, ?, 'steady', 'minimum', 'Z', 'S')",
