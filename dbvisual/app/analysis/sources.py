@@ -19,6 +19,7 @@ from sqlalchemy import Engine, MetaData
 from dbvisual.app.analysis.dataset import Draft, ViewState, row_key
 from dbvisual.app.analysis.model import AnalysisSpec, Chart, FieldRef, Series
 from dbvisual.app.editor_query import collect_params
+from dbvisual.app.formula import FormulaError, evaluate
 from dbvisual.app.numeric import to_number
 from dbvisual.app.report_service import DEFAULT_REPORT_ROWS, ReportSpec, load_report
 from dbvisual.core.compiler import compile_select
@@ -77,6 +78,7 @@ class SheetSource:
         self.definition_id = definition["id"]
         self.back_url = f"/sheets/{definition['id']}"
         self.key_fields = list(view.pk_fields)
+        self.engine, self.metadata = engine, metadata
         self._engine, self._metadata, self._spec = engine, metadata, spec
         self._grid, self._pager = grid, pager
 
@@ -131,6 +133,68 @@ class SheetSource:
         self._grid._apply_formulas(row)
 
 
+class SavedSheetSource:
+    """Feeds a reader from a saved sheet whose editor is not open.
+
+    The whole query is read with the sheet's default parameters. There is no
+    grid, hence no draft, no grid filter and no selection: the result is the
+    saved data, and "current page" is the whole result.
+    """
+
+    kind = "sheet"
+
+    def __init__(
+        self, definition: dict[str, Any], engine: Engine, metadata: MetaData, sheet
+    ) -> None:
+        self.title = definition["name"]
+        self.definition_id = definition["id"]
+        self.back_url = f"/sheets/{definition['id']}"
+        self.engine, self.metadata = engine, metadata
+        self._spec, self._formulas = sheet.spec, dict(sheet.formulas)
+        table = resolve_table(metadata, sheet.spec.main_table)
+        names = {
+            c.name: (c.alias or c.name)
+            for c in sheet.spec.columns
+            if c.table == sheet.spec.main_table
+        }
+        wanted = [c.name for c in table.primary_key]
+        self.key_fields = (
+            [names[name] for name in wanted]
+            if wanted and all(name in names for name in wanted)
+            else []
+        )
+
+    def load(self, cancel: CancelToken) -> Rows:
+        statement = compile_select(
+            self._spec, self.metadata, collect_params(self._spec.params, {})
+        )
+        keys = list(resolve_table(self.metadata, self._spec.main_table).primary_key)
+        if keys:
+            statement = statement.order_by(*keys)
+        with self.engine.connect() as conn:
+            rows = fetch_limited(
+                conn, statement, limit=DEFAULT_REPORT_ROWS, cancel=cancel
+            )
+        extra = [f for f in self._formulas if f not in rows.fields]
+        return Rows([*rows.fields, *extra], rows.rows, rows.truncated)
+
+    def draft(self) -> Draft:
+        return Draft()
+
+    def view_state(self) -> ViewState:
+        return ViewState()
+
+    def units(self) -> dict[str, str]:
+        return {}
+
+    def row_formulas(self, row: dict[str, Any]) -> None:
+        for field, expression in self._formulas.items():
+            try:
+                row[field] = evaluate(expression, row)
+            except FormulaError:
+                row[field] = None  # as in the sheet: a failing formula is blank
+
+
 class ReportSource:
     """Feeds an analysis from an open report; the report grid shows the same rows."""
 
@@ -146,6 +210,7 @@ class ReportSource:
         self.title = definition["name"]
         self.definition_id = definition["id"]
         self.back_url = f"/reports/{definition['id']}"
+        self.engine, self.metadata = engine, metadata
         self._engine, self._metadata, self._report = engine, metadata, report
         # A builder report keeps the primary key of its main table in the query.
         self.key_fields: list[str] = []

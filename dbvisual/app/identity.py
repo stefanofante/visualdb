@@ -35,3 +35,7 @@ def set_identity(email: str, data_dir: str | Path | None = None) -> None:
     clear_engine_cache()
     # A live analysis keeps reading with the identity it was opened under.
     end_all("The local identity changed.")
+    # A notebook kernel holds data read under the previous identity.
+    from dbvisual.app.notebook_runtime import stop_all
+
+    stop_all("The local identity changed. Reopen the notebook.")
