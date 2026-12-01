@@ -1,4 +1,4 @@
-"""Task 1 tests: Sheet attachment column wiring (metadata JSON + files on disk)."""
+"""Sheet attachment column tests: metadata JSON and files on disk."""
 
 from __future__ import annotations
 
@@ -76,4 +76,4 @@ def test_row_delete_cascades_files(tmp_path: Path, metadata: MetaData) -> None:
 
 def test_record_key_from_pk(metadata: MetaData) -> None:
     view = _view(metadata)
-    assert record_key(view, {"id": 42, "amount": 1, "note": None}) == "42"
+    assert record_key(view, {"id": 42, "amount": 1, "note": None}) == '["orders","42"]'
