@@ -1060,6 +1060,11 @@ def _toolbar(on_back: Callable[[], None]) -> None:
         "px-4 text-white h-14"
     ):
         ui.label("DBVisual Help").classes("text-xl font-bold")
+        ui.link(
+            "Online user guide",
+            "https://github.com/stefanofante/visualdb/wiki",
+            new_tab=True,
+        ).classes("text-white underline")
         ui.button("Back to app", icon="arrow_back", on_click=on_back).props(
             "outline no-caps color=white"
         )
