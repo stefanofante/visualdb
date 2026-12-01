@@ -31,17 +31,20 @@ from dbvisual.app.editor_query import collect_params
 from dbvisual.app.exports import spreadsheet_csv
 from dbvisual.app.numeric import plain_number
 from dbvisual.app.report_service import (
+    DEFAULT_REPORT_ROWS,
+    REPORT_ROW_CHOICES,
     ReportSpec,
     aggregate_summary,
     flatten_group_rows,
     full_text_filter,
     group_with_subtotals,
-    load_report_rows,
+    load_report,
 )
 from dbvisual.app.sheet_service import resolve_saved_engine
 from dbvisual.app.shell import frame, leave
 from dbvisual.app.snapshot_service import write_html_snapshot, write_xlsx_snapshot
 from dbvisual.app.state import get_state
+from dbvisual.core.rowstream import Cancelled, CancelToken
 
 
 def _create_dialog(on_saved) -> None:
@@ -164,6 +167,7 @@ def report_viewer(definition_id: int) -> None:
             "grid": None,
             "grouped": False,
             "row_key": "__row__",
+            "loading": None,  # CancelToken of the load in progress
         }
 
         # --- parameter prompts (before loading data) -----------------------
@@ -339,30 +343,62 @@ def report_viewer(definition_id: int) -> None:
             render(_current_rows())
 
         async def load() -> None:
+            if state_holder["loading"] is not None:
+                return  # a load is already running; Cancel stops it
             try:
                 values = _param_values()
             except ValueError as exc:
                 status.set_text(str(exc))
                 return
+            limit = int(limit_sel.value)
+            token = CancelToken()
+            state_holder["loading"] = token
             status.set_text("Loading…")
+            load_btn.disable()
+            cancel_btn.set_visibility(True)
             try:
-                # The query runs in a worker thread so the page stays responsive.
+                # The query runs in a worker thread so the page stays responsive;
+                # it reads at most ``limit`` rows and can be cancelled.
                 loaded = await run.io_bound(
-                    load_report_rows, engine, metadata, report, values
+                    lambda: load_report(
+                        engine, metadata, report, values, limit=limit, cancel=token
+                    )
                 )
+            except Cancelled:
+                status.set_text(
+                    "Loading cancelled. The rows shown are the previous ones."
+                )
+                return
             except Exception as exc:
                 status.set_text("")
                 ui.notify(f"Query error: {exc}", type="negative")
                 return
+            finally:
+                state_holder["loading"] = None
+                load_btn.enable()
+                cancel_btn.set_visibility(False)
             if loaded is None:  # the application is shutting down
                 return
-            fields, rows = loaded
-            state_holder["fields"] = fields
-            state_holder["rows"] = rows
-            status.set_text(f"{len(rows)} rows loaded.")
-            _refresh_group_fields(fields)
+            state_holder["fields"] = loaded.fields
+            state_holder["rows"] = loaded.rows
+            if loaded.truncated:
+                status.set_text(
+                    f"Showing the first {len(loaded.rows):,} rows; the query returns "
+                    "more. Totals, charts and exports cover only the rows shown. "
+                    "Narrow the report with parameters, or raise the row limit."
+                )
+                status.classes(replace="text-sm text-amber-700")
+            else:
+                status.set_text(f"{len(loaded.rows)} rows loaded.")
+                status.classes(replace="text-sm text-gray-600")
+            _refresh_group_fields(loaded.fields)
             render(_current_rows())
-            _refresh_chart_fields(fields)
+            _refresh_chart_fields(loaded.fields)
+
+        def cancel_load() -> None:
+            token = state_holder["loading"]
+            if token is not None:
+                token.cancel()
 
         search.on_value_change(lambda _e: render(_current_rows()))
 
@@ -451,8 +487,22 @@ def report_viewer(definition_id: int) -> None:
             ui.download(text.encode("utf-8-sig"), "report.csv")
 
         with ui.row().classes("gap-2"):
-            ui.button("Load data", icon="play_arrow", on_click=load).props(
+            load_btn = ui.button("Load data", icon="play_arrow", on_click=load).props(
                 "color=primary"
+            )
+            cancel_btn = ui.button(
+                "Cancel loading", icon="stop", on_click=cancel_load
+            ).props("outline color=negative")
+            cancel_btn.set_visibility(False)
+            limit_sel = (
+                ui.select(
+                    {n: f"{n:,} rows" for n in REPORT_ROW_CHOICES},
+                    value=DEFAULT_REPORT_ROWS,
+                    label="Row limit",
+                )
+                .props("dense outlined")
+                .classes("w-36")
+                .tooltip("The report loads at most this many rows")
             )
             ui.button(
                 "Views",

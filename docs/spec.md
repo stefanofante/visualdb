@@ -161,8 +161,10 @@ Modern layout, designed for daily use by non-technical users.
 - Query builder with automatic joins from FKs. Settings without a dedicated builder
   (validation rules, dropdown values, formulas, totals, report parameters) are edited as
   validated JSON in the Definition editor.
-- Destructive actions ask for confirmation and state what else is removed. Leaving an
-  editor through the menu or Back asks before discarding unsaved edits.
+- Destructive actions ask for confirmation and state what else is removed.
+- Every action that would drop unsaved edits asks the same question first, in every
+  editor: leaving through the menu or Back, moving to another record or page, applying
+  filters, and opening the query, layout or definition settings.
 
 ## 7. Security (local context)
 
@@ -233,9 +235,22 @@ All of the following are implemented; details are in section 10.
 - No dependency on external services to work.
 - Must start with a single command, as a native desktop window or a local web app.
 - Typed code (type hints), testable in isolation (in-memory SQLite for the core tests).
-- **Known limits.** Reports and master-detail load their whole result into memory; sheets
-  and forms load bounded pages (at most 500 rows). CSV import and export build the file in
-  memory. Webhook delivery is best effort (in-memory queue, no retry after a restart).
+- **Large tables.** No screen loads a whole table. Sheets and forms load pages of at most
+  500 rows. A report loads up to a row limit chosen in the viewer (1,000 to 200,000,
+  default 50,000) and states when the query returned more; its totals, charts and exports
+  then cover the loaded rows only. Master-detail keeps 200 master records in memory and
+  loads the neighbouring page when the user steps past either end. A table is exported to a
+  file batch by batch, and a CSV is analysed and inserted by streaming over its text (the
+  uploaded text itself is held in memory).
+- **Responsiveness and cancellation.** Report queries, table exports, CSV analysis and
+  import, schema reflection in the New dialogs and AI requests run in worker threads, so the
+  window keeps responding. Loading a report, exporting a table and importing a CSV can be
+  stopped: the reading loop stops at the next batch and a statement still executing is
+  interrupted on SQLite, DuckDB, PostgreSQL and Oracle. A cancelled import rolls back.
+- `docs/performance.md` records the measurements (`scripts/measure_large_data.py`).
+- **Known limits.** Webhook delivery is best effort (in-memory queue, no retry after a
+  restart). Detail grids load all rows of the current master. PyMySQL and pyodbc cannot
+  interrupt a running statement; there a cancel takes effect when the server answers.
 
 ## 10. Functional details
 

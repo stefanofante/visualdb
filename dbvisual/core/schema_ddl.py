@@ -273,7 +273,11 @@ def execute_ddl(
             if kept
             else "The schema change was undone."
         )
-        raise DDLFollowUpError(
-            f"The statement ran but loading the data failed: {exc}. {outcome}",
-            object_kept=kept,
-        ) from exc
+        from dbvisual.core.rowstream import Cancelled
+
+        reason = (
+            "The load was cancelled."
+            if isinstance(exc, Cancelled)
+            else f"The statement ran but loading the data failed: {exc}."
+        )
+        raise DDLFollowUpError(f"{reason} {outcome}", object_kept=kept) from exc

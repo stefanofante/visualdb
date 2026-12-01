@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Engine, MetaData
+from sqlalchemy import Engine, MetaData, func, select
 
 from dbvisual.core.compiler import compile_select
 from dbvisual.core.introspect import resolve_table
@@ -12,6 +12,11 @@ from dbvisual.core.queryspec import Param, QuerySpec
 
 
 def collect_params(prompts: list[Param], inputs: dict[str, Any]) -> dict[str, Any]:
+    """Convert prompt inputs to typed bind values; blank optional prompts are omitted.
+
+    Raises ``ValueError`` with a message for the user when a required prompt is
+    blank or a value does not have the prompt's type.
+    """
     values = {}
 
     def boolean(value):
@@ -49,14 +54,29 @@ def collect_params(prompts: list[Param], inputs: dict[str, Any]) -> dict[str, An
 
 @dataclass
 class QueryPage:
+    """One page of rows, its zero-based index and whether another page follows."""
+
     rows: list[dict[str, Any]]
     index: int = 0
     has_next: bool = False
 
 
+def count_rows(engine: Engine, metadata: MetaData, spec: QuerySpec, inputs) -> int:
+    """Number of rows the query returns for ``inputs`` (one ``COUNT`` query)."""
+    values = collect_params(spec.params, inputs)
+    query = compile_select(spec, metadata, values).order_by(None).subquery()
+    with engine.connect() as conn:
+        return int(conn.execute(select(func.count()).select_from(query)).scalar_one())
+
+
 def fetch_page(
     engine: Engine, metadata: MetaData, spec: QuerySpec, inputs, index=0, size=50
 ) -> QueryPage:
+    """Fetch page ``index`` of at most ``size`` (1-500) rows, ordered by the key.
+
+    One extra row is requested to learn whether a next page exists. A table
+    without a primary key has no stable order: only its first page is served.
+    """
     if not 1 <= size <= 500 or index < 0:
         raise ValueError("Invalid database page.")
     values = collect_params(spec.params, inputs)

@@ -308,6 +308,9 @@ change composes SQL and shows it for review; nothing runs automatically.</p>
   (destructive).</li>
   <li><span class="hlp-btn">Export CSV</span> - downloads every row exactly as
   stored, for other programs or for importing again.</li>
+  <li>Both exports write the whole table, however large, and can be stopped with
+  <span class="hlp-btn">Stop</span>. So can a CSV import while it loads; a stopped
+  import creates nothing.</li>
   <li><span class="hlp-btn">Export for spreadsheet</span> - the same rows for
   opening in Excel or LibreOffice: text beginning with <code>=</code>,
   <code>+</code>, <code>-</code> or <code>@</code> gets a leading apostrophe so
@@ -465,7 +468,11 @@ form starts with one automatic field per column; these settings are added in the
   <strong>Subtotal field</strong>, <strong>Aggregate</strong> (sum/avg/count/min/max),
   <strong>Sort groups by</strong> (Caption or Subtotal), <strong>Descending</strong>,
   then <span class="hlp-btn">Apply grouping</span> or <span class="hlp-btn">Clear</span>.</li>
-  <li><span class="hlp-btn">Load data</span> - runs the report.</li>
+  <li><span class="hlp-btn">Load data</span> - runs the report. It loads at most
+  the number of rows chosen under <strong>Row limit</strong> (50,000 unless you change
+  it). When the query has more rows, a message says so: totals, charts and exports
+  then cover only the rows shown, so narrow the report with parameters or raise the
+  limit. <span class="hlp-btn">Cancel loading</span> stops a long query.</li>
   <li><span class="hlp-btn">Views</span> - <a href="#views">saved views</a>.</li>
   <li><span class="hlp-btn">Snapshot HTML</span> / <span class="hlp-btn">Snapshot
   Excel</span> - export a <a href="#snapshots">point-in-time snapshot</a>.</li>
