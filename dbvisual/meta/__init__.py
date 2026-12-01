@@ -1,4 +1,4 @@
-"""Local metadata & secrets layer (Phase 2)."""
+"""Local persistence: metadata store, secrets and attachment files."""
 
 from dbvisual.meta.secrets import SecretStore
 from dbvisual.meta.store import MetadataStore, default_db_path

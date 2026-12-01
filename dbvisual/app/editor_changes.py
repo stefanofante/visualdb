@@ -13,12 +13,19 @@ from dbvisual.meta.attachments import AttachmentDraft, load_metadata
 
 @dataclass
 class RowConflict:
+    """An operation whose row no longer matches what the editor loaded.
+
+    ``index`` is the operation's position in the batch; ``current`` holds the
+    row's present database values, or ``None`` when the row was deleted.
+    """
+
     index: int
     op: Operation
     current: dict[str, Any] | None
 
 
 def read_conflicts(engine: Engine, operations: list[Operation]) -> list[RowConflict]:
+    """Re-read every guarded row and return those that differ from ``expected``."""
     conflicts = []
     with engine.connect() as conn:
         for index, op in enumerate(operations):
@@ -48,6 +55,14 @@ def read_conflicts(engine: Engine, operations: list[Operation]) -> list[RowConfl
 def reconcile(
     conflict: RowConflict, keep_local: set[str], *, delete: bool = False
 ) -> Operation | None:
+    """Rebuild a conflicting operation from the user's choices.
+
+    Fields in ``keep_local`` keep the user's edit; other conflicting fields take
+    the database value. The returned operation is guarded by ``current`` (the
+    values just shown), so it fails again if the row changes once more. Returns
+    ``None`` when nothing is left to write: the row is gone, the delete was not
+    confirmed, or every field ended up equal to the database.
+    """
     op, current = conflict.op, conflict.current
     if current is None or (op.kind == "delete" and not delete):
         return None
@@ -71,7 +86,11 @@ def save_reviewed(
     draft: AttachmentDraft | None,
     fields: list[str],
 ) -> bool:
-    """Commit exactly the reviewed rows and files, including a reconciled retry."""
+    """Commit the reviewed operations together with their attachment files.
+
+    Returns ``False`` only when the rows were committed but files that are no
+    longer referenced could not be removed from disk afterwards.
+    """
     if draft is None or not fields:
         apply_batch(engine, ops)
         return True

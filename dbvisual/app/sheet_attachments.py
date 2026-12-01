@@ -1,4 +1,4 @@
-"""Sheet attachment helpers (Task 1): wire the generic attachment store to Sheets.
+"""Attachment helpers for sheets and forms: record keys and cell metadata.
 
 A Sheet column can be marked as an *attachment* column: its cell value is the
 JSON metadata array (``load_metadata``/``dump_metadata``), while the file bytes
@@ -8,6 +8,7 @@ Deleting a row cascades to its files. Related (lookup) columns are never touched
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from dbvisual.app.sheet_service import SheetView
@@ -15,9 +16,16 @@ from dbvisual.meta.attachments import AttachmentStore, dump_metadata, load_metad
 
 
 def record_key(view: SheetView, row: dict[str, Any]) -> str:
-    """Build a stable record key from the row's primary-key fields."""
-    parts = [str(row.get(f)) for f in view.pk_fields]
-    return "_".join(parts) if parts else "row"
+    """Build the attachment-folder key of a record: its table and primary key.
+
+    The parts are JSON-encoded so that neither a separator inside a value nor a
+    different split of a composite key can produce the same text, and the table
+    name keeps two tables of one application apart.
+    """
+    if not view.pk_fields:
+        return "row"
+    parts = [view.main_table, *(str(row.get(f)) for f in view.pk_fields)]
+    return json.dumps(parts, ensure_ascii=False, separators=(",", ":"))
 
 
 def inserted_record_key(view: SheetView, primary_key) -> str:
@@ -67,6 +75,8 @@ def cascade_delete_row(store: AttachmentStore, app_id: int, key: str) -> None:
 
 
 def attachment_summary(current_json: str | None) -> str:
-    """Return a short cell summary, e.g. ``"2 file"`` or ``""``."""
+    """Return a short cell summary, e.g. ``"2 files"`` or ``""``."""
     n = len(load_metadata(current_json))
-    return f"{n} file" if n else ""
+    if not n:
+        return ""
+    return "1 file" if n == 1 else f"{n} files"
