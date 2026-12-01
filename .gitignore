@@ -22,8 +22,12 @@ htmlcov/
 
 # Local dbvisual data (metadata store, secrets)
 *.db
-/test.duckdb
-/test.duckdb.wal
+*.sqlite
+*.sqlite3
+*.duckdb
+*.duckdb.wal
+dbvisual.log
+settings.json.corrupt-*
 secret.key
 secrets.enc
 

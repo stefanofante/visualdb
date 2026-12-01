@@ -75,14 +75,16 @@ connection. To open an existing file, choose **New connection**, select **SQLite
 or **DuckDB**, and click **Browse…** beside **Database file**. Select the file
 and click **Open**. Keep the suggested connection name or enter your own, then
 click **Test** and **Save**. Desktop mode uses the system file dialog. Web mode
-lets you browse local folders. You can also paste a path in either mode.
+lets you browse local folders. You can also paste a path in either mode. The pencil
+icon edits a saved connection.
 
 The **Menu** button at the top left opens the side navigation on small screens.
 Choose **Sheet** to work with records or **Database** to manage tables.
 
 To load a CSV, open **Database**, select the destination connection, then
 click **Import CSV**. Enter a new table name, choose your UTF-8 CSV with a
-header row, click **Review DDL**, then **Execute**. Both the database and the
+header row, pick the **Primary key** column (needed to edit the rows in a sheet),
+click **Review DDL**, then **Execute**. Both the database and the
 source CSV can stay in your own folders. **Help** opens the step-by-step guide;
 **Back to app** returns to the page you were using.
 
@@ -162,42 +164,57 @@ flowchart TD
 - `dbvisual/core/` - DB-agnostic engine (SQLAlchemy Core 2.0):
   - `connections.py` - multi-dialect `Engine` creation + connection test; optional
     `session_settings` (Postgres RLS) and file `encryption_key` (SQLCipher / DuckDB).
+    SQLite connections enforce foreign keys; DuckDB connections cannot reach other
+    files or URLs from SQL.
   - `introspect.py` - schema reflection: tables, columns (type/nullable/pk), foreign keys.
   - `queryspec.py` - Pydantic v2 query-spec models (JSON serializable).
   - `compiler.py` - compiles a `QuerySpec` into a `sqlalchemy.select()` with bound parameters.
   - `crud.py` - generic insert/update/delete + transactional master-detail, optimistic
     locking, and an optional CRUD event dispatch (`events.py`) for webhooks.
-  - `schema_ddl.py` - multi-dialect DDL composition and execution (Database tab).
+  - `readonly.py` - accepts a single `SELECT` and runs it read-only where the
+    database supports it.
+  - `schema_ddl.py` - multi-dialect DDL composition and execution (Database page).
 - `dbvisual/meta/` - local persistence: metadata store (SQLite via `platformdirs`),
   encrypted secrets (`keyring` + `cryptography.Fernet` fallback), local attachment storage.
-- `dbvisual/app/` - NiceGUI UI (shell, pages, components) and app services.
+- `dbvisual/app/` - NiceGUI UI (shell, pages, components) and app services,
+  including the checks every saved definition must pass (`definitions.py`).
 - `main.py` - entrypoint (`--mode desktop | web`).
 
 Principles: bound parameters everywhere (no SQL injection); only the `main_table` of a
 query-spec is writable; related (lookup) columns are read-only; secrets never in clear text
 in the metadata store or logs.
 
+DBVisual is a single-user desktop application without accounts. Whoever uses the
+installation can read what it stores and do what its database logins allow, and a
+report definition can read anything its connection can: review definitions you
+receive from others before opening them. Attachments, snapshots and the metadata
+store are ordinary files in the per-user data directory.
+
 ---
 
 ## Features
 
 ### Connections and schema
-Manage saved connections (dialect, host, port, database, user, passphrase for encrypted
-files). "Test" and "Browse schema" use the core (`build_engine`, `test_connection`,
-`reflect_schema`, `list_tables`, `get_columns`, `detect_foreign_keys`).
+Create, edit, test and remove saved connections (type, host, port, database, user,
+driver options such as the SQL Server ODBC driver, passphrase for encrypted files),
+and browse their schema. A failed test says whether the driver is missing, the file
+is not a database of that type or the server refused the connection. A saved
+connection never creates a missing file.
 
 ### Sheet (editable Excel-like grid)
 `ui.aggrid` grid rendered from a saved sheet definition. Only `main_table` columns are
 editable; related columns are read-only. Batch save in a single transaction with
-**optimistic locking**; cell validation; computed (formula) columns and live totals;
-TSV copy/paste and CSV export. A text column can be marked as an **attachment** column
-(files on disk via the local attachment store, metadata JSON in the cell; row delete
-cascades the files).
+**optimistic locking**; TSV copy/paste and a spreadsheet-safe CSV export. Cell
+validation rules, computed (formula) columns, a totals row and **attachment** columns
+(files on disk via the local attachment store, metadata JSON in the cell) are set in
+the sheet's **Definition** editor. Totals are exact for integers and decimals.
 
 ### Form (single-record data entry)
-Prev/next record navigation, typed inputs, **available values** (label != value), defaults,
-per-field validation, cross-field submit rules, conditional form rules, and attachment
-fields. Transactional save with optimistic locking.
+Prev/next record navigation with date, time and date-time pickers chosen from the
+column type. Transactional save with optimistic locking. Input types, **available
+values** (label != value), defaults, per-field validation, cross-field submit rules,
+conditional form rules and attachment fields are set in the form's **Definition**
+editor.
 
 ### Editing and form layout
 
@@ -207,30 +224,42 @@ first page. Change the page size before applying. Sheets search, total, copy and
 export the loaded page. A table without a primary key has a bounded preview.
 **Save** previews the transaction. If a record changed, the editor shows the
 original, local and database values and asks which to keep. On a form, **Form
-layout** sets each field’s row and width on a twelve-column grid.
+layout** sets each field’s row and width on a twelve-column grid. **Definition**
+opens the complete definition as JSON, checked before it is saved; the in-app
+Help lists the settings. **Back** and the menu ask before discarding unsaved edits.
 
 ### Report (read-only)
 Query builder or read-only custom SQL (`ensure_readonly`). Multi-value and cascading
 parameters, nested AND/OR filters, summary/pivot aggregation, and **multi-level grouping with
 subtotals** (sum/avg/count/min/max, groups sortable by caption or subtotal), full-text search,
-and embedded `ui.echart` charts (bar, line/time-series with zoom, pie). CSV export plus
-point-in-time **snapshots** (self-contained HTML and Excel, including group subtotals).
+and embedded `ui.echart` charts (bar, line/time-series with zoom, pie; save as PNG).
+CSV export plus point-in-time **snapshots** (self-contained HTML and Excel, including
+group subtotals). Exports contain the rows the grid shows, column filters and sort
+order included. Subtotals and totals are exact for integers and decimals.
 
 ### Saved views
-Sheets and reports can save named **views** (search, grouping and column config) as
-`private` (visible only to the current identity), `shared` (visible to everyone), or `locked`
-(immutable). Stored in the local metadata store; reload or delete them from the *Views* dialog.
+Sheets and reports can save named **views** (search text and grouping) as `private`
+(listed only for the current identity) or `shared` (listed for everyone), optionally
+`locked` against changes and deletion. Stored in the local metadata store; load, lock
+or delete them from the *Views* dialog.
 
 ### Master-detail
 A master form plus one or more linked detail grids. The detail query has exactly one
 parameter bound to the master PK. Master + all detail edits commit in a single transaction
-(`crud.save_master_detail`); a new master PK is propagated to new detail FKs.
+(`crud.save_master_detail`); a new master PK is propagated to new detail FKs. Moving to
+another master record asks before discarding unsaved edits.
 
 ### Database tab (schema / DDL)
 Visual schema browser and editor. Every change composes DDL and shows the exact SQL in a
 "Review and execute" dialog; execution only after explicit confirmation (double confirmation
-for destructive operations). CSV import/export, FK relationship diagram (`ui.mermaid`), and
-optional AI-generated DDL. The DDL channel is separate from `ensure_readonly`.
+for destructive operations). CSV import with an optional primary key, CSV export (exact,
+or escaped for spreadsheets), FK relationship diagram (`ui.mermaid`), and an optional
+AI-proposed `CREATE TABLE`. The DDL channel is separate from `ensure_readonly`.
+
+### Applications
+Lists every application with its sheets, forms, reports and master-detail definitions:
+open, rename, edit as JSON, delete. Deleting asks first and names the saved views and
+webhooks that go with it.
 
 ### Local REST API
 
@@ -240,19 +269,23 @@ ETags so an update from another editor must be reviewed before retrying.
 [Endpoints and PowerShell example](docs/rest-api.md)
 
 ### Automation / Webhooks
-On create/update/delete, an optional non-blocking HTTP POST (JSON) is sent to configured
-URLs (Zapier/Slack/Discord/custom). Body placeholders `{{field}}` / `{{field:formatted}}` /
-`{{field:bare}}`. Webhook URLs are stored as secrets.
+After a committed create/update/delete, an HTTP POST (JSON) is queued for the configured
+`http(s)` URLs (Zapier/Slack/Discord/custom) and sent in order without delaying the save.
+Delivery is best effort. Body placeholders `{{field}}` / `{{field:formatted}}` /
+`{{field:bare}}`. Webhook URLs are stored as secrets; **Test** reports the endpoint's answer.
 
 ### Row-Level Security (PostgreSQL)
 PostgreSQL enforces the configured policies. An RLS-enabled sheet or form requires a
 local identity email. DBVisual passes it in the session setting `app.current_user_email`.
-The email is self-declared. Configure a database role subject to the applicable policies.
+The email is self-declared and not verified: it separates the views of cooperating
+users and does not authenticate a person. Configure a database role subject to the
+applicable policies (not a superuser, `BYPASSRLS` role or table owner).
 
 ### AI assistant (optional, off by default)
 Natural-language to read-only SQL for Reports via a chosen LLM provider (Claude / OpenAI /
 Gemini / DeepSeek) with a user API key stored as a secret. Generated SQL is always shown for
-review and validated by `ensure_readonly`; it is never executed automatically.
+review and validated by `ensure_readonly`; it is never executed automatically. The request
+text and schema names are sent to the provider, never row data.
 
 ### Settings page (`/settings`)
 Single source of truth: AI (provider/model/API key status), identity/RLS email, and general
@@ -310,7 +343,8 @@ $env:DBVISUAL_TEST_ORACLE_URL   = "oracle+oracledb://user:pass@localhost/?servic
 pytest tests/test_integration_dialects.py
 ```
 
-Each test exercises only existing APIs end-to-end: a create table via `schema_ddl`
+Each test works on a randomly named table that it creates and is the only one it
+drops. It exercises only existing APIs end-to-end: a create table via `schema_ddl`
 (`compose_create_table` + `execute_ddl`), reflection (`reflect_schema` / `get_columns`), CRUD
 with **optimistic locking** (`insert_record` / `update_record` / `delete_record`), a
 `compile_select` read-back, and a final drop table.

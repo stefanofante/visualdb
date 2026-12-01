@@ -19,6 +19,69 @@ Use that entry as the GitHub release notes. Published changelogs contain version
   and using the side menu. Document which filters saved views and report snapshots
   retain, and explain how to open a file in the v1.2.1.0 desktop release.
 
+### Data integrity
+
+- Enforce the foreign keys declared in SQLite databases on every connection.
+  Rows that already violate a relation are left as they are; new violations are refused.
+- Keep a table's own columns named `__id__`, `__err__` or `__newRow` intact in
+  sheets. Edits and deletes address the real primary key.
+- Calculate totals, subtotals and chart aggregates exactly for integers and
+  decimals. Large amounts no longer lose cents.
+- Ask before deleting a sheet, form, report, master-detail or application, and
+  name the saved views and webhooks removed with it. Ask before leaving an editor
+  with unsaved edits through Back, the menu or another master record.
+- Report CSV export and snapshots contain the rows the grid shows, including
+  column filters and sort order.
+- A saved connection opens an existing SQLite file only and no longer accepts an
+  in-memory database. Give related columns unique names when a lookup column
+  collides with a column of the main table.
+- Store each record's attachments in a folder of its own, derived from the table
+  and the complete key. Attachments saved by earlier versions remain readable.
+- When a CSV import fails after its table was created, undo the table on MySQL,
+  MariaDB and Oracle too, and say whether the statement or the data failed.
+
+### Security
+
+- Prevent SQL run on DuckDB connections from reading or writing other files and
+  URLs. Import CSV files from the Database page.
+- Accept only `http` and `https` webhook URLs. Remove stored webhook URLs and REST
+  tokens together with their definition or application.
+- State in the dialogs that the RLS identity is self-declared. An open RLS sheet or
+  form stops loading and saving after the identity changes, until it is reopened.
+- The Create table assistant sends table names and primary-key columns only, and
+  accepts a single `CREATE TABLE` in return.
+- Check imported definitions the same way in the pages, the JSON editor and the
+  REST API. An unusable definition is refused with the reason (HTTP 422).
+
+### Added
+
+- Edit saved connections and enter driver options such as the SQL Server ODBC driver.
+  A failed connection test names the cause.
+- Applications page: every application with its definitions, with open, rename,
+  edit and delete.
+- Definition editor on sheets, forms, reports and the Applications page for
+  validation rules, formulas, totals, attachment columns, dropdown values and
+  report parameters. Help lists the settings.
+- Choose a primary key when importing a CSV so the new table can be edited.
+  Export a table exactly as stored or escaped for spreadsheet programs.
+- Time and date-time pickers on forms. Lock and unlock saved views. Save a
+  chart as an image. Rename forms, reports and master-detail definitions.
+
+### Fixed
+
+- A damaged settings file no longer prevents startup: it is kept under a
+  `.corrupt` name and defaults apply. The desktop app writes errors to
+  `dbvisual.log` in the user data folder.
+- Validation rules with an invalid pattern, a date-time value or a non-finite
+  number report a field error.
+- Send webhooks in order from a bounded queue and report the result of Test.
+- Say when resolving a conflict left nothing to write, and how many changes
+  were skipped.
+- Reuse the Default application, and create no application when saving the
+  definition fails. Report parameters are typed and optional ones may stay empty.
+- Sheet “Group by” sorts the rows by the chosen columns. Sheet CSV export
+  escapes text that a spreadsheet would run as a formula.
+
 ## [1.2.1.0] – 2026-11-27
 
 - Create an empty SQLite or DuckDB database from Connections. Choose a name and
@@ -110,6 +173,7 @@ Use that entry as the GitHub release notes. Published changelogs contain version
   builder, editable sheets, forms, master-detail editing, reports, schema tools,
   saved views, snapshots, webhooks and optional AI assistance.
 
+[1.2.2.0]: https://github.com/stefanofante/visualdb/compare/v1.2.1.0...v1.2.2.0
 [1.2.1.0]: https://github.com/stefanofante/visualdb/compare/v1.2.0.0...v1.2.1.0
 [1.2.0.0]: https://github.com/stefanofante/visualdb/compare/v1.1.0.0...v1.2.0.0
 [1.1.0.0]: https://github.com/stefanofante/visualdb/compare/v1.0.0.0...v1.1.0.0

@@ -23,7 +23,8 @@ contents or webhook addresses.
    selects its own port, so use a fixed web-mode port for scripts.
 
 The token grants write access to that application's definitions. Grant it to
-trusted local tools. The secret store retains its SHA-256 digest. An exported
+trusted local tools: a report definition runs its query when the report is
+opened, with the access of its connection. The secret store retains its SHA-256 digest. An exported
 specification includes SQL, defaults, parameters and labels authored by the
 builder. Review those contents before sharing an export.
 
@@ -44,7 +45,12 @@ or `master_detail`. `name` is unique within the application (1–200 characters)
 `specification` is the JSON object used by that kind of editor. Typed models
 are defined in `form_service.py`, `sheet_service.py`, `report_service.py` and
 `master_detail_service.py`. The connection ID must identify an existing local
-connection. When moving a definition to another installation, select its
+connection. Beyond its shape, a specification must be usable: unique output
+names, columns and filters that refer to joined tables and declared parameters,
+compilable validation rules, a single read-only `SELECT` for a custom report, and
+one master parameter per detail query. The checks do not contact the target
+database, so missing tables or columns are reported when the definition is
+opened. When moving a definition to another installation, select its
 connection ID on that machine. Related definitions, views, webhooks and
 attachment files have independent lifecycles. Back those up separately.
 
@@ -72,7 +78,7 @@ GET, POST and PUT return the representation with its assigned `id`, `app_id`,
 `name`, `kind` and normalized `specification`. For imports, send just `kind`,
 `name` and `specification`. Replacing a definition can rename it and update
 its specification. Its kind and application remain fixed. Deleting it also
-removes its dependent view and webhook metadata.
+removes its saved views, its webhooks and their stored URLs.
 
 ## PowerShell example
 
@@ -103,7 +109,7 @@ Invoke-RestMethod -Method Put -Uri "$base/definitions/$id" -Headers $headers -Co
 | 404 | Resource absent or outside the authenticated application | List definitions again |
 | 409 | Duplicate definition name or conflicting application state | Choose another name or refresh |
 | 412 | Stored content changed since the supplied ETag | GET again, review the new contents, then send its ETag |
-| 422 | Invalid body, kind, specification, connection ID or path parameter | Correct the request |
+| 422 | Invalid body, kind, specification, connection ID or path parameter. `detail` states the reason | Correct the request |
 | 428 | PUT or DELETE omitted `If-Match` | GET the resource and pass its quoted ETag verbatim |
 
 ## Comparison with Visual DB
