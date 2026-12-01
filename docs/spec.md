@@ -4,6 +4,9 @@ A **local** Python application to build *data-entry forms, sheets (grids) and re
 over existing databases, in the spirit of Visual DB, but **self-contained**: it installs and
 runs on the user's machine. No cloud, no remote account, no multi-tenancy.
 
+> Unless marked *planned* or attributed to the next release, this document describes
+> the application as implemented. Release history lives in `CHANGELOG.md`.
+
 ---
 
 ## 1. Goals
@@ -56,23 +59,35 @@ The application includes a [local REST API for definitions](rest-api.md). The UI
 
 ```
 dbvisual/
-  core/                # DB-agnostic layer (Phase 1)
-    connections.py     # creates a SQLAlchemy Engine per dialect; pool; connection test
-    introspect.py      # reflection of tables/columns/types; FK detection
-    queryspec.py       # Pydantic query-spec models (JSON serializable)
-    compiler.py        # query-spec -> sqlalchemy.select()   [CORE of the system]
-    crud.py            # generic insert/update/delete; transactions (master-detail)
-  meta/                # local persistence (Phase 2)
-    store.py           # local persistence (SQLite) of connections + definitions
-    models.py          # metadata store schema (SQLAlchemy Core)
-    secrets.py         # DB credential encryption (keyring or Fernet)
-  app/                 # monolithic NiceGUI UI (Phase 2+)
-    shell.py           # layout: header + side navigation
-    main.py            # app assembly + ui.run (desktop/web)
-    pages/             # one page per section (connections, applications, ...)
-    components/        # reusable widgets
-    cli.py             # `dbvisual` command: starts the app
-main.py                # entrypoint (--mode desktop | web)
+  core/                  # database layer, no UI and no local state
+    connections.py       # SQLAlchemy Engine per dialect; SQLite FK enforcement;
+                         #   DuckDB external-access lock; connection test
+    introspect.py        # reflection of tables/columns/types; FK detection
+    duckdb_catalog.py    # DuckDB reflection through its native catalog
+    queryspec.py         # Pydantic query-spec models (JSON serializable)
+    compiler.py          # query-spec -> sqlalchemy.select()
+    crud.py              # insert/update/delete with optimistic locking; batches
+    readonly.py          # single-SELECT check and read-only execution
+    schema_ddl.py        # DDL composition and reviewed execution
+    events.py            # post-commit CRUD events (consumed by webhooks)
+  meta/                  # local persistence
+    store.py, models.py  # metadata store (SQLite): connections, applications,
+                         #   definitions, saved views, webhooks
+    secrets.py           # keyring, or a Fernet-encrypted vault as fallback
+    attachments.py       # attachment files on disk, one folder per record
+    local_files.py       # atomic file replacement
+  app/                   # NiceGUI application
+    main.py, cli.py      # app assembly, `dbvisual` command
+    shell.py             # header, navigation, unsaved-changes guard
+    pages/               # one module per page
+    components/          # grid, form field, dialogs shared by the pages
+    definitions.py       # checks shared by UI, JSON editor and REST API
+    *_service.py         # UI-agnostic logic of sheets, forms, reports, ...
+    numeric.py, exports.py, formula.py, validation.py
+    rest_api.py          # local REST API for definitions
+    webhooks.py          # queued HTTP notifications
+    ai/                  # optional LLM assistant
+main.py                  # entrypoint (--mode desktop | web)
 ```
 
 ## 5. Technical stack (decided)
@@ -85,16 +100,18 @@ main.py                # entrypoint (--mode desktop | web)
   **web** (`ui.run()`, bound exclusively to `127.0.0.1`).
   - **Excel-like grid**: `ui.aggrid` (AG Grid) - inline editing, sorting, filtering, range
     selection.
-  - **Embedded charts**: `ui.echart` (Apache ECharts, Apache-2.0): columns/bars, pie/donut,
-    treemap, scatter/bubble, line, choropleth, time-series with a sliding window. Export as
-    PNG/SVG.
+  - **Embedded charts**: `ui.echart` (Apache ECharts, Apache-2.0): column, line/time-series
+    with a sliding zoom window, and pie; PNG export from the chart toolbar. *Planned*:
+    treemap, scatter/bubble, choropleth.
   - **Layout/UI**: NiceGUI components with Tailwind classes for clean, responsive interfaces.
 - **Validation**: Pydantic v2 (also for the query-spec).
 - **Metadata store**: local SQLite, file in the user directory
   (`~/.dbvisual/metadata.db` or the `platformdirs` equivalent).
 - **DB credentials**: `keyring` (OS keychain) with a `cryptography.Fernet` encrypted-file fallback.
-- **Packaging**: portable executable with **PyInstaller**; also
-  installable via `pip install .` + the `dbvisual` command.
+- **SQL parsing**: `sqlglot`, to accept only a single read-only `SELECT` for reports and a
+  single `CREATE TABLE` from the AI schema assistant.
+- **Packaging**: Windows installer and macOS disk image built with **PyInstaller**
+  (`docs/packaging.md`); also installable via `pip install .` + the `dbvisual` command.
 
 ### DB drivers (SQLAlchemy URL)
 
@@ -112,11 +129,12 @@ main.py                # entrypoint (--mode desktop | web)
 Modern layout, designed for daily use by non-technical users.
 
 **Excel-like grids (Sheet)** - `ui.aggrid`
-- Inline cell editing with on-the-fly validation.
-- Range selection, keyboard navigation, fill-handle where possible.
-- Grouping, sorting, filtering and as-you-type full-text search.
-- Conditional styling (color the cell based on the value).
-- Batch save of changes in a transaction.
+- Inline cell editing; per-cell validation with invalid cells marked.
+- Keyboard navigation, per-column sorting and filtering, as-you-type search.
+- "Group by" sorts rows so equal values are adjacent. Collapsible row groups, range
+  selection and the fill handle are AG Grid Enterprise features and are not used.
+- Negative numbers are highlighted. *Planned*: user-defined conditional styling.
+- Batch save of changes in one transaction, after a review dialog.
 
 **Live analysis (Sheet and Report)** uses `ui.echart` for chart rendering.
 - Open Analysis beside the grid, switch to a full-page view, or open a linked native
@@ -126,10 +144,12 @@ Modern layout, designed for daily use by non-technical users.
 - Retain pivot charts, zoom and the sliding time window on time series.
 
 **Copy / paste (interoperability)**
-- **Tables**: copy a grid selection to Excel/spreadsheet (TSV format) and paste tabular data
-  from Excel into the grid.
-- **Charts**: copy/export the chart as an image (PNG/SVG).
-- **Query**: copy/export the query (generated SQL) and re-import a query-spec.
+- **Tables**: copy the grid to Excel/spreadsheet (TSV format) and paste tabular data
+  from Excel into the grid as new rows.
+- **CSV**: a table export for data exchange (values as stored) and exports for spreadsheet
+  users, in which text that would be evaluated as a formula is neutralised.
+- **Charts**: save the chart as a PNG image from its toolbar.
+- **Definitions**: export and re-import through the Definition (JSON) editor or the REST API.
 
 **General layout**
 - Provide a labelled Menu control on every framed page. Show the current section,
@@ -138,70 +158,83 @@ Modern layout, designed for daily use by non-technical users.
   local folder selection in web mode) and a manual path. Test and Save validate
   the existing file. Create database is the explicit path for creating a new file.
   Display only fields relevant to the selected database type.
-- Visual query-spec editor (query builder) with automatic joins from FKs.
+- Query builder with automatic joins from FKs. Settings without a dedicated builder
+  (validation rules, dropdown values, formulas, totals, report parameters) are edited as
+  validated JSON in the Definition editor.
+- Destructive actions ask for confirmation and state what else is removed. Leaving an
+  editor through the menu or Back asks before discarding unsaved edits.
 
 ## 7. Security (local context)
 
-- In web mode, exclusive bind on `127.0.0.1`; no port exposed externally.
-- DB credentials **never in clear text** on disk: use the system keychain (fallback to a file
-  encrypted with `cryptography.Fernet`).
-- **Generic secrets** (passwords, encrypted-file passphrases, LLM API keys) via the same
-  `meta/secrets` (`set_secret`/`get_secret`), never in clear text in the metadata store or logs.
+**Trust model.** DBVisual is a single-user desktop application. Whoever can use the
+installation can read and change everything it stores and everything its database logins
+allow. It has no accounts and no login; the "identity" email is self-declared.
+
+- In web mode, exclusive bind on a loopback address; no port exposed externally.
+- **Secrets** (database passwords, file passphrases, LLM API keys, webhook URLs, REST token
+  digests) go to the OS keychain, or to a `cryptography.Fernet`-encrypted vault when no
+  keychain is available. They are never written to the metadata store or the logs.
+  Attachments, snapshots and the metadata store itself are ordinary unencrypted files in
+  the per-user data directory.
 - **Encrypted local file databases** (optional): SQLite via **SQLCipher** (`PRAGMA key`; requires
   the `pysqlcipher3`/`sqlcipher3` driver, otherwise the option is disabled with a message) and
   **DuckDB** via native encryption (`ATTACH ... (ENCRYPTION_KEY ...)`, DuckDB >= 1.4; verified on
   1.5.x). The passphrase is a secret in `meta/secrets`.
-- **AI assistant** (optional, off by default): generated SQL passes through `ensure_readonly`
-  (only `SELECT`/`WITH`) and is shown for review before execution; API key stored as a secret.
-- All queries parametrized with bind-params (no string concatenation -> no SQL injection).
+- **Values are always bound parameters.** Identifiers in composed DDL are quoted with the
+  target dialect's rules.
+- **Read-only queries** (reports, lookup lists, AI previews): `ensure_readonly` accepts a
+  single `SELECT`, and the query runs in a read-only transaction on SQLite, DuckDB,
+  PostgreSQL, Oracle and MySQL/MariaDB. SQL Server has no such mode; there only the parse
+  check and the login's privileges apply. A report can read whatever its connection's
+  login can read, so **a report definition is as trusted as its author**: review definitions
+  received from others before opening them.
+- **DuckDB** connections have external access disabled (`read_csv`, `COPY`, `ATTACH`,
+  extensions), so SQL cannot reach files or URLs outside the opened database.
+- **SQLite** connections enforce declared foreign keys (`PRAGMA foreign_keys = ON`) and a
+  saved connection never creates a missing file.
+- **AI assistant** (optional, off by default): the request text and schema names are sent
+  to the chosen provider, never row data. The answer is validated (`ensure_readonly`, or a
+  single `CREATE TABLE`) and always shown for review; nothing is executed automatically.
+- **REST API**: per-application bearer token; grants write access to definitions only.
+- **Row-level security** is enforced by PostgreSQL, not by the application, and the
+  identity it receives is not authenticated (see "Row-Level Security" below).
 
-## 8. Features by phase
+## 8. Features
 
-- **Phase 1 - Core** *(DONE, 16 green tests)*: connections, introspect, queryspec, compiler, crud.
-- **Phase 2 - Shell + Connections + Schema** *(DONE, 28 green tests)*: NiceGUI shell, metadata
-  store, credential encryption, connection management and schema browser.
-- **Phase 3 - Sheet** *(DONE, 51 green tests)*: editable Excel-like `ui.aggrid` grid from a saved
-  sheet (definition `kind='sheet'`); editing only on `main_table`, related columns read-only,
-  transactional batch save, TSV copy/paste and CSV export. Enhancements: optimistic locking,
-  cell validation and computed/total columns; query builder with validated "many -> one" joins
-  (see section 10).
-- **Phase 4 - Form** *(DONE, 64 green tests)*: single record with prev/next navigation, input
-  types and *available values* (label != value), defaults, per-field validation, cross-field
-  *submit rules*, conditional *form rules* and **attachment fields** (see section 10).
-- **Phase 5 - Report** *(DONE, 78 green tests)*: tabular + embedded `ui.echart` charts
-  (group/sort/filter, image export); multi-value and cascading parameters, nested AND/OR filters,
-  summary/pivot chart and time-series with zoom; read-only custom SQL queries (see section 10).
-- **Phase 6 - Master-detail** *(DONE, 88 green tests)*: master (form) + detail (grid) linked by
-  the master PK, atomic commit; covers one-to-many and many-to-many (see section 10).
-- **Phase 7 - Automation / Webhooks** *(DONE, 96 green tests)*: on create/update/delete, sends an
-  HTTP POST (JSON) webhook to configured URLs (Zapier/Slack/Discord/custom endpoint); optional
-  dispatch from the core, non-blocking send; config per sheet/form in the metadata store;
-  placeholders `{{field}}` / `:formatted` / `:bare`; URLs treated as secrets (see section 10).
-- **Phase 8 - Row-Level Security (PostgreSQL)** *(DONE, 103 green tests)*: RLS delegated to
-  Postgres (the user's SQL policies); dbvisual passes the identity via
-  `SET app.current_user_email`; local identity, RLS flag on form/sheet (Postgres only) via
-  `session_settings` (see section 10).
-- **Phase 9 - Schema management / Database tab (DDL)** *(DONE, 143 green tests)*: **write**
-  operations on the schema (create/drop tables, add/remove columns, FK, diagram, CSV
-  import/export, AI-generated DDL) with review and **manual** execution, never automatic (see
-  section 10).
-- **Settings** *(DONE)*: `/settings` page as the **single source** of configuration - AI
-  (provider/model/API key via `meta/secrets`), RLS identity (`app/identity`) and general options;
-  it orchestrates the existing modules without duplicating them.
-- **Post-phase enhancements** *(DONE, 177 green tests + 5 gated skips)*: sheet attachment column,
-  report **grouping with multi-level subtotals**, **saved views** (private/shared/locked),
-  point-in-time **snapshots** (self-contained HTML + Excel), **gated multi-dialect integration
-  tests**, and **packaging** with PyInstaller (see section 10).
+All of the following are implemented; details are in section 10.
+
+- **Connections and schema browser**: saved connections (create, edit, test, remove),
+  credential storage, schema reflection.
+- **Sheet**: editable grid from a saved sheet definition; editing only on the main table,
+  related columns read-only, reviewed transactional save with optimistic locking, filters
+  and paging, TSV copy/paste, CSV export, attachment columns, cell validation, computed
+  columns and totals.
+- **Form**: single record with prev/next navigation, input types, available values, defaults,
+  per-field validation, submit rules, form rules, attachment fields, twelve-column layout.
+- **Report**: read-only table and charts; parameters, search, multi-level grouping with
+  subtotals, saved views, CSV export and point-in-time snapshots (HTML, Excel).
+- **Master-detail**: master form plus detail grids saved in one transaction.
+- **Webhooks**: HTTP POST after committed creates/updates/deletes of a sheet or form.
+- **Row-level security (PostgreSQL)**: passes the local identity to the session.
+- **Database page**: reviewed DDL (create/drop table, add/drop column), CSV import/export,
+  relationship diagram, AI-proposed `CREATE TABLE`.
+- **Applications page**: applications and their definitions; JSON definition editor.
+- **Settings**: AI, identity, startup mode, REST tokens, data directory.
+- **Local REST API** for definitions.
+- **Packaging** and gated multi-dialect integration tests.
 
 ## 9. Non-functional requirements
 
 - No dependency on external services to work.
 - Must start with a single command, as a native desktop window or a local web app.
 - Typed code (type hints), testable in isolation (in-memory SQLite for the core tests).
+- **Known limits.** Reports and master-detail load their whole result into memory; sheets
+  and forms load bounded pages (at most 500 rows). CSV import and export build the file in
+  memory. Webhook delivery is best effort (in-memory queue, no retry after a restart).
 
-## 10. Functional details by phase
+## 10. Functional details
 
-### Query builder (shared - Phases 3/4/5)
+### Query builder (shared by sheets, forms and reports)
 
 **Join direction: "many -> one"**
 - The **main table** always sits on the **"many"** side; related tables are added **only** by
@@ -211,6 +244,12 @@ Modern layout, designed for daily use by non-technical users.
 - The query builder **validates** the direction using `core.introspect.detect_foreign_keys` and
   **blocks** adding a related table that would sit on the "many" side.
 - Only the **main table is updatable**; related tables are **read-only**.
+- Every selected column has a unique output name: related columns are aliased
+  `<table>_<column>`, with a numeric suffix if that name is taken. A definition with two
+  equal output names is rejected.
+- A definition written by hand (JSON editor, REST) may name a join column pair that has no
+  declared foreign key; the pair is then used as given and one row per main record is no
+  longer guaranteed.
 
 **PostgreSQL troubleshooting - "table has no primary keys"**
 - To detect PK and constraints, the connection user must have the **`REFERENCES`** privilege
@@ -219,7 +258,7 @@ Modern layout, designed for daily use by non-technical users.
 - The **"table has no primary keys"** message is typically a **permissions** problem, not a
   schema problem: check the grant above.
 
-### Phase 3 - Sheet: enhancements
+### Sheet
 
 **Optimistic locking (concurrency)**
 - On save, changes made by others in the meantime must not be overwritten: a record update must
@@ -227,33 +266,41 @@ Modern layout, designed for daily use by non-technical users.
 - BYOD schema: a version column cannot be assumed. Default strategy:
   `UPDATE ... WHERE PK = :pk AND <changed_columns> = <original_values>`. If the update affects
   **0 rows** -> **conflict**: the user reloads the record and retries.
-- If the schema exposes a version / `updated_at` column, use it as the guard instead of comparing
-  the original values.
-- **Core impact** (backward compatible with the existing API): `crud.update_record` takes an
-  **optional** parameter (guard conditions / expected values) to add the `WHERE` clauses above;
-  without the parameter the behavior is unchanged.
+- The guard always compares the original values of the editable columns; a dedicated
+  version / `updated_at` column is *planned*.
+- On a conflict the editor shows, per field, the value originally loaded, the local edit and
+  the current database value, and the user chooses which to keep. The retry is guarded by
+  the values just displayed. If every change is dropped in favour of the database, the
+  editor says that nothing was written.
+- Deletes are guarded the same way. A complete primary key is required for every write.
 
 **Cell-level validation**
-- Configurable per-column rules: required, numeric min/max, email, phone, regex, length.
-- Invalid cells are marked visually (red border/underline) with a message.
+- Per-column rules (`SheetSpec.rules`): required, numeric min/max, email, phone, regex, length.
+- Invalid cells are marked visually (red underline).
 - **Save is blocked** until all errors are fixed.
+- A rule that is itself unusable (invalid pattern, unparsable date bound) is rejected when
+  the definition is saved and reported as a field error at run time; it never raises.
 
 **Computed columns and totals**
-- Excel-style **formula** columns: an expression referencing other columns of the same row,
-  recomputed on the fly when dependencies change.
-- **Column totals** (sum/avg/count) in a **fixed row**, updated instantly on each change and
-  consistent with the active search/filter.
+- **Formula** columns (`SheetSpec.formulas`): an expression referencing other columns of the
+  same row, recomputed when a cell changes.
+- **Column totals** (`SheetSpec.totals`: sum/avg/count) in a **fixed row**, updated on each
+  change and consistent with the search box. They cover the loaded page.
 - **Limited and safe** formula engine (no arbitrary `eval`).
-- Analysis formulas are derived fields. Their values may be filtered, charted and
-  exported. They never enter a target-table insert or update.
+- Today a formula named after a query column replaces that column's displayed value and, if
+  the column is editable, is saved with the row; any other formula is a display-only column.
+- Next release: analysis formulas are derived fields. Their values may be filtered, charted
+  and exported. They never enter a target-table insert or update.
+- **Exact arithmetic**: totals, subtotals and chart aggregates keep integers and decimals
+  exact (`app/numeric.py`); values become `float` only when a chart is drawn. Formula
+  results are floating-point.
+- Rules, formulas, totals and attachment columns are set in the Definition (JSON) editor.
 
-### Phase 3 - Sheet: backlog (documented, NOT in this phase)
-- **Private / shared / locked** views (per-user vs global sort/filter/group).
-- **Snapshots** point-in-time exportable as self-contained HTML or Excel.
+**Filters and paging**
+- Typed, optional or required filters bound to prompts; pages of 25-250 rows ordered by the
+  complete primary key. A table without a primary key shows one bounded, read-only preview.
 
-> **Row-level security** is now tracked separately as **Phase 8** (see below).
-
-### Phase 4 - Form
+### Form
 
 **Record navigation**
 - A form shows the records of a query **one at a time** (navigate **prev/next**).
@@ -261,11 +308,14 @@ Modern layout, designed for daily use by non-technical users.
 - **Query parameter** to select which record to load.
 
 **Input types by data type**
-- **Text**: single-line, multiline, formatted, radio.
+- **Text**: single-line or multiline.
 - **Number**: numeric textbox.
-- **Date**: date picker.
-- **Boolean**: checkbox / radio.
+- **Date / time / date-time**: ISO text input with calendar and clock pickers, chosen from
+  the column's SQL type (`DATE`, `TIME`, `TIMESTAMP`/`DATETIME`).
+- **Boolean**: checkbox.
 - **Dropdown**: when the column has *available values*.
+- A new form gets one automatic field per column; input type, default, available values
+  and rules are set in the Definition (JSON) editor.
 
 **Available values (allowed values)**
 - Sources: **existing** column values, from a **table**, from a **query**, **manual list**.
@@ -276,7 +326,7 @@ Modern layout, designed for daily use by non-technical users.
 **Default value**
 - Per-field default value, applied if the user leaves it empty.
 
-**Per-field validation** (reuses the Sheet validation engine, Phase 3)
+**Per-field validation** (same engine as sheet cells)
 - required, numeric min/max, min/max length, allowed/forbidden characters, regex, email, phone,
   zip, URL, credit card, and **date** constraints (not before/after, today or after, date of
   birth, etc.).
@@ -288,29 +338,37 @@ Modern layout, designed for daily use by non-technical users.
 **Form rules (conditional logic)**
 - Enable / disable / hide fields based on the value of other fields.
 
-### Phase 4 - Attachment fields (architectural decision)
-
-> Introduced in **Forms** (Phase 4) and **back-applied to Sheets** (Phase 3).
+### Attachment fields (forms and sheets)
 
 - The **file does not go into the database**. Only a **TEXT** field is stored in the DB with the
   attachment **metadata** (`id`, `filename`, `content_type`, `size`) as **JSON**.
 - The file **content** lives on **local disk** (local app, no cloud), in a dedicated app
-  **attachments folder** (via `platformdirs`), organized per **application/record**.
-- Operations: **upload, download, delete**.
-- On **record deletion**, the related attachment files are removed (**cascade**).
+  **attachments folder** (via `platformdirs`): one folder per application, then one per
+  record, named from the table and the complete primary key with an encoding that cannot
+  make two records share a folder. Files are named by a random id.
+- Operations: **upload, download, delete**. Uploads are staged and installed inside the
+  save transaction; a cancelled or failed save leaves existing files untouched.
+- On **record deletion**, the files listed in the record's attachment cells are removed.
+- Files stored by releases up to 1.2.1 (which used a different folder name) are found by id.
 - An **existing text field** can be **marked as "attachment"**.
 
-### Phase 5 - Report: details
+### Report
 
 **Query parameters**
-- **Multi-value** (e.g. several states at once) and **cascading** (the choice in one dropdown
-  determines the values available in the next).
-- **Prompting UI**: a parameters panel shown before/with the report; each parameter has its own
-  input (e.g. a multi-select); cascading parameters update when the parent parameter changes.
+- Declared in `ReportSpec.params` (Definition editor or REST): typed, optional or required,
+  **multi-value** as a comma-separated list. Blank optional parameters are left out of a
+  builder query and bound as `NULL` in custom SQL.
+- **Prompting UI**: one text input per parameter above the report.
+- Sheet and form prompts additionally support dropdown choices and **cascading** choices
+  (a parameter whose list depends on another); report prompts do so as *planned* work.
 
 **Composite filters**
-- **Nested AND/OR** conditions, shown in **hierarchical** form (tree/groups) to avoid
-  interpretation ambiguity.
+- `report_service.filter_rows` evaluates **nested AND/OR** condition trees; a UI to build
+  them is *planned*.
+
+**What is exported**
+- CSV export and snapshots contain the rows the grid shows: after the search box and, in
+  the plain grid, after the column filters and sort order set in the browser.
 
 **Charts**
 - For the next release, sheets and reports share the [live analysis contract](live-analysis.md).
@@ -318,9 +376,9 @@ Modern layout, designed for daily use by non-technical users.
 - **Summary / pivot chart**: charts that **aggregate** the data and plot the aggregates (e.g.
   sales by Product on the category axis and Region on the series), distinct from "raw" per-row
   charts.
-- **Time-series** with **zoom** and a sliding time window (confirmed, already planned in section 6).
+- **Time-series**: the line chart has **zoom** and a sliding window.
 
-### Phase 6 - Master-detail (mechanism)
+### Master-detail
 
 - **Two queries**: one for the **MASTER** (a normal form) and one for the **DETAIL** (grid).
 - The **detail** query has **exactly one parameter**, set to the **master PK**: it loads **only**
@@ -329,8 +387,10 @@ Modern layout, designed for daily use by non-technical users.
 - **Commit** of master + details in **ONE atomic transaction** (via `crud.save_master_detail`).
 - Covers **one-to-many** (FK on the "many" side) and **many-to-many** (a **junction** table with
   two FKs; workable from both perspectives).
+- A detail table needs exactly one FK to the master's **single-column** primary key.
+- Navigating to another master, starting a new one or leaving asks before discarding edits.
 
-### Phase 7 - Automation / Webhooks
+### Automation / Webhooks
 
 **Purpose**
 - When a record is **created / updated / deleted**, send an **HTTP POST webhook** (JSON) to a
@@ -342,8 +402,9 @@ Modern layout, designed for daily use by non-technical users.
 - Events are generated by the **`core.crud`** layer (insert/update/delete). A **dispatch**
   mechanism with **optional registrable** hooks/callbacks, without breaking existing core
   API/tests.
-- HTTP sending is **non-blocking** and must not fail the save if the webhook fails (error logged,
-  **optional retry**).
+- HTTP sending is **non-blocking** and never fails the save. Notifications are queued (bounded,
+  dropped and logged when full) and sent by one worker in commit order. Delivery is best
+  effort: no persistent outbox, so pending notifications are lost if the process is killed.
 
 **Configuration (per sheet or form)**
 - Name, URL, one or more events (`created` / `updated` / `deleted`), body format.
@@ -359,10 +420,10 @@ Modern layout, designed for daily use by non-technical users.
   to stay valid JSON.
 
 **Security**
-- Webhook URLs may contain tokens: treat them as **secrets** (do not log them in clear text,
-  consider encrypted storage like the passwords).
+- Webhook URLs may contain tokens: they are stored as **secrets**, never logged, and removed
+  with their webhook, definition or application. Only `http`/`https` URLs are accepted.
 
-### Phase 8 - Row-Level Security (PostgreSQL)
+### Row-Level Security (PostgreSQL)
 
 **Model**
 - RLS is **not implemented by the application**: it is **delegated to PostgreSQL**. The user
@@ -379,53 +440,61 @@ Modern layout, designed for daily use by non-technical users.
 - **User identity**: the app is local **single-user, without login**. RLS requires an identity
   (email) to pass to the DB, declared by the user and persisted locally (`app/identity.py`, via
   `platformdirs`). An RLS-enabled sheet or form requires a nonempty identity to open.
-- **Connection**: must use a Postgres role that is **NOT superuser** and **NOT the table owner**
-  (superuser/owner **bypass** RLS). A security requirement, flagged in the UI.
+- **The identity is not authenticated.** Anyone using the installation can set any email, so
+  policies keyed on it separate the views of cooperating users; they do not protect rows from
+  a user who wants to see them. For enforcement between people, give each person a database
+  login and write policies against `current_user`.
+- **Connection**: must use a Postgres role that is **NOT superuser**, has no `BYPASSRLS` and is
+  **NOT the table owner** (those **bypass** RLS). Flagged in the UI.
+- **Changing the identity** disposes the cached engines; an RLS editor that is already open
+  refuses to load or save until it is reopened.
 
 **Implementation (additive, does not break existing API/tests)**
-- `core/connections.py`: an **optional** `session_settings` parameter (key->value map) that, on
-  each connection open, runs the corresponding `SET` (`timezone`, `search_path`,
-  `statement_timeout`, and `app.current_user_email`). Default: none; no-op on non-SET dialects.
+- `core/connections.py`: an **optional** `session_settings` map applied on each connection
+  open (PostgreSQL: bound `set_config` calls). Default: none; no-op on file databases.
 - `app/identity.py`: the **current identity** (email) persisted locally, settable from the UI
   (Connections page). An empty identity blocks RLS-enabled forms and sheets.
 - `app/rls.py`: `rls_session_settings(connection, rls_enabled, identity)` returns
   `{app.current_user_email: <email>}` **only** if the flag is enabled, the connection is Postgres
   and the identity is present; otherwise `{}` (flag ignored on other dialects).
+  `open_identity` refuses to open an RLS definition without an identity.
 - **RLS** flag per definition (`SheetSpec.rls` / `FormSpec.rls`, default `False`): a checkbox in
-  the design panel, visible only for Postgres connections. On open, the engine is built with the
-  RLS `session_settings`.
+  the New dialog, visible only for Postgres connections. On open, the engine is built with the
+  RLS `session_settings`. Reports and master-detail do not pass the identity.
 
-### AI assistant (NL -> SQL) - Report only
+### AI assistant
 
 > **Optional feature, disabled by default**. LLM provider of choice (Claude / OpenAI / Gemini /
 > DeepSeek) via the **user's API key** (treated as a secret in `meta/secrets`, never in clear text).
 
-- **Current scope**: the assistant generates **READ-ONLY SQL (SELECT)** for **Reports**, from a
-  natural-language description + the reflected schema (table/column names).
-- The generated SQL is **always shown to the user for review** before execution and passes
-  through `ensure_readonly` (Phase 5): **no automatic execution** of write statements.
-- It **does NOT generate DDL** or modify the schema in this scope (for schema management see
-  Phase 9).
-- **Transparency / privacy** (mandatory in the UI): enabling the AI sends the DB structure
-  (table/column names) and the request text to the chosen **cloud provider**, at a per-token cost
-  borne by the user. Off by default; explicit opt-in.
+- **Reports**: the assistant generates **READ-ONLY SQL (SELECT)** from a natural-language
+  description + the reflected schema (table/column names). The answer passes
+  `ensure_readonly` and is placed in the editor for review; it is never executed automatically.
+- **Database page**: the assistant proposes one `CREATE TABLE` (see "Schema management").
+- **Transparency / privacy** (stated in each dialog): the request text and schema names are
+  sent to the chosen **cloud provider**, at a per-token cost borne by the user. For reports:
+  all table and column names. For Create table: table names and their primary-key columns.
+  Row data is never sent. Off by default; explicit opt-in.
 - **Integration**: a "Generate with AI" button **only** in the **Reports** query builder (where
   custom queries are allowed), not in the form/sheet builders (which stay structured query
   builders).
 
-### Phase 9 - Schema management / Database tab (DDL)
+### Schema management / Database page (DDL)
 
 - **Purpose**: create and manage the DB schema without external tools (like Visual DB's "Database
-  tab"). Until now dbvisual did read-only **introspection**; this phase introduces schema
-  **write** operations.
-- **Functions**: create/drop tables, add/remove columns, define relations (FK), view a table's
-  data, relationship diagram, CSV import/export.
-- **AI assistant for the schema** (reuses the LLM provider): generates **DDL** from a
-  natural-language description (e.g. "a table to track employee training with completion dates and
-  certification status") -> `CREATE TABLE` with columns, types and relations.
+  tab").
+- **Functions in the UI**: create/drop tables, add/remove columns, relationship diagram, CSV
+  import/export. `core/schema_ddl` also composes add/drop FK and rename; a UI for them is
+  *planned*.
+- **CSV import**: creates a table with `integer`/`text` columns and, optionally, a primary key
+  chosen among the columns whose values are all present and distinct. Table creation and row
+  load share a transaction; on MySQL/MariaDB and Oracle, where DDL commits implicitly, a
+  failed load drops the table it had just created. Without a key the table is browse-only.
+- **AI assistant for the schema** (reuses the LLM provider): proposes one `CREATE TABLE` from a
+  natural-language description. Any other statement in the answer is rejected.
 - **Security (mandatory)**: composed/generated DDL is **never executed automatically**; it is
   always **shown for review** and requires **explicit confirmation**. Destructive operations
-  (`DROP`, data-losing `ALTER`) require **double confirmation** and a warning. DDL is a **separate**
+  (`DROP`, data-losing `ALTER`) and AI-proposed SQL require **double confirmation** and a warning. DDL is a **separate**
   path from read-only queries: it does **not** pass through `ensure_readonly` (which stays for
   SELECTs).
 - **Dialect**: DDL is dialect-dependent (Postgres / MySQL / SQL Server / Oracle / SQLite /
@@ -435,12 +504,13 @@ Modern layout, designed for daily use by non-technical users.
 **Implementation**
 - `core/schema_ddl.py`: `compose_*` (create/drop table, add/drop column, add/drop FK, rename)
   returns the **SQL text**; `execute_ddl` runs it in a transaction = two distinct steps. Logical
-  type mapping -> per-dialect SQLAlchemy types; `DDLNotSupported`/`DDLPermissionError`.
+  type mapping -> per-dialect SQLAlchemy types. Errors: `DDLNotSupported`,
+  `DDLPermissionError` (statement rejected), `DDLFollowUpError` (statement ran, row load failed).
   **Known limit**: SQLite does not support ADD/DROP FK via `ALTER` (use inline FKs in create).
 - `app/pages/schema.py`: browser + editor with a **"Review and execute"** dialog (SQL shown,
   **double confirmation** for destructive operations), CSV import/export, FK diagram (`ui.mermaid`).
-- `app/schema_service.py`: CSV helpers (infer columns, `csv_create_table_ddl`, `table_to_csv`)
-  and `generate_ddl_via_ai` (reuses the LLM provider with a DDL system prompt; always for review).
+- `app/schema_service.py`: CSV helpers (infer columns, key candidates, `csv_create_table_ddl`,
+  `table_to_csv`), `generate_ddl_via_ai` and `ensure_create_table`.
 
 ### Settings (`/settings` page)
 
@@ -470,17 +540,19 @@ Modern layout, designed for daily use by non-technical users.
 - New `views` table in the metadata store: `definition_id`, `name`, `scope` (`private`/`shared`),
   `locked`, `config_json`, `owner_identity`.
 - **Private** views are filtered by the current identity (match / non-match / empty); **shared**
-  views are visible to everyone. A **locked** view is immutable (updates are refused until it is
-  unlocked). `config_json` round-trips arbitrary view config (filters, grouping, columns, search).
+  views are visible to everyone. The identity is self-declared, so this is a convenience, not
+  access control. A **locked** view cannot be changed or deleted until it is unlocked.
 - A generic `components/views_ui.py` dialog captures the current config and applies a chosen one;
   the Sheet grid persists search + group-by, the Report persists search + grouping settings.
+  Column filters, widths and sort order set in the grid are not part of a view.
 
 ### Snapshots (point-in-time)
 
-- `app/snapshot_service.py` freezes the current rows into portable artifacts under the
-  `snapshots/` folder in the user data dir:
+- `app/snapshot_service.py` freezes the rows shown by the report (see "What is exported")
+  into portable, unencrypted files under the `snapshots/` folder in the user data dir:
   - **HTML** - a single self-contained file (inline style and data, no external assets, no DB),
-    using the chosen scope, all active filters and sort order, including group subtotals;
+    with the search text and, in the plain grid, the column filters and sort order applied,
+    including group subtotals;
   - **Excel** - an `.xlsx` workbook (openpyxl) with detail rows and, when grouping is active,
     group header and subtotal rows.
 
@@ -490,7 +562,8 @@ status. A saved analysis reopens on current data. See [live analysis](live-analy
 ### Multi-dialect integration tests (gated)
 
 - `tests/test_integration_dialects.py` runs an end-to-end round-trip (DDL create -> CRUD with
-  optimistic locking -> introspection -> compiled SELECT -> drop) against real servers.
+  optimistic locking -> introspection -> compiled SELECT -> drop) against real servers, on a
+  randomly named table that the test creates and is the only one it drops.
 - Enabled only when the matching env var holds a SQLAlchemy URL, otherwise **skipped**:
   `DBVISUAL_TEST_POSTGRES_URL`, `DBVISUAL_TEST_MYSQL_URL`, `DBVISUAL_TEST_MSSQL_URL`,
   `DBVISUAL_TEST_ORACLE_URL`.
@@ -504,3 +577,17 @@ status. A saved analysis reopens on current data. See [live analysis](live-analy
   (`sys._MEIPASS`); SQLCipher degrades gracefully when absent. Guarded by
   `tests/test_packaging_smoke.py`.
 
+### Applications and definitions
+
+- An **application** is a named group of definitions and the scope of a REST token. The "New"
+  dialogs create it, if needed, in the same transaction as the definition; with nothing
+  chosen the definition goes to `Default`.
+- `app/definitions.py` holds the checks applied wherever a definition is stored (New dialogs,
+  JSON editor, REST API): existing connection, unique output names, columns and filters that
+  refer to joined tables and declared parameters, usable validation rules, a read-only query
+  for custom reports, and the single master parameter of a detail query. The checks do not
+  contact the target database.
+- Deleting a definition removes its saved views, its webhooks and their stored URLs; deleting
+  an application also removes its definitions and its REST token. Both ask for confirmation.
+- A definition names its connection by id. Removing a connection leaves its definitions in
+  place; they report the missing connection when opened.
