@@ -1,8 +1,7 @@
-"""Sheet orchestration — the DB-facing logic behind an editable Sheet.
+"""Sheet orchestration: the DB-facing logic behind an editable Sheet.
 
-This module is intentionally UI-agnostic (no NiceGUI imports) so it can be unit
-tested in isolation. Every database operation is delegated to the Phase 1 core
-(``dbvisual.core``): nothing here re-implements SQL building or execution.
+This module is UI-agnostic (no NiceGUI imports) so it can be unit tested in
+isolation. SQL is built and executed only by ``dbvisual.core``.
 
 A *Sheet* is a saved definition (``kind='sheet'``) whose ``queryspec_json`` holds
 a :class:`SheetSpec` — a query-spec plus the id of the connection it runs on.
@@ -10,13 +9,16 @@ a :class:`SheetSpec` — a query-spec plus the id of the connection it runs on.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
-from typing import Any
+from hashlib import sha256
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 from sqlalchemy import Engine, MetaData, Table
 
 from dbvisual.app.database_files import existing_database_path
+from dbvisual.app.validation import FieldRule
 from dbvisual.core.compiler import compile_select
 from dbvisual.core.connections import FILE_DIALECTS, ConnectionConfig, build_engine
 from dbvisual.core.crud import ConflictError, Operation, save_master_detail
@@ -45,10 +47,17 @@ class SheetSpec(BaseModel):
 
     connection_id: int
     spec: QuerySpec
-    rls: bool = False  # Postgres row-level security (Phase 8); ignored otherwise.
-    attachment_fields: list[str] = Field(
-        default_factory=list
-    )  # Task 1: attachment columns
+    # Pass the local identity to PostgreSQL for row-level security policies.
+    # Ignored on other databases.
+    rls: bool = False
+    # Text columns whose cell holds attachment metadata (files live on disk).
+    attachment_fields: list[str] = Field(default_factory=list)
+    # Per-field cell validation; save is refused while any cell fails.
+    rules: dict[str, FieldRule] = Field(default_factory=dict)
+    # Computed columns: field -> expression over the row (see ``app/formula``).
+    formulas: dict[str, str] = Field(default_factory=dict)
+    # Pinned totals row: field -> aggregate over the loaded, searched rows.
+    totals: dict[str, Literal["sum", "avg", "count"]] = Field(default_factory=dict)
 
     def to_json(self) -> str:
         """Serialize to the JSON string stored in ``definitions.queryspec_json``."""
@@ -81,6 +90,11 @@ class SheetView:
     assigned_keys: set[str] = field(default_factory=set)
 
     def writable_fields(self, inserting: bool = False) -> set[str]:
+        """Fields the user may type into; a new row also accepts assigned keys.
+
+        ``assigned_keys`` are primary-key fields the database does not generate
+        (no autoincrement or default): they must be entered once, on insert.
+        """
         fields = self.editable_fields
         return fields | self.assigned_keys if inserting else fields
 
@@ -103,9 +117,12 @@ def config_from_connection(
 ) -> ConnectionConfig:
     """Build a :class:`ConnectionConfig` from a stored connection row + password."""
     database = connection.get("database")
-    if database and connection["dialect"] in FILE_DIALECTS:
+    # ``:memory:`` only reaches this point from rows written by older versions
+    # or by tests; the connection dialog no longer saves it.
+    if database and database != ":memory:" and connection["dialect"] in FILE_DIALECTS:
         database = existing_database_path(database)
     return ConnectionConfig(
+        must_exist=True,
         dialect=connection["dialect"],
         host=connection.get("host"),
         port=connection.get("port"),
@@ -118,20 +135,28 @@ def config_from_connection(
     )
 
 
-# Keep credentials out of cache keys and invalidate entries when a saved target changes.
+# One engine (connection pool) and one reflected schema per saved connection and
+# set of session settings. The key holds no credentials; the stored signature is
+# a digest of the connection row and its secrets, so editing the connection or
+# rotating a password replaces the cached engine on next use.
 _engine_cache: dict[tuple[int, tuple], tuple[bytes, Engine, MetaData]] = {}
 
 
 def resolve_engine(
     connection, password, *, refresh=False, session_settings=None, encryption_key=None
 ):
+    """Return ``(engine, reflected metadata)`` for a saved connection.
+
+    ``refresh=True`` rebuilds the engine and reflects the schema again (used by
+    the builders and the Database page, where the schema may just have changed).
+    Session settings are part of the cache key because they are applied when a
+    pooled connection is opened: an engine built for one RLS identity must never
+    serve another.
+    """
     key = (int(connection["id"]), tuple(sorted((session_settings or {}).items())))
     config = config_from_connection(
         connection, password, session_settings, encryption_key
     )
-    import json
-    from hashlib import sha256
-
     signature = sha256(
         json.dumps([connection, password, encryption_key], sort_keys=True).encode()
     ).digest()
@@ -151,6 +176,7 @@ def resolve_engine(
 
 
 def resolve_saved_engine(connection, secrets, **options):
+    """:func:`resolve_engine` with the password and file passphrase looked up."""
     cid = connection["id"]
     return resolve_engine(
         connection,
@@ -161,6 +187,7 @@ def resolve_saved_engine(connection, secrets, **options):
 
 
 def clear_engine_cache() -> None:
+    """Dispose every cached engine (after a connection or identity change)."""
     for _, engine, _ in _engine_cache.values():
         engine.dispose()
     _engine_cache.clear()

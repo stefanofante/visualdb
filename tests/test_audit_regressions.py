@@ -30,7 +30,7 @@ from dbvisual.core.crud import (
     insert_record,
 )
 from dbvisual.core.readonly import ensure_readonly, readonly_result
-from dbvisual.core.schema_ddl import DDLPermissionError, execute_ddl
+from dbvisual.core.schema_ddl import DDLFollowUpError, execute_ddl
 from dbvisual.meta.attachments import (
     AttachmentDraft,
     AttachmentStore,
@@ -113,7 +113,12 @@ def test_composite_lookup_and_nullable_row(engine):
 
 
 def test_attachment_rollback_and_retry_with_generated_key(tmp_path, engine, metadata):
-    table = Table("uploads", metadata, Column("id", Integer, primary_key=True), Column("note", String))
+    table = Table(
+        "uploads",
+        metadata,
+        Column("id", Integer, primary_key=True),
+        Column("note", String),
+    )
     table.create(engine)
     spec = build_queryspec(metadata, "uploads", ["note"], [])
     view = build_view(spec, metadata)
@@ -174,8 +179,9 @@ def test_csv_identifier_and_atomicity(engine):
         insert_csv_rows(conn, name, data)
         raise ValueError("cancel import")
 
-    with pytest.raises(DDLPermissionError):
+    with pytest.raises(DDLFollowUpError) as failed:
         execute_ddl(engine, ddl, after_ddl=abort)
+    assert failed.value.object_kept is False
     execute_ddl(engine, ddl, after_ddl=lambda conn: insert_csv_rows(conn, name, data))
     with engine.connect() as conn:
         assert conn.exec_driver_sql('SELECT * FROM "order lines"').one() == (5, "00123")

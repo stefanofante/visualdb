@@ -11,9 +11,16 @@ from dbvisual.core.connections import ConnectionConfig, build_engine
 
 
 def existing_database_path(value: str) -> str:
-    """Resolve an existing file before passing it to a driver that might create it."""
+    """Resolve an existing file before passing it to a driver that might create it.
+
+    ``:memory:`` is refused: a saved connection to it would pass a test and then
+    open a new, empty database every time.
+    """
     if value == ":memory:":
-        return value
+        raise ValueError(
+            "An in-memory database cannot be saved as a connection. "
+            "Choose a database file, or use Create database."
+        )
     path = Path(value).expanduser()
     if not value or not path.is_file():
         raise ValueError(
@@ -22,9 +29,21 @@ def existing_database_path(value: str) -> str:
     return str(path.resolve())
 
 
+def _is_reserved_windows_name(filename: str) -> bool:
+    """``CON``, ``NUL``, ``COM1``... cannot be used as file names on Windows."""
+    if hasattr(os.path, "isreserved"):  # Python 3.13+
+        return os.path.isreserved(filename)
+    return PureWindowsPath(filename).is_reserved()
+
+
 def create_database_file(
     dialect: Literal["sqlite", "duckdb"], folder: str, filename: str
 ) -> Path:
+    """Create an empty database file and return its path.
+
+    The file is built in a temporary folder next to the destination and moved
+    into place only when complete; an existing file is never replaced.
+    """
     if dialect not in {"sqlite", "duckdb"}:
         raise ValueError("Choose SQLite or DuckDB.")
     filename = filename.strip()
@@ -35,7 +54,7 @@ def create_database_file(
     ):
         raise ValueError("Enter a file name and select its folder separately.")
     if os.name == "nt" and (
-        PureWindowsPath(filename).is_reserved()
+        _is_reserved_windows_name(filename)
         or filename.endswith(".")
         or any(c in '<>:"|?*' or ord(c) < 32 for c in filename)
     ):

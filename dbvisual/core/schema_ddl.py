@@ -1,4 +1,4 @@
-"""Multi-dialect DDL composition and execution (Phase 9).
+"""Multi-dialect DDL composition and execution.
 
 Schema mutation is a **deliberate write channel**, separate from the read-only
 report path (``ensure_readonly``). Every helper here follows a two-step model:
@@ -8,10 +8,15 @@ report path (``ensure_readonly``). Every helper here follows a two-step model:
 
 Composition never executes anything; the UI must obtain explicit confirmation
 (double confirmation for destructive operations) before calling ``execute_ddl``.
+
+MySQL/MariaDB and Oracle commit implicitly around DDL, so on those servers a
+rollback cannot undo a ``CREATE TABLE``; ``execute_ddl`` takes an ``undo_sql``
+compensation for that case.
 """
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -49,12 +54,35 @@ _LOGICAL_TYPES: dict[str, Any] = {
 _NO_ALTER_FK = {"sqlite", "duckdb"}
 
 
+# Dialects that commit implicitly around DDL: a failed follow-up step cannot be
+# rolled back together with the statement that preceded it.
+_IMPLICIT_COMMIT_DDL = {"mysql", "mariadb", "oracle"}
+
+logger = logging.getLogger("dbvisual.schema_ddl")
+
+
 class DDLNotSupported(RuntimeError):
     """Raised when an operation is not supported on the target dialect."""
 
 
-class DDLPermissionError(RuntimeError):
-    """Raised when a DDL statement fails (often missing DDL privileges)."""
+class DDLError(RuntimeError):
+    """Base class for a reviewed statement that did not complete."""
+
+
+class DDLPermissionError(DDLError):
+    """The database rejected the statement (invalid SQL or missing privileges)."""
+
+
+class DDLFollowUpError(DDLError):
+    """The statement ran, but the step that followed it (loading rows) failed.
+
+    ``object_kept`` is ``True`` when the schema change could not be undone and
+    is still present in the database.
+    """
+
+    def __init__(self, message: str, *, object_kept: bool) -> None:
+        super().__init__(message)
+        self.object_kept = object_kept
 
 
 @dataclass(slots=True)
@@ -199,24 +227,53 @@ def compose_rename_table(dialect: Dialect, table: str, new_name: str) -> str:
 DESTRUCTIVE = {"drop_table", "drop_column", "drop_foreign_key"}
 
 
-def execute_ddl(engine: Engine, sql: str, *, after_ddl=None) -> None:
-    """Execute a reviewed DDL statement in a transaction.
+def execute_ddl(
+    engine: Engine, sql: str, *, after_ddl=None, undo_sql: str | None = None
+) -> None:
+    """Execute a reviewed DDL statement, then ``after_ddl(conn)``, in one transaction.
 
     This is the deliberate write channel; it does **not** go through
-    ``ensure_readonly``. A failure (e.g. missing DDL privileges) is surfaced as
-    :class:`DDLPermissionError` with a clear message rather than crashing.
+    ``ensure_readonly``.
+
+    * The statement itself fails -> :class:`DDLPermissionError`; nothing changed.
+    * ``after_ddl`` fails -> :class:`DDLFollowUpError`. Where DDL is
+      transactional the statement is rolled back with it. Where DDL commits
+      implicitly, ``undo_sql`` (e.g. the matching ``DROP TABLE``) is run as
+      compensation; without it, or if it fails too, the error reports that the
+      object was kept.
     """
+    statement_ran = False
     try:
         with engine.begin() as conn:
-            if (
-                conn.dialect.name == "sqlite"
-                and not conn.connection.driver_connection.in_transaction
-            ):
+            # pysqlite begins a transaction lazily and not before DDL, so a
+            # CREATE TABLE would otherwise be committed ahead of the row load.
+            driver_connection: Any = conn.connection.driver_connection
+            if conn.dialect.name == "sqlite" and not driver_connection.in_transaction:
                 conn.exec_driver_sql("BEGIN")
             conn.exec_driver_sql(sql)
+            statement_ran = True
             if after_ddl:
                 after_ddl(conn)
-    except Exception as exc:  # includes permission / syntax errors
-        raise DDLPermissionError(
-            f"DDL execution failed (check DDL privileges): {exc}"
+    except Exception as exc:
+        if not statement_ran:
+            raise DDLPermissionError(
+                "The database rejected the statement. Check the SQL and that this "
+                f"user may change the schema: {exc}"
+            ) from exc
+        kept = engine.dialect.name in _IMPLICIT_COMMIT_DDL
+        if kept and undo_sql:
+            try:
+                with engine.begin() as conn:
+                    conn.exec_driver_sql(undo_sql)
+                kept = False
+            except Exception:
+                logger.exception("Could not undo a schema change after a failed load")
+        outcome = (
+            "The schema change is still in the database; remove it before retrying."
+            if kept
+            else "The schema change was undone."
+        )
+        raise DDLFollowUpError(
+            f"The statement ran but loading the data failed: {exc}. {outcome}",
+            object_kept=kept,
         ) from exc
