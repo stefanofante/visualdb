@@ -278,6 +278,74 @@ async def test_a_filter_changed_during_the_export_does_not_reach_the_file(
 
 
 @pytest.mark.anyio
+async def test_an_export_during_a_recomputation_is_the_result_still_on_screen(
+    app_loop, tmp_path, monkeypatch
+) -> None:
+    """Review of 427e9ed, point 2: 20 must never be exported beside "x 3"."""
+    monkeypatch.setattr(live, "_BUILD_IN_THREAD_ABOVE", -1)  # compute in a thread
+    formula = FormulaField(name="result", expression="value * 2")
+    analysis = AnalysisSpec(name="Scaled", formulas=[formula])
+    analysis.statistics.fields = [FieldRef.formula(formula.id)]
+    analysis.statistics.percentiles = [0.5]
+    source = ScriptedSource(Rows(["id", "value"], [{"id": 1, "value": 10}]))
+    source.title = "Readings"
+    session = AnalysisSession(source, analysis)
+    await session.refresh()
+    assert session.snapshot.revision.rows[0]["result"] == 20
+
+    # The next computation is held half-way, as a slow one would be.
+    entered, release = threading.Event(), threading.Event()
+    original = session._build
+
+    def held(*arguments):
+        entered.set()
+        release.wait(10)
+        return original(*arguments)
+
+    monkeypatch.setattr(session, "_build", held)
+
+    def exported() -> tuple[dict, dict, str]:
+        frozen = freeze(session)
+        sheets = _xlsx(write_xlsx(frozen, tmp_path))
+        rows = sheets["Snapshot"]
+        values = dict(zip(rows[0], rows[1], strict=True))
+        return (
+            values,
+            dict(sheets["About"]),
+            write_html(frozen, tmp_path).read_text("utf-8"),
+        )
+
+    # The user changes the formula, the percentile, the search and the scope...
+    formula.expression = "value * 3"
+    analysis.statistics.percentiles = [0.9]
+    analysis.scope = "page"
+    source.view = ViewState(search="1")
+    recomputing = asyncio.create_task(session.touch())
+    assert await asyncio.to_thread(entered.wait, 10)
+    # ...and exports while the new result is not there yet: the screen shows 20.
+    values, about, document = exported()
+    assert values["result"] == 20
+    assert about["Calculated column result"] == "= value * 2"
+    assert about["Rows"] == "All filtered rows · 1 row" and "Search" not in about
+    assert "value * 2" in document and "value * 3" not in document
+    assert _html_rows(document)[0][2] == "20"
+    statistics = _xlsx(write_xlsx(freeze(session), tmp_path))["Statistics"]
+    assert "P50" in statistics[0] and "P90" not in statistics[0]
+
+    release.set()
+    await recomputing
+    values, about, document = exported()
+    assert values["result"] == 30
+    assert about["Calculated column result"] == "= value * 3"
+    assert about["Rows"] == "Current page · 1 row of 1 matching"
+    assert about["Search"] == "1"
+    assert "value * 3" in document and "value * 2" not in document
+    assert _html_rows(document)[0][2] == "30"
+    statistics = _xlsx(write_xlsx(freeze(session), tmp_path))["Statistics"]
+    assert "P90" in statistics[0] and "P50" not in statistics[0]
+
+
+@pytest.mark.anyio
 async def test_nothing_is_exported_without_a_result_or_after_the_end(app_loop) -> None:
     source = ScriptedSource(_measurements())
     session = AnalysisSession(source, AnalysisSpec(name="A"))

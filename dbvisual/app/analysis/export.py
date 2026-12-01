@@ -1,10 +1,16 @@
 """Tabular exports of one analysis revision (LA-10).
 
-An export is taken from a single revision, frozen when the user asks for it:
+An export is taken from a single result, frozen when the user asks for it:
 :func:`freeze` copies what the file needs out of the session's current
 snapshot. A filter change, an edit or a reread that happens while the file is
 being written produces a *new* snapshot and cannot reach the frozen one, so a
 file never mixes two results.
+
+Everything comes from that one snapshot, including the analysis settings it
+was computed with (the calculated columns and their expressions, the
+percentiles). The session's live settings are not read: they may already hold
+a change whose result is still being computed, and an export must describe
+what is on screen, not what is about to be.
 
 The table holds the rows of the scope shown on the panel, in the displayed
 order, with the query fields followed by the calculated columns. HTML and Excel
@@ -98,6 +104,7 @@ def _details(
     analysis: AnalysisSpec,
     revision: Revision,
     view: ViewState,
+    read: datetime | None,
     taken_at: datetime,
 ) -> list[tuple[str, str]]:
     source = session.source
@@ -162,7 +169,6 @@ def _details(
     ]
     if units:
         lines.append(("Units", ", ".join(units)))
-    read = session.last_refresh
     lines.append(
         (
             "Revision",
@@ -204,7 +210,7 @@ def freeze(session: AnalysisSession) -> Frozen | None:
     if snapshot is None or session.ended:
         return None
     revision = snapshot.revision
-    analysis = session.analysis.model_copy(deep=True)
+    analysis = snapshot.analysis  # the settings of this result, not the live ones
     taken_at = datetime.now()
     stat_fields, stat_rows = statistics_table(
         snapshot.statistics, list(analysis.statistics.percentiles)
@@ -215,7 +221,11 @@ def freeze(session: AnalysisSession) -> Frozen | None:
         fields=revision.fields,
         rows=tuple(dict(row) for row in revision.rows),
         keys=revision.keys,
-        details=tuple(_details(session, analysis, revision, snapshot.view, taken_at)),
+        details=tuple(
+            _details(
+                session, analysis, revision, snapshot.view, snapshot.read_at, taken_at
+            )
+        ),
         statistic_fields=stat_fields,
         statistic_rows=stat_rows,
         generation=revision.generation,
