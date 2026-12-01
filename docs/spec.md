@@ -229,6 +229,12 @@ remain distinct from web browser tests; release build identity must work without
 - **Definitions**: export and re-import through the Definition (JSON) editor or the REST API.
 
 **General layout**
+- Help retains its bundled offline manual and offers **Online user guide**, opening
+  the repository's GitHub Wiki in another tab. The Wiki Home identifies the tested
+  release/commit and links five repeatable paths: open a database, create SQLite and
+  import CSV, create sheet/form/report, inspect revenue chart contributors, and rerun
+  the discount notebook. Use verified UI labels, real PNG screenshots and downloadable
+  demonstration data; exclude personal data and paths. Publish assets with the Wiki.
 - Connections uses **Open database** as the primary action on each saved connection,
   opening Database with that exact connection selected and named and its tables
   loaded. **Browse schema** remains a secondary inspection action. Each table offers

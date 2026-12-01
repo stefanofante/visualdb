@@ -11,7 +11,12 @@ over existing databases, in the spirit of Visual DB. It runs entirely on the ins
 machine: no cloud, no remote account, no multi-tenancy. The *target* databases may be local
 or remote, but the app and its metadata always stay local.
 
-[Changelog](CHANGELOG.md) · [REST API](docs/rest-api.md)
+[Online user guide](https://github.com/stefanofante/visualdb/wiki) · [Changelog](CHANGELOG.md) · [REST API](docs/rest-api.md)
+
+The English user guide walks through opening a database, importing CSV, creating
+sheets/forms/reports, inspecting chart data and running the discount notebook,
+with real screenshots and downloadable example data. **Help → Online user guide**
+opens the Wiki; the bundled Help remains available offline.
 
 Use the query builder to choose the tables and fields for a form, sheet or report.
 Reports also accept a read-only SQL query. The same NiceGUI application runs in
