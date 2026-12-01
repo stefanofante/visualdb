@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import io
 import os
 import re
 import socket
@@ -322,10 +321,208 @@ def check_connection_create_edit_reopen_remove(app: App, page, expect) -> None:
     assert second.exists()
 
 
+def check_menu_asks_before_dropping_a_draft(app: App, page, expect) -> None:
+    """A03: leaving an editor through the side menu asks, and Cancel keeps the draft."""
+    open_page(page, f"{app.url}/forms/{app.ids['form']}")
+    expect(page.get_by_text("Record 1 of 6")).to_be_visible()
+    page.get_by_label("name", exact=True).fill("Ann (draft)")
+
+    def choose_reports() -> None:
+        navigation = page.get_by_role("navigation", name="Main navigation")
+        if not navigation.is_visible():
+            page.get_by_role("button", name="Menu", exact=True).click()
+        navigation.get_by_role("link", name="Report").click()
+
+    choose_reports()
+    question = page.get_by_role("dialog").filter(has_text="Discard unsaved changes?")
+    expect(question).to_be_visible()
+    question.get_by_role("button", name="Cancel").click()
+    expect(question).to_have_count(0)
+    assert page.url.endswith(f"/forms/{app.ids['form']}")
+    expect(page.get_by_label("name", exact=True)).to_have_value("Ann (draft)")
+
+    # Back asks the same question; accepting it leaves and writes nothing.
+    page.get_by_role("button", name="Back").click()
+    expect(question).to_be_visible()
+    question.get_by_role("button", name="Discard changes").click()
+    page.wait_for_url(f"{app.url}/forms")
+    assert app.sql("select name from employee where id = 1") == [("Ann",)]
+
+    # Without a draft the menu navigates at once.
+    open_page(page, f"{app.url}/forms/{app.ids['form']}")
+    choose_reports()
+    page.wait_for_url(f"{app.url}/reports")
+
+
+def check_date_and_time_pickers_write_iso_values(app: App, page, expect) -> None:
+    """M03: the calendar and clock popups write the ISO text the database gets."""
+    open_page(page, f"{app.url}/forms/{app.ids['form']}")
+    expect(page.get_by_text("Record 1 of 6")).to_be_visible()
+
+    def field(label: str):
+        return page.locator(".q-field").filter(has=page.get_by_label(label, exact=True))
+
+    # DATE: pick the 15th of the shown month.
+    field("hired").get_by_text("event", exact=True).click()
+    page.locator(".q-date__calendar-item").get_by_text("15", exact=True).click()
+    expect(page.get_by_label("hired", exact=True)).to_have_value("2024-01-15")
+    page.keyboard.press("Escape")
+
+    # DATETIME: the date popup changes the day and keeps the time of day.
+    field("updated").get_by_text("event", exact=True).click()
+    page.locator(".q-date__calendar-item").get_by_text("20", exact=True).click()
+    expect(page.get_by_label("updated", exact=True)).to_have_value(
+        "2024-01-20T03:04:05"
+    )
+    page.keyboard.press("Escape")
+
+    # TIME: the clock popup changes the hour and keeps minutes and seconds.
+    field("shift").get_by_text("schedule", exact=True).click()
+    page.locator(".q-time__clock-position").get_by_text("10", exact=True).click()
+    expect(page.get_by_label("shift", exact=True)).to_have_value(
+        re.compile(r"^10:30:00$")
+    )
+    page.keyboard.press("Escape")
+
+    # A value that is not a date is refused before anything is sent.
+    page.get_by_label("hired", exact=True).fill("15/01/2024")
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.get_by_text("Fix the highlighted errors.")).to_be_visible()
+    page.get_by_label("hired", exact=True).fill("2024-01-15")
+
+    _save_form(page, expect)
+    expect(page.get_by_text("Changes saved.")).to_be_visible()
+    stored = app.sql("select hired, shift, updated from employee where id = 1")
+    assert stored == [
+        ("2024-01-15", "10:30:00.000000", "2024-01-20 03:04:05.000000")
+    ], stored
+
+
+def check_relationship_diagram_renders(app: App, page, expect) -> None:
+    """The Mermaid diagram draws the foreign key between the sample tables."""
+    app.sql(
+        'create table "order lines" (id integer primary key, '
+        "employee_id integer references employee(id))"
+    )
+    open_page(page, f"{app.url}/schema")
+    expect(page.get_by_text("employee", exact=True).first).to_be_visible()
+    page.get_by_role("button", name="Relationship diagram").click()
+    diagram = page.get_by_role("dialog").filter(has_text="Relationship diagram")
+    drawing = diagram.locator("svg")
+    expect(drawing).to_be_visible()
+    for table in ("employee", "department", "order lines"):
+        expect(drawing.get_by_text(table, exact=True)).to_be_visible()
+    # Two relations: employee -> department, "order lines" -> employee.
+    expect(drawing.locator("path.flowchart-link")).to_have_count(2)
+
+
+def _choose(page, expect, label: str, option: str) -> None:
+    """Pick ``option`` in the dropdown ``label`` and wait for its list to close."""
+    page.get_by_label(label, exact=True).click()
+    page.get_by_role("option", name=option, exact=True).click()
+    expect(page.get_by_role("listbox")).to_have_count(0)
+
+
+def check_chart_downloads_as_png(app: App, page, expect) -> None:
+    """The chart toolbar saves the drawn chart as a PNG image."""
+    open_page(page, f"{app.url}/reports/{app.ids['report']}")
+    expect(page.get_by_text("6 rows loaded.")).to_be_visible()
+    _choose(page, expect, "Category", "name")
+    _choose(page, expect, "Value", "salary")
+    page.get_by_role("button", name="Generate").click()
+    chart = page.locator(".nicegui-echart canvas").last
+    expect(chart).to_be_visible()
+    page.wait_for_timeout(1200)  # ECharts animates the first draw
+    box = chart.bounding_box()
+    # The "Save as image" tool is drawn inside the canvas, at its top right.
+    download = None
+    for inset in (25, 20, 30, 14):
+        try:
+            with page.expect_download(timeout=3000) as started:
+                chart.click(position={"x": box["width"] - inset, "y": inset})
+            download = started.value
+            break
+        except Exception:  # noqa: S112 - try the next position
+            continue
+    assert download is not None, "the chart's save-as-image tool was not found"
+    data = Path(download.path()).read_bytes()
+    assert data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) > 2000, len(data)
+
+
+_GRID_ROWS = """
+() => {
+  const wrapper = document.querySelector('.ag-root-wrapper').closest('[id^="c"]');
+  const api = window.getElement(Number(wrapper.id.slice(1))).api;
+  if (ARG) api.setFilterModel(ARG);
+  const rows = [];
+  api.forEachNodeAfterFilterAndSort(node => rows.push([node.data.id, node.data.name]));
+  return rows;
+}
+"""
+
+
+def check_exports_match_the_filtered_sorted_grid(app: App, page, expect) -> None:
+    """A09: CSV, HTML and Excel hold the rows the grid shows, in its order."""
+    from openpyxl import load_workbook
+
+    open_page(page, f"{app.url}/reports/{app.ids['report']}")
+    expect(page.get_by_text("6 rows loaded.")).to_be_visible()
+
+    # Column filter set in the browser grid: department 1 only.
+    model = '{"department_id": {"filterType": "number", "type": "equals", "filter": 1}}'
+    page.evaluate(_GRID_ROWS.replace("ARG", model))
+    # Sort by name, descending, by clicking the column header twice.
+    header = page.locator('.ag-header-cell[col-id="name"]')
+    header.click()
+    header.click()
+    expect(header).to_have_attribute("aria-sort", "descending")
+    shown = page.evaluate(_GRID_ROWS.replace("ARG", "null"))
+    ids = [row[0] for row in shown]
+    assert sorted(ids) == [1, 3, 6], shown  # the filter left department 1
+    assert ids != sorted(ids), shown  # and the sort is not the load order
+    expect(page.locator(".ag-center-cols-container .ag-row")).to_have_count(3)
+
+    def download(button: str) -> Path:
+        with page.expect_download() as started:
+            page.get_by_role("button", name=button, exact=True).click()
+        # Keep the offered file name: its extension tells readers the format.
+        target = app.data_dir / "downloads" / started.value.suggested_filename
+        started.value.save_as(target)
+        return target
+
+    with download("Export CSV").open(encoding="utf-8-sig", newline="") as stream:
+        table = list(csv.reader(stream))
+    assert table[0][:2] == ["id", "name"]
+    assert [int(row[0]) for row in table[1:]] == ids, table
+    # Formula-like text is neutralised for spreadsheets.
+    assert "'=cmd" in [row[1] for row in table[1:]]
+
+    html = download("Snapshot HTML").read_text(encoding="utf-8")
+    assert [int(n) for n in re.findall(r"<tr><td>(\d+)</td>", html)] == ids
+    assert "3 rows" in html
+
+    sheet = load_workbook(download("Snapshot Excel")).active
+    cells = [[c.value for c in row] for row in sheet.iter_rows()]
+    assert [row[0] for row in cells[1:]] == ids, cells
+    assert cells[[r[0] for r in cells].index(6)][1] == "=cmd"  # text, not a formula
+    assert sheet.cell(row=2, column=2).data_type == "s"
+
+    # Grouped view: the search box and the grouping define the export.
+    page.get_by_placeholder("Search in the report...").fill("Jr")
+    expect(page.locator(".ag-center-cols-container .ag-row")).to_have_count(0)
+    page.get_by_placeholder("Search in the report...").fill("")
+    expect(page.locator(".ag-center-cols-container .ag-row")).to_have_count(6)
+
+
 CHECKS: list[Callable] = [
     check_form_time_fields_save_and_persist,
     check_form_real_conflict_keeps_the_draft,
     check_connection_create_edit_reopen_remove,
+    check_menu_asks_before_dropping_a_draft,
+    check_date_and_time_pickers_write_iso_values,
+    check_relationship_diagram_renders,
+    check_chart_downloads_as_png,
+    check_exports_match_the_filtered_sorted_grid,
 ]
 
 
@@ -369,9 +566,6 @@ def main() -> int:
     )
     return failures
 
-
-# Imported lazily by the checks that parse downloads.
-__all__ = ["App", "CHECKS", "csv", "io", "re"]
 
 if __name__ == "__main__":
     sys.exit(main())
