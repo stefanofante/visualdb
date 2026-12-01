@@ -208,12 +208,17 @@ def _series_points(
         if replicate
         else ("sum" if series.aggregate == "none" else series.aggregate)
     )
+    without_value = 0  # rows whose value is missing or invalid
+    empty_groups: list[str] = []  # categories left with no value at all
     for raw_x in order:
         indexes = groups[key_part(raw_x)]
         cells = [
             None if i in invalid else revision.rows[i].get(y_name) for i in indexes
         ]
         numbers = [n for n in (to_number(c) for c in cells) if n is not None]
+        without_value += len(cells) - len(numbers)
+        if not numbers and how != "count":
+            empty_groups.append(str(x_of(raw_x) if kind == "category" else raw_x))
         point = _Point(
             x_of(raw_x),
             None,
@@ -245,6 +250,12 @@ def _series_points(
                 )
         if point.y is not None:
             points.append(point)
+    # A missing value is never drawn as zero: say what was left out.
+    if empty_groups:
+        listed = ", ".join(empty_groups[:5]) + ("…" if len(empty_groups) > 5 else "")
+        notes.append(f"No value, so not drawn: {listed}.")
+    elif without_value and how != "count":
+        notes.append(f"{without_value} row(s) without a value are not counted.")
     return points, notes
 
 

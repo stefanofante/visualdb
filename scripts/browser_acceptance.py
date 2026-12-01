@@ -161,6 +161,18 @@ class App:
         finally:
             con.close()
 
+    def saved_analyses(self, definition_id) -> list[dict]:
+        """The analyses stored with a definition, read from the metadata file."""
+        con = sqlite3.connect(next(self.data_dir.glob("*.db")))
+        try:
+            (text,) = con.execute(
+                "select queryspec_json from definitions where id = ?",
+                (int(definition_id),),
+            ).fetchone()
+        finally:
+            con.close()
+        return json.loads(text).get("analyses", [])
+
     def close(self) -> None:
         self._process.terminate()
         try:
@@ -685,6 +697,60 @@ def check_analysis_exports_the_rows_shown(app: App, page, expect) -> None:
     expect(_status(panel)).not_to_contain_text("Preview")
 
 
+def check_saved_analysis_restores_its_view(app: App, page, expect) -> None:
+    """LA-10: search, column filter, sort and selection are saved and reapplied."""
+    url = f"{app.url}/reports/{app.ids['report']}"
+    open_page(page, url)
+    expect(page.get_by_text("6 rows loaded.")).to_be_visible()
+    model = '{"department_id": {"filterType": "number", "type": "equals", "filter": 1}}'
+    page.evaluate(_GRID_ROWS.replace("ARG", model))
+    header = page.locator('.ag-header-cell[col-id="name"]')
+    header.click()
+    header.click()
+    expect(header).to_have_attribute("aria-sort", "descending")
+    ids = [row[0] for row in page.evaluate(_GRID_ROWS.replace("ARG", "null"))]
+    assert sorted(ids) == [1, 3, 6] and ids != sorted(ids), ids
+    # Select the first row shown (rows are not in display order in the page).
+    page.locator('.ag-center-cols-container .ag-row[row-index="0"]').click()
+
+    page.get_by_role("button", name="Analyze", exact=True).click()
+    panel = page.locator(".dbv-analysis")
+    expect(_status(panel)).to_contain_text("All filtered rows · 3 rows")
+    panel.get_by_label("Analysis", exact=True).fill("Department one")
+    panel.get_by_label("Analysis", exact=True).press("Tab")
+    panel.get_by_role("button", name="Save analysis").click()
+    expect(page.get_by_text("Analysis “Department one” saved.")).to_be_visible()
+
+    # A fresh page has no filter; choosing the saved analysis brings its view back.
+    open_page(page, url)
+    expect(page.get_by_text("6 rows loaded.")).to_be_visible()
+    expect(page.locator(".ag-center-cols-container .ag-row")).to_have_count(6)
+    page.locator(".q-btn-dropdown__arrow-container").first.click()
+    page.get_by_role("button", name="Department one", exact=True).click()
+    expect(page.get_by_text("saved with this analysis were applied")).to_be_visible()
+    expect(page.locator(".ag-center-cols-container .ag-row")).to_have_count(3)
+    expect(_status(page.locator(".dbv-analysis"))).to_contain_text(
+        "All filtered rows · 3 rows"
+    )
+    assert [row[0] for row in page.evaluate(_GRID_ROWS.replace("ARG", "null"))] == ids
+    expect(page.locator(".ag-row-selected")).to_have_count(1)
+    expect(page.locator(".ag-row-selected").first).to_have_attribute("row-index", "0")
+
+    # The address of a saved analysis opens it directly, view included.
+    saved = app.saved_analyses(app.ids["report"])
+    assert saved[0]["name"] == "Department one", saved
+    assert saved[0]["column_filters"] == {
+        "department_id": {"filterType": "number", "type": "equals", "filter": 1}
+    }, saved[0]
+    assert saved[0]["sort"] == [{"colId": "name", "sort": "desc"}], saved[0]
+    assert saved[0]["selected_keys"] == [f"[{ids[0]}]"], saved[0]
+    open_page(page, f"{url}?analysis={saved[0]['id']}")
+    expect(page.locator(".ag-center-cols-container .ag-row")).to_have_count(3)
+    expect(_status(page.locator(".dbv-analysis"))).to_contain_text(
+        "All filtered rows · 3 rows"
+    )
+
+
 def _notebook_file(app: App, name: str, source: dict, *cells: str) -> None:
     """Put a notebook in the application's notebooks folder, as an import would."""
     folder = app.data_dir / "notebooks"
@@ -830,6 +896,7 @@ CHECKS: list[Callable] = [
     check_live_analysis_follows_the_editor_in_two_windows,
     check_exports_match_the_filtered_sorted_grid,
     check_analysis_exports_the_rows_shown,
+    check_saved_analysis_restores_its_view,
     check_notebook_runs_cells_and_reviews_a_write,
 ]
 

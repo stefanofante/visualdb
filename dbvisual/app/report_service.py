@@ -89,6 +89,11 @@ class ReportSpec(BaseModel):
     spec: QuerySpec | None = None
     custom_sql: str | None = None
     params: list[ReportParam] = Field(default_factory=list)
+    # Result fields that together identify a row of a custom SQL report (for
+    # example the key of a view). Declared by the author and checked against
+    # every result: used for selections and pinned labels only while each row
+    # has a complete, distinct key. A builder report uses its primary key.
+    key_fields: list[str] = Field(default_factory=list)
     # Named analyses (charts, statistics, calculated columns) of this report.
     analyses: list[AnalysisSpec] = Field(default_factory=list)
 

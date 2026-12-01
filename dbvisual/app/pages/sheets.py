@@ -10,8 +10,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from nicegui import ui
+from nicegui import background_tasks, ui
 
+from dbvisual.app.analysis.dataset import row_key
 from dbvisual.app.analysis.sources import SheetSource
 from dbvisual.app.components.analysis_host import AnalysisHost
 from dbvisual.app.components.change_review import review_changes
@@ -105,7 +106,7 @@ def sheets_page() -> None:
 
 
 @ui.page("/sheets/{definition_id}")
-def sheet_editor(definition_id: int) -> None:
+def sheet_editor(definition_id: int, analysis: str = "") -> None:
     """Open a saved sheet as an editable grid with transactional save."""
     state = get_state()
 
@@ -181,6 +182,9 @@ def sheet_editor(definition_id: int) -> None:
                     "Back", icon="arrow_back", on_click=lambda: leave("/sheets")
                 ).props("flat")
 
+        # ``?analysis=<id>`` opens that saved analysis once the data is shown.
+        wanted = {"analysis": analysis}
+
         def show_page(rows):
             grid.reload(rows)
             grid_box.set_visibility(True)
@@ -188,6 +192,9 @@ def sheet_editor(definition_id: int) -> None:
             # A new page, new filters or a reload after save: the analysis
             # rereads the whole filtered query.
             host.changed(reload=True)
+            if wanted["analysis"]:
+                background_tasks.create(host.open_saved(wanted.pop("analysis")))
+                wanted["analysis"] = ""
 
         pager = EditorPager(
             engine,
@@ -217,6 +224,13 @@ def sheet_editor(definition_id: int) -> None:
         )
         # Every edit, filter, sort and selection in the grid reaches the analysis.
         grid.on_change(host.changed)
+        host.apply_view = lambda saved: grid.apply_analysis_view(
+            saved.search,
+            saved.column_filters,
+            saved.sort,
+            set(saved.selected_keys),
+            lambda row: row_key(row, view.pk_fields),
+        )
 
         grid_box.set_visibility(False)
         save_btn.disable()

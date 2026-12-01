@@ -385,6 +385,21 @@ notebook runs no cell.
   that is not the table's primary key or a database error cancels the whole
   write. **Discard** drops the proposal.
 
+### Saved view of an analysis (LA-10)
+
+- **Save analysis** stores the search text, the column filters and the sort
+  order of the editor with the analysis, and the selected rows when every row
+  has a distinct key. Query parameters are not stored: an analysis reopens on
+  the current data and prompts.
+- Choosing a saved analysis by name, or opening its address
+  (`?analysis=<id>` on the sheet or report), shows that view in the editor.
+  The plain **Analyze** button opens the analysis without changing the
+  editor's filters, as LA-01 requires.
+- A custom SQL report can declare the fields that identify a row
+  (`key_fields`, for example the key of a view). Each result is checked: the
+  key is used for selections and pinned labels only while every row has a
+  complete, distinct key.
+
 ### Design and numerical references
 
 - [Microsoft Excel chart labels](https://support.microsoft.com/en-us/office/edit-titles-or-data-labels-in-a-chart) and [error bars](https://support.microsoft.com/en-us/office/add-change-or-remove-error-bars-in-a-chart).

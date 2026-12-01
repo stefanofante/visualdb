@@ -24,6 +24,7 @@ from dbvisual.app.analysis.dataset import row_key
 from dbvisual.app.analysis.sources import ReportSource
 from dbvisual.app.components.analysis_host import AnalysisHost
 from dbvisual.app.components.common import (
+    apply_grid_view,
     application_inputs,
     definition_list,
     save_new_definition,
@@ -139,7 +140,7 @@ def reports_page() -> None:
 
 
 @ui.page("/reports/{definition_id}")
-def report_viewer(definition_id: int) -> None:
+def report_viewer(definition_id: int, analysis: str = "") -> None:
     """Open a report: prompt params, load data, show table + chart, export."""
     state = get_state()
 
@@ -486,6 +487,10 @@ def report_viewer(definition_id: int) -> None:
             render(_current_rows())
             if host.session is not None:
                 await host.session.install(loaded)
+            if wanted["analysis"]:
+                # ``?analysis=<id>``: open that saved analysis on the first load.
+                chosen, wanted["analysis"] = wanted["analysis"], ""
+                await host.open_saved(chosen)
 
         def cancel_load() -> None:
             token = state_holder["loading"]
@@ -498,6 +503,27 @@ def report_viewer(definition_id: int) -> None:
             host.changed()
 
         search.on_value_change(lambda _e: on_search())
+        wanted = {"analysis": analysis}
+
+        def apply_saved_view(saved) -> None:
+            """Show the search, filters, sort and selection saved with an analysis."""
+            search.value = saved.search or ""
+            source.search = search.value
+            render(_current_rows())
+            grid = state_holder["grid"]
+            if grid is None or state_holder["grouped"]:
+                host.changed()
+                return
+            rows, key = state_holder["rows"], state_holder["row_key"]
+            keys = set(saved.selected_keys)
+            selected = [
+                index
+                for index, row in enumerate(rows)
+                if keys and row_key(row, source.key_fields) in keys
+            ]
+            apply_grid_view(grid, saved.column_filters, saved.sort, key, selected)
+
+        host.apply_view = apply_saved_view
 
         def _capture_view() -> dict[str, Any]:
             return {

@@ -163,6 +163,10 @@ class SavedSheetSource:
             if wanted and all(name in names for name in wanted)
             else []
         )
+        # The view of a reader without a grid: empty unless its owner sets it.
+        self.search = ""
+        self.column_filters: dict[str, Any] = {}
+        self.sort: tuple[dict[str, Any], ...] = ()
 
     def load(self, cancel: CancelToken) -> Rows:
         statement = compile_select(
@@ -182,7 +186,11 @@ class SavedSheetSource:
         return Draft()
 
     def view_state(self) -> ViewState:
-        return ViewState()
+        return ViewState(
+            search=self.search,
+            column_filters=dict(self.column_filters),
+            sort=tuple(self.sort),
+        )
 
     def units(self) -> dict[str, str]:
         return {}
@@ -224,9 +232,20 @@ class ReportSource:
             }
             if wanted and all(name in names for name in wanted):
                 self.key_fields = [names[name] for name in wanted]
+        elif report.source == "custom":
+            # The author's declared key; each result is checked for a complete,
+            # distinct key before selections or pins rely on it.
+            self.key_fields = list(report.key_fields)
         # Set by the page: parameter values and row limit of the next load, and
-        # the view the user has in the report grid.
+        # the view the user has in the report grid. Until the page sets them,
+        # the defaults of the report's parameters apply (a notebook reads a
+        # saved report this way).
         self.params: dict[str, Any] = {}
+        self._params_problem = ""
+        try:
+            self.params = collect_params(report.params, {})
+        except ValueError as exc:
+            self._params_problem = str(exc)
         self.limit: int | None = DEFAULT_REPORT_ROWS
         self.search = ""
         self.column_filters: dict[str, Any] = {}
@@ -234,6 +253,8 @@ class ReportSource:
         self.selected_keys: frozenset[str] = frozenset()
 
     def load(self, cancel: CancelToken) -> Rows:
+        if self._params_problem and not self.params:
+            raise ValueError(self._params_problem)
         return load_report(
             self._engine,
             self._metadata,
