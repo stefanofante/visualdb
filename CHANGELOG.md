@@ -87,6 +87,8 @@ Use that entry as the GitHub release notes. Published changelogs contain version
   report parameters. Help lists the settings.
 - Choose a primary key when importing a CSV so the new table can be edited.
   Export a table exactly as stored or escaped for spreadsheet programs.
+- About shows the versions, drivers and folders of the installation, to copy
+  into a problem report. `DBVisual --diagnostics` writes the same to a file.
 - Time and date-time pickers on forms. Lock and unlock saved views. Save a
   chart as an image. Rename forms, reports and master-detail definitions.
 

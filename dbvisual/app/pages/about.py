@@ -5,6 +5,7 @@ from __future__ import annotations
 from nicegui import ui
 
 from dbvisual import __version__
+from dbvisual.app.diagnostics import collect, format_report
 from dbvisual.app.shell import frame
 
 _SITE_URL = "https://www.stline.it"
@@ -87,5 +88,35 @@ def about_page() -> None:
             with ui.row().classes("items-center gap-2"):
                 ui.icon("code")
                 ui.link("Source code on GitHub", _REPO_URL, new_tab=True)
+
+        with ui.card().classes("w-full max-w-3xl gap-2"):
+            ui.label("Diagnostics").classes("text-lg font-semibold")
+            ui.label(
+                "Versions, database drivers and folders of this installation. "
+                "Include this text when you report a problem; it holds no "
+                "connection details or passwords."
+            ).classes("text-sm text-gray-600")
+            with ui.expansion("Show details", icon="fact_check").classes("w-full"):
+                facts = collect()
+                with ui.grid(columns=2).classes("w-full gap-x-4 gap-y-1"):
+                    for label, value in facts.items():
+                        ui.label(label).classes("text-sm text-gray-600")
+                        ui.label(value).classes("text-sm break-all")
+
+            async def copy_report() -> None:
+                await ui.clipboard.write(format_report(facts))
+                ui.notify("Diagnostics copied to the clipboard.", type="positive")
+
+            with ui.row().classes("gap-2"):
+                ui.button("Copy", icon="content_copy", on_click=copy_report).props(
+                    "outline size=sm"
+                )
+                ui.button(
+                    "Save as text",
+                    icon="download",
+                    on_click=lambda: ui.download(
+                        format_report(facts).encode("utf-8"), "dbvisual-diagnostics.txt"
+                    ),
+                ).props("outline size=sm")
 
         ui.label("© 2026 Stefano Fante - ST-LINE").classes("text-xs text-gray-400")

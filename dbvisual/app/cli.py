@@ -31,7 +31,23 @@ def main() -> None:
     )
     parser.add_argument("--host", default="127.0.0.1", help="Web mode bind host.")
     parser.add_argument("--port", type=int, default=8080, help="Web mode port.")
+    parser.add_argument(
+        "--diagnostics",
+        action="store_true",
+        help=(
+            "Write versions, drivers and folders to diagnostics.txt in the user "
+            "data folder, print them, and exit without starting the app."
+        ),
+    )
     args = parser.parse_args()
+    if args.diagnostics:
+        from dbvisual.app.diagnostics import format_report, write_report
+
+        # A windowed build has no console: the file is the reliable output.
+        path = write_report()
+        print(format_report())
+        print(f"\nSaved to {path}")
+        return
     # Read the saved preference only when no mode was given on the command line.
     run(mode=args.mode or get_startup_mode(), host=args.host, port=args.port)
 
