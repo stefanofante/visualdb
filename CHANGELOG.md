@@ -97,6 +97,15 @@ Use that entry as the GitHub release notes. Published changelogs contain version
   Empty inputs give empty results; invalid rows show the reason.
 - Save named analyses with the sheet or report. Download the chart as PNG or
   SVG and the points drawn as CSV.
+- **Export rows** on an analysis writes the rows shown, in their order and
+  with the calculated columns, as CSV, clipboard text, HTML or Excel. It states
+  the scope, the row count and whether unsaved edits are included before you
+  choose. HTML and Excel also record filters, sort order, formulas and statistics.
+- A file holds one result even when filters or data change while it is written.
+- **Copy (TSV)** on a sheet copies the rows shown, filtered and sorted, like
+  **Export CSV**. Both report how many rows they held.
+- Report snapshots record how many loaded rows they show and which search,
+  column filters or row limit applied.
 - The report chart builder with its **Generate** button is replaced by Analyze.
 
 ### Added

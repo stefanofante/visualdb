@@ -285,6 +285,30 @@ where stated limit, what the requirements leave open.
 - A report's grid follows a reread of its analysis, keeping its column filters
   and sort order.
 
+### Exports of the displayed result (LA-10)
+
+- **Export rows** on the analysis writes the revision on screen: the rows of
+  the scope shown, in the displayed order, query fields followed by calculated
+  columns. The scope line, with row count and preview status, is shown in the
+  menu before a format is chosen and repeated in the confirmation.
+- The revision is copied when the user chooses a format. The file is written
+  from that copy, so a filter, an edit or a reread during the export cannot
+  produce a file that mixes two results.
+- HTML and Excel snapshots carry a description (analysis, source, scope and
+  count, saved data or preview, search, column filters, sort, row limit, each
+  calculated column with its expression and its count of invalid rows, units,
+  time of the reread and of the export) and the statistics table of the same
+  rows. CSV and the clipboard hold the table only.
+- An empty or invalid calculated value is an empty cell. Exact decimals are
+  written exactly; a number beyond 15 significant digits is text in Excel.
+  Text that a spreadsheet would evaluate is neutralised in CSV and stored as a
+  string in Excel.
+- The sheet's own **Copy (TSV)** and **Export CSV** take the rows the grid
+  shows on the current page, filtered and sorted, and say how many rows they
+  held and whether unsaved edits were included. Other scopes are exported from
+  the analysis. A report's own snapshots record how many loaded rows are shown,
+  the search text and whether column filters or the row limit applied.
+
 ### Design and numerical references
 
 - [Microsoft Excel chart labels](https://support.microsoft.com/en-us/office/edit-titles-or-data-labels-in-a-chart) and [error bars](https://support.microsoft.com/en-us/office/add-change-or-remove-error-bars-in-a-chart).

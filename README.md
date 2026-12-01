@@ -246,7 +246,9 @@ open analysis; changes made by other programs are found by a timed reread.
 Charts: columns, bars, line/time series, XY scatter, histogram, pie, with trend
 lines, uncertainty bars whose meaning is stated, and data labels that stay on
 their record. Analyses are saved with the sheet or report; the chart exports as
-PNG, SVG and CSV of the points drawn.
+PNG, SVG and CSV of the points drawn. **Export rows** writes the rows analysed
+as CSV, clipboard text, HTML or Excel; a file holds one result and says which
+scope, filters and unsaved edits it contains.
 
 ### Saved views
 Sheets and reports can save named **views** (search text and grouping) as `private`

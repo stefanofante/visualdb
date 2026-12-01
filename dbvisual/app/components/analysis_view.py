@@ -17,8 +17,16 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from nicegui import ui
+from nicegui import run, ui
 
+from dbvisual.app.analysis.export import (
+    freeze,
+    rows_csv,
+    rows_tsv,
+    scope_summary,
+    write_html,
+    write_xlsx,
+)
 from dbvisual.app.analysis.fields import compute, identifier_map, preview
 from dbvisual.app.analysis.model import (
     FieldRef,
@@ -180,6 +188,24 @@ class AnalysisView:
                     ui.button("Save analysis", icon="save", on_click=self._save).props(
                         "outline size=sm"
                     )
+                with ui.dropdown_button("Export rows", icon="download").props(
+                    "outline size=sm"
+                ):
+                    with ui.column().classes("gap-0 p-2 min-w-[260px]"):
+                        # What will be exported, before the user chooses a format.
+                        self._export_scope = (
+                            ui.label("").props('role="note"').classes("text-xs")
+                        )
+                        ui.separator().classes("my-1")
+                        for label, fmt in (
+                            ("Rows (CSV)", "csv"),
+                            ("Copy rows (TSV)", "tsv"),
+                            ("Snapshot (HTML)", "html"),
+                            ("Snapshot (Excel)", "xlsx"),
+                        ):
+                            ui.button(
+                                label, on_click=lambda fmt=fmt: self._export_rows(fmt)
+                            ).props("flat no-caps align=left").classes("w-full")
                 if self._on_open_window is not None and not self.detached:
                     ui.button(
                         "Open in another window",
@@ -589,6 +615,28 @@ class AnalysisView:
             else None
         )
         self._series_dialog(series, pin_key=key)
+
+    async def _export_rows(self, fmt: str) -> None:
+        """Export the rows of the revision on screen, frozen at this moment."""
+        frozen = freeze(self.session)
+        if frozen is None:
+            ui.notify("There is no result to export yet.", type="warning")
+            return
+        name = "".join(c if c.isalnum() or c in "-_" else "_" for c in frozen.title)
+        if fmt == "csv":
+            ui.download(rows_csv(frozen).encode("utf-8-sig"), f"{name}.csv")
+        elif fmt == "tsv":
+            await ui.clipboard.write(rows_tsv(frozen))
+        else:
+            writer = write_html if fmt == "html" else write_xlsx
+            # Written in a worker thread: a large file must not stop the panel,
+            # and whatever changes meanwhile cannot reach the frozen copy.
+            path = await run.io_bound(writer, frozen)
+            if path is None:
+                return  # the application is closing
+            ui.download(str(path))
+        done = "Copied" if fmt == "tsv" else "Exported"
+        ui.notify(f"{done}: {frozen.summary}", type="positive")
 
     async def _export_chart_data(self) -> None:
         snapshot = self.session.snapshot
@@ -1093,6 +1141,7 @@ class AnalysisView:
         if session.stale_reason:
             self._status.set_text(f"{revision.describe()} — {session.stale_reason}")
         self._preview.set_visibility(revision.preview)
+        self._export_scope.set_text(scope_summary(revision))
         self._scope_note.set_text(
             "This result has no unique key, so its selected rows cannot be told "
             "apart. Include the primary key of the main table in the query, or "

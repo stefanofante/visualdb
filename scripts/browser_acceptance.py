@@ -605,6 +605,85 @@ def check_exports_match_the_filtered_sorted_grid(app: App, page, expect) -> None
     expect(page.locator(".ag-center-cols-container .ag-row")).to_have_count(6)
 
 
+def check_analysis_exports_the_rows_shown(app: App, page, expect) -> None:
+    """LA-10: rows exported from Analyze are the displayed revision, draft included."""
+    from openpyxl import load_workbook
+
+    def export(item: str) -> Path:
+        entry = page.get_by_role("button", name=item, exact=True)
+        if not entry.is_visible():
+            page.get_by_role("button", name="Export rows").click()
+        with page.expect_download() as started:
+            entry.click()
+        target = app.data_dir / "downloads" / started.value.suggested_filename
+        started.value.save_as(target)
+        return target
+
+    # Report: a column filter and a sort set in the grid.
+    open_page(page, f"{app.url}/reports/{app.ids['report']}")
+    expect(page.get_by_text("6 rows loaded.")).to_be_visible()
+    model = '{"department_id": {"filterType": "number", "type": "equals", "filter": 1}}'
+    page.evaluate(_GRID_ROWS.replace("ARG", model))
+    header = page.locator('.ag-header-cell[col-id="name"]')
+    header.click()
+    header.click()
+    expect(header).to_have_attribute("aria-sort", "descending")
+    ids = [row[0] for row in page.evaluate(_GRID_ROWS.replace("ARG", "null"))]
+    assert sorted(ids) == [1, 3, 6] and ids != sorted(ids), ids
+
+    page.get_by_role("button", name="Analyze", exact=True).click()
+    panel = page.locator(".dbv-analysis")
+    expect(_status(panel)).to_contain_text("All filtered rows · 3 rows")
+    page.get_by_role("button", name="Export rows").click()
+    # Scope and count are stated before a format is chosen.
+    expect(page.get_by_role("note")).to_contain_text("All filtered rows · 3 rows")
+
+    with export("Rows (CSV)").open(encoding="utf-8-sig", newline="") as stream:
+        table = list(csv.reader(stream))
+    assert table[0][:2] == ["id", "name"], table[0]
+    assert [int(row[0]) for row in table[1:]] == ids, table
+
+    book = load_workbook(export("Snapshot (Excel)"))
+    cells = [[c.value for c in row] for row in book["Snapshot"].iter_rows()]
+    assert [row[0] for row in cells[1:]] == ids, cells
+    about = {row[0].value: row[1].value for row in book["About"].iter_rows()}
+    assert about["Rows"] == "All filtered rows · 3 rows", about
+    assert about["Column filters"] == "department_id = 1", about
+    assert about["Sort"] == "name descending" and about["Data"] == "Saved data", about
+
+    html = export("Snapshot (HTML)").read_text(encoding="utf-8")
+    assert [int(n) for n in re.findall(r"<tr><td>(\d+)</td>", html)] == ids
+    assert "department_id = 1" in html
+
+    # Sheet: an unsaved edit is exported as shown and the file says Preview.
+    open_page(page, f"{app.url}/sheets/{app.ids['sheet']}")
+    expect(page.get_by_text("Page 1 · 6 rows")).to_be_visible()
+    page.get_by_role("button", name="Analyze", exact=True).click()
+    panel = page.locator(".dbv-analysis")
+    expect(_status(panel)).to_contain_text("All filtered rows · 6 rows")
+    cell = page.locator(
+        '.ag-center-cols-container .ag-row[row-index="0"] .ag-cell[col-id="salary"]'
+    )
+    cell.dblclick()
+    page.keyboard.press("Control+A")
+    page.keyboard.type("2000.5")
+    page.keyboard.press("Enter")
+    expect(_status(panel)).to_contain_text("Preview")
+    book = load_workbook(export("Snapshot (Excel)"))
+    cells = [[c.value for c in row] for row in book["Snapshot"].iter_rows()]
+    salary = cells[0].index("salary")
+    first = next(row for row in cells[1:] if row[0] == 1)
+    assert first[salary] == 2000.5, first
+    about = {row[0].value: row[1].value for row in book["About"].iter_rows()}
+    assert about["Data"].startswith("Preview"), about
+    assert about["Rows"].startswith("All filtered rows · 6 rows"), about
+    # Nothing was written to the database by the preview or by its export.
+    assert app.sql("select salary from employee where id = 1")[0][0] != 2000.5
+    page.get_by_role("button", name="Discard edits").click()
+    page.get_by_role("dialog").get_by_role("button", name="Discard changes").click()
+    expect(_status(panel)).not_to_contain_text("Preview")
+
+
 CHECKS: list[Callable] = [
     check_form_time_fields_save_and_persist,
     check_form_real_conflict_keeps_the_draft,
@@ -615,6 +694,7 @@ CHECKS: list[Callable] = [
     check_analysis_chart_images_and_data,
     check_live_analysis_follows_the_editor_in_two_windows,
     check_exports_match_the_filtered_sorted_grid,
+    check_analysis_exports_the_rows_shown,
 ]
 
 

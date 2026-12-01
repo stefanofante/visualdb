@@ -170,6 +170,7 @@ def report_viewer(definition_id: int) -> None:
             "grid": None,
             "grouped": False,
             "row_key": "__row__",
+            "truncated": False,  # the load stopped at the row limit
             "loading": None,  # CancelToken of the load in progress
         }
 
@@ -348,6 +349,7 @@ def report_viewer(definition_id: int) -> None:
                 committed.fields,
                 committed.rows,
             )
+            state_holder["truncated"] = committed.truncated
             if not changed:
                 return
             status.set_text(
@@ -469,6 +471,7 @@ def report_viewer(definition_id: int) -> None:
                 return
             state_holder["fields"] = loaded.fields
             state_holder["rows"] = loaded.rows
+            state_holder["truncated"] = loaded.truncated
             if loaded.truncated:
                 status.set_text(
                     f"Showing the first {len(loaded.rows):,} rows; the query returns "
@@ -550,8 +553,26 @@ def report_viewer(definition_id: int) -> None:
             if rows is None:
                 return
             writer = write_html_snapshot if fmt == "html" else write_xlsx_snapshot
+            loaded = len(state_holder["rows"])
+            details = [("Rows", f"{len(rows):,} shown of {loaded:,} loaded")]
+            if (search.value or "").strip():
+                details.append(("Search", search.value.strip()))
+            if len(rows) != len(_current_rows()):
+                details.append(("Column filters", "Applied in the grid"))
+            if state_holder["truncated"]:
+                details.append(
+                    (
+                        "Row limit",
+                        "The query has more rows than the row limit; only the rows "
+                        "loaded are included.",
+                    )
+                )
             path = writer(
-                definition["name"], state_holder["fields"], rows, **_grouping()
+                definition["name"],
+                state_holder["fields"],
+                rows,
+                details=details,
+                **_grouping(),
             )
             ui.download(str(path))
             ui.notify(
