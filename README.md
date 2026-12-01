@@ -18,11 +18,7 @@ Reports also accept a read-only SQL query. The same NiceGUI application runs in
 a native desktop window or in a browser on `127.0.0.1`. Python notebook cells
 run in a separate local process.
 
-<!-- Add a screenshot to showcase the app, e.g. the Report page with grouping + subtotals:
-<p align="center">
-  <img src="docs/screenshot.png" alt="dbvisual report with grouping and subtotals" width="820">
-</p>
--->
+![DBVisual illustration showing a form, a data grid and a bar chart on overlapping transparent sheets](docs/dbvisual.png)
 
 ---
 
