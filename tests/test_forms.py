@@ -1,4 +1,4 @@
-"""Tests for Phase 4: form service, rules, available values and attachments."""
+"""Form service tests: rules, available values and attachments."""
 
 from __future__ import annotations
 

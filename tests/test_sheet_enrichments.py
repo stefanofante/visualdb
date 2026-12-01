@@ -1,4 +1,4 @@
-"""Tests for Phase 3 Sheet enrichments: optimistic locking, formulas, validation."""
+"""Sheet tests: optimistic locking, formulas and validation."""
 
 from __future__ import annotations
 

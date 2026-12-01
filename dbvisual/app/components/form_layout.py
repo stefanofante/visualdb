@@ -2,17 +2,18 @@
 
 from nicegui import ui
 
+from dbvisual.app.form_service import layout_rows
 from dbvisual.app.state import get_state
 
-
-def layout_rows(fields):
-    rows = {}
-    for index, field in enumerate(fields, 1):
-        rows.setdefault(field.layout_row or index, []).append(field)
-    return [rows[key] for key in sorted(rows)]
+__all__ = ["edit_layout", "layout_rows"]
 
 
 def edit_layout(definition, model):
+    """Open the dialog that assigns each form field a row and a width.
+
+    Saving replaces the stored definition only if it is unchanged since this
+    page loaded it, then reloads the page to show the new layout.
+    """
     with ui.dialog() as dlg, ui.card().classes("w-[630px] max-w-full"):
         ui.label("Form layout").classes("text-xl font-bold")
         ui.label(
