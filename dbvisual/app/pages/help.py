@@ -66,7 +66,7 @@ _NAV = """
   <a href="#install">Install DBVisual</a>
   <a href="#run">Open the app</a>
   <a href="#create-db">Create a database</a>
-  <a href="#sqlite">Open a SQLite file</a>
+  <a href="#sqlite">Open a database file</a>
   <a href="#csv">Import a CSV file</a>
   <a href="#overview">Overview</a>
   <a href="#concepts">Key concepts</a>
@@ -105,7 +105,9 @@ its tables, build an editable sheet or create a report.</p>
 the app. The installer creates the shortcut in the Start menu.
 <strong>Mac:</strong> open DBVisual in Applications.</p>
 <p>The first screen is <strong>Connections</strong>. “No saved connections”
-means you are ready to add your first database.</p>
+means you are ready to add your first database. Use <strong>Menu</strong> at the top left
+to show or hide the navigation. Choose <strong>Sheet</strong> to work with records
+or <strong>Database</strong> to create tables and import CSV files.</p>
 
 <h3 id="create-db">Create a database</h3>
 <ol>
@@ -117,18 +119,17 @@ means you are ready to add your first database.</p>
   <li>Click <strong>Create</strong>. Your new connection appears in the list.
   From <strong>Database</strong> you can create a table or import a CSV.</li>
 </ol>
-<h3 id="sqlite">Open a SQLite file</h3>
+<h3 id="sqlite">Open a database file</h3>
 <ol>
   <li>Save the database in a folder you can write to, such as a DBVisual folder
   under Documents. Extract the file first if it came in a ZIP archive.</li>
   <li>In <strong>Connections</strong>, choose <strong>New connection</strong>.
-  Enter a <strong>Name</strong> such as <em>Practice</em> and change
-  <strong>Dialect</strong> to <strong>SQLite</strong>.</li>
-  <li>Paste the full path of the database file into <strong>Database / file path</strong>.
-  Leave Host, Port, Username and Password empty.</li>
-  <li>Click <strong>Test</strong>, then <strong>Save</strong>. On the saved connection,
-  click <strong>Browse schema</strong> to see the tables. If you expected tables
-  and see none, check the filename: SQLite can create an empty file at a new path.</li>
+  Leave <strong>Database type</strong> on SQLite or choose DuckDB.</li>
+  <li>Click <strong>Browse…</strong>, select the database file and click <strong>Open</strong>.
+  The desktop app uses your system file window. In web mode, select a folder or file
+  and click Open. You can also enter the path directly.</li>
+  <li>DBVisual suggests the file name as the connection name. Click <strong>Test</strong>,
+  then <strong>Save</strong>. Click <strong>Browse schema</strong> to see its tables.</li>
 </ol>
 
 <h3 id="csv">Import a CSV file</h3>
@@ -137,7 +138,7 @@ means you are ready to add your first database.</p>
   with column names in the first row.</li>
   <li>Choose a destination database. If this is your first import,
   <a href="#create-db">create a database</a> first.</li>
-  <li>Open the navigation menu, choose <strong>Database</strong>, select the
+  <li>Choose <strong>Database</strong>, select the
   saved connection and click <strong>Import CSV</strong>.</li>
   <li>Enter a <strong>New table name</strong> and choose your CSV file. Click
   <strong>Review DDL</strong>, then <strong>Execute</strong>. The new table
@@ -197,30 +198,30 @@ to.</p>
   and saves its connection.</li>
   <li><span class="hlp-btn">New connection</span> - opens the connection dialog
   (see below).</li>
-  <li><strong>Current identity (email for PostgreSQL RLS)</strong> - the email
+  <li>Expand <strong>PostgreSQL identity</strong> to set <strong>Current identity</strong> - the email
   passed to Postgres as <code>app.current_user_email</code>. An identity is required
   for definitions that use RLS. SQLite connections can leave this field empty. Click <span class="hlp-btn">Save identity</span> to store it.</li>
   <li>Per saved connection card:
     <ul>
       <li><span class="hlp-btn">Browse schema</span> - lists tables, columns
       (type/nullable/PK) and foreign keys.</li>
-      <li><span class="hlp-btn">Delete</span> (trash icon) - removes the connection
+      <li><span class="hlp-btn">Remove connection</span> (trash icon) - asks for confirmation before removing the connection
       and its stored password.</li>
     </ul>
   </li>
 </ul>
-<h3>New / edit connection dialog</h3>
+<h3>New connection dialog</h3>
 <ul>
-  <li><strong>Name</strong> - a label for the connection.</li>
-  <li><strong>Dialect</strong> - PostgreSQL, MySQL/MariaDB, SQL Server, Oracle,
+  <li><strong>Connection name</strong> - a label for the connection.</li>
+  <li><strong>Database type</strong> - PostgreSQL, MySQL/MariaDB, SQL Server, Oracle,
   SQLite, DuckDB, or SQLite encrypted (SQLCipher).</li>
   <li><strong>Host</strong>, <strong>Port</strong> - server address (not used for
   SQLite/DuckDB file databases).</li>
-  <li><strong>Database / file path</strong> - the database name, or a file path for
-  SQLite/DuckDB.</li>
+  <li><strong>Database file</strong> - click <strong>Browse…</strong> to select a local file.
+  Server connections use <strong>Database name</strong>.</li>
   <li><strong>Username</strong>, <strong>Password</strong> - credentials; the
   password is stored as a secret.</li>
-  <li><strong>Encrypted file passphrase (SQLCipher / DuckDB)</strong> - only for
+  <li><strong>File passphrase</strong> - only for
   encrypted file databases; also stored as a secret.</li>
   <li><span class="hlp-btn">Test</span> - tries to connect and reports success or
   the error.</li>

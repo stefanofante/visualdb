@@ -33,7 +33,7 @@ _DRIVERS: dict[Dialect, str] = {
 }
 
 # File-based / embedded dialects: ``database`` is a file path (or in-memory).
-_FILE_DIALECTS = {"sqlite", "duckdb", "sqlcipher"}
+FILE_DIALECTS = {"sqlite", "duckdb", "sqlcipher"}
 
 # Dialects that understand ``SET <name> = <value>`` for session settings.
 _SET_DIALECTS = {"postgresql", "mysql", "mssql", "oracle"}
@@ -72,7 +72,7 @@ def _build_url(config: ConnectionConfig) -> URL:
 
     drivername = _DRIVERS[config.dialect]
 
-    if config.dialect in _FILE_DIALECTS:
+    if config.dialect in FILE_DIALECTS:
         # No host/user; ``database`` is the file path (empty => in-memory).
         database = config.database or ":memory:"
         if config.dialect == "sqlcipher":
@@ -222,10 +222,10 @@ def _register_session_settings(engine: Engine, config: ConnectionConfig) -> None
 
 
 def test_connection(engine: Engine) -> bool:
-    """Return ``True`` if a trivial ``SELECT 1`` succeeds against ``engine``."""
+    """Read the SQLite catalog to verify the file, or run a scalar query on servers."""
     try:
         with engine.connect() as conn:
-            if engine.dialect.driver == "pysqlcipher":
+            if engine.dialect.name == "sqlite":
                 conn.exec_driver_sql("SELECT count(*) FROM sqlite_master")
             else:
                 from sqlalchemy import literal, select

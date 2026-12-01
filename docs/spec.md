@@ -122,7 +122,12 @@ Modern layout, designed for daily use by non-technical users.
 - **Query**: copy/export the query (generated SQL) and re-import a query-spec.
 
 **General layout**
-- Clean, responsive interface; navigation across Connections, Applications, Form, Sheet, Report.
+- Provide a labelled Menu control on every framed page. Show the current section,
+  support keyboard navigation and let the drawer close on narrow screens.
+- New file connections offer a single-file picker (system Open dialog on desktop,
+  local folder selection in web mode) and a manual path. Test and Save validate
+  the existing file. Create database is the explicit path for creating a new file.
+  Display only fields relevant to the selected database type.
 - Visual query-spec editor (query builder) with automatic joins from FKs.
 
 ## 7. Security (local context)

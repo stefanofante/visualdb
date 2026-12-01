@@ -10,6 +10,18 @@ from typing import Literal
 from dbvisual.core.connections import ConnectionConfig, build_engine
 
 
+def existing_database_path(value: str) -> str:
+    """Resolve an existing file before passing it to a driver that might create it."""
+    if value == ":memory:":
+        return value
+    path = Path(value).expanduser()
+    if not value or not path.is_file():
+        raise ValueError(
+            "Choose an existing database file. To make a new one, use Create database."
+        )
+    return str(path.resolve())
+
+
 def create_database_file(
     dialect: Literal["sqlite", "duckdb"], folder: str, filename: str
 ) -> Path:

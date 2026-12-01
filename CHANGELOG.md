@@ -3,6 +3,19 @@
 Before creating a tag, give its changes their published version and release date.
 Use that entry as the GitHub release notes. Published changelogs contain versioned entries only.
 
+## [1.2.2.0] – 2026-12-01
+
+- Browse for existing SQLite, DuckDB and SQLCipher files from New connection.
+  Desktop uses the system Open dialog and web mode browses local folders.
+  The selected file supplies a suggested connection name.
+- Show a labelled Menu button at every width, highlight the current section
+  and provide keyboard-accessible navigation and a Close menu action.
+- Show connection fields for the chosen database type. Catch missing paths,
+  invalid SQLite files during Test, and duplicate connection names.
+- Move PostgreSQL identity into an expandable section and ask for confirmation
+  before removing a saved connection. Database selects the sole saved file connection
+  automatically and links to Connections when none have been saved.
+
 ## [1.2.1.0] – 2026-11-27
 
 - Create an empty SQLite or DuckDB database from Connections. Choose a name and
