@@ -6,7 +6,6 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-
 from dbvisual.app.validation import FieldRule, rule_problems, validate_field
 
 # -- M03: rules report problems instead of raising ----------------------------
