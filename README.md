@@ -4,7 +4,7 @@
 [![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
 [![UI: NiceGUI](https://img.shields.io/badge/UI-NiceGUI%203.x-0b7285.svg)](https://nicegui.io/)
 [![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-c72e49.svg)](https://www.sqlalchemy.org/)
-[![Tests](https://img.shields.io/badge/tests-passing-brightgreen.svg)](#running-the-tests)
+[![Source tests](https://github.com/stefanofante/visualdb/actions/workflows/tests.yml/badge.svg?branch=master)](https://github.com/stefanofante/visualdb/actions/workflows/tests.yml)
 
 A **local**, self-contained application to build **forms, sheets (grids) and reports**
 over existing databases, in the spirit of Visual DB. It runs entirely on the installation
@@ -13,12 +13,10 @@ or remote, but the app and its metadata always stay local.
 
 [Changelog](CHANGELOG.md) · [REST API](docs/rest-api.md)
 
-Central concept: everything is generated from a **query-spec** (JSON). Forms, sheets and
-reports are just different *renders* of the same specification.
-
-**Monolithic application**: a single Python codebase (UI = [NiceGUI](https://nicegui.io/)),
-a single process, a single executable. The same code runs as a **native desktop window** or
-as a local **web app** on `127.0.0.1`. No separate frontend/backend, no JS build.
+Use the query builder to choose the tables and fields for a form, sheet or report.
+Reports also accept a read-only SQL query. The same NiceGUI application runs in
+a native desktop window or in a browser on `127.0.0.1`. Python notebook cells
+run in a separate local process.
 
 <!-- Add a screenshot to showcase the app, e.g. the Report page with grouping + subtotals:
 <p align="center">
@@ -65,10 +63,6 @@ adapter and cannot currently be opened. [Package details](docs/packaging.md)
 
 ## Start with a local database
 
-The steps below describe this source revision. In the published **v1.2.1.0**
-desktop app, open **New connection**, select **SQLite** or **DuckDB**, and paste
-the full path into **Database / file path**.
-
 Open **Connections → Create database**, choose **SQLite** or **DuckDB**, enter
 a file name and choose a folder. DBVisual creates the file and saves its
 connection. To open an existing file, choose **New connection**, select **SQLite**
@@ -81,12 +75,17 @@ icon edits a saved connection.
 The **Menu** button at the top left opens the side navigation on small screens.
 Choose **Sheet** to work with records or **Database** to manage tables.
 
-To load a CSV, open **Database**, select the destination connection, then
-click **Import CSV**. Enter a new table name, choose your UTF-8 CSV with a
-header row, pick the **Primary key** column (needed to edit the rows in a sheet),
-click **Review DDL**, then **Execute**. Both the database and the
-source CSV can stay in your own folders. **Help** opens the step-by-step guide;
-**Back to app** returns to the page you were using.
+To load a CSV, open **Database**, select the destination connection and click
+**Import CSV**. Enter a new table name and choose a UTF-8, comma-delimited file
+with a header row. Quote any field containing a comma, such as `"12,50"`.
+A column is imported as an integer if it contains at least one value and every
+non-empty value is a signed 32-bit integer written like `123`, `0` or `-4`.
+Decimals, dates and codes with leading zeros such as `00123` are imported as text.
+
+Under **Primary key**, choose a column with a distinct value on every row and
+no missing values. This lets you edit the imported records in a sheet. Choose
+**No key (browse only)** for a read-only preview. Click **Review DDL** to
+inspect the proposed table, then **Execute** to create and load it.
 
 ## Running from Python
 
@@ -159,6 +158,7 @@ flowchart TD
     UI --> META
     UI --> CORE
     CORE --> DB
+    UI <--> KERNEL["Local Python notebook kernel"]
 ```
 
 - `dbvisual/core/` - DB-agnostic engine (SQLAlchemy Core 2.0):
@@ -180,9 +180,8 @@ flowchart TD
   including the checks every saved definition must pass (`definitions.py`).
 - `main.py` - entrypoint (`--mode desktop | web`).
 
-Principles: bound parameters everywhere (no SQL injection); only the `main_table` of a
-query-spec is writable; related (lookup) columns are read-only; secrets never in clear text
-in the metadata store or logs.
+The query builder binds filter values as parameters. A sheet or form can write
+to its main table. Joined columns provide read-only lookup values.
 
 DBVisual is a single-user desktop application without accounts. Whoever uses the
 installation can read what it stores and do what its database logins allow, and a
@@ -219,7 +218,8 @@ editor.
 ### Editing and form layout
 
 In a saved sheet or form, open **Query settings** to bind filters to field values.
-Required prompts delay retrieval until filled. **Apply filters** starts at the
+Sheet and form prompts can offer dropdown choices that depend on an earlier
+answer. Required prompts delay retrieval until filled. **Apply filters** starts at the
 first page. Change the page size before applying. Sheets search, total, copy and
 export the loaded page. A table without a primary key has a bounded preview.
 **Save** previews the transaction. If a record changed, the editor shows the
@@ -229,27 +229,33 @@ opens the complete definition as JSON, checked before it is saved; the in-app
 Help lists the settings. **Back** and the menu ask before discarding unsaved edits.
 
 ### Report (read-only)
-Query builder or read-only custom SQL (`ensure_readonly`). Multi-value and cascading
-parameters, nested AND/OR filters, summary/pivot aggregation, and **multi-level grouping with
-subtotals** (sum/avg/count/min/max, groups sortable by caption or subtotal), full-text search.
-**Analyze** opens live charts and statistics of the loaded rows (see below).
-CSV export plus point-in-time **snapshots** (self-contained HTML and Excel, including
-group subtotals). Exports contain the rows the grid shows, column filters and sort
-order included. Subtotals and totals are exact for integers and decimals.
+Build a query or supply read-only SQL. Enter report parameters in text fields,
+separating multiple values with commas. The report loads up to 50,000 rows by
+default and indicates when the query returned more. Search those rows or group
+them at several levels, with subtotals and groups sorted by caption or subtotal.
+Integer and decimal sums retain their precision.
+
+CSV export and HTML or Excel snapshots use the displayed rows. In the plain
+grid this includes column filters and sort order. Grouped output includes the
+group subtotals. **Analyze** opens charts and statistics of the loaded data.
 
 ### Analyze (live charts and statistics)
 **Analyze** on a sheet or report opens charts, statistics and calculated columns
-of the rows shown, beside the grid or in another window. They follow parameters,
+beside the grid, full-page or in another window. Choose **All filtered rows**,
+**Current page** or **Selected rows**. On a sheet, the first option reads across
+pages up to 50,000 rows. On a report it uses the rows loaded under the chosen
+report limit. The chart and statistics follow parameters,
 search, column filters, selection and, on a sheet, unsaved edits (marked
 **Preview**), with no Generate or Reload step. A save in DBVisual updates every
 open analysis; changes made by other programs are found by a timed reread.
 Charts: columns, bars, line/time series, XY scatter, histogram, pie, with trend
 lines, uncertainty bars whose meaning is stated, and data labels that stay on
 their record. Analyses are saved with the sheet or report, together with the
-search, column filters, sort order and selection in force; the chart exports as
-PNG, SVG and CSV of the points drawn. **Export rows** writes the rows analysed
-as CSV, clipboard text, HTML or Excel; a file holds one result and says which
-scope, filters and unsaved edits it contains.
+search, column filters, sort order and selected rows with stable keys. The chart
+exports as PNG or SVG, and **Chart data (CSV)** exports the points drawn.
+**Export rows** captures the result on screen when the format is chosen. CSV
+and clipboard text contain the table. HTML and Excel also record the scope,
+filters, sort order, preview status and statistics.
 
 ### Sample database
 **Open sample database** on Connections copies `DBVisual_Demo.sqlite` into your
@@ -265,11 +271,11 @@ edit and is kept.
 **Notebook** in the menu, or **Open in notebook** on an analysis, opens a local
 Python notebook: ordered Python and Markdown cells with Run (Shift+Enter), Run
 all, Interrupt, Restart kernel and Clear outputs. Cells run in a separate local
-process started by DBVisual; nothing is sent to a cloud service and no Python
-has to be installed. A notebook reads the rows of a sheet or report through
+process with the current user's permissions. The desktop packages include the
+Python runtime. A notebook reads the rows of a sheet or report through
 `dbv.read()` with exact decimals, dates and empty values, shows tables and
 charts with `dbv.publish()`, and proposes writes with `dbv.apply()`, which are
-saved only after **Review write**. Notebooks are Jupyter v4 `.ipynb` files:
+saved by choosing **Write to database** in **Review write**. Notebooks are Jupyter v4 `.ipynb` files:
 import and export work with other tools, and opening one never runs its cells.
 The packaged application offers the Python standard library.
 
@@ -324,14 +330,20 @@ review and validated by `ensure_readonly`; it is never executed automatically. T
 text and schema names are sent to the provider, never row data.
 
 ### Settings page (`/settings`)
-Single source of truth: AI (provider/model/API key status), identity/RLS email, and general
-options (preferred startup mode, user data directory shown read-only).
+Manage application REST tokens, the AI provider and API key, and the identity
+email used for PostgreSQL row-level security. **General** sets the preferred
+startup mode and shows the user data folder.
+
+Use a decimal point in numeric query parameters, for example `12.50`. In a
+form, enter dates as `2026-12-31`, times as `14:30:00` and date-times as
+`2026-12-31T14:30:00`. DBVisual has no application-wide regional format setting.
 
 ### Help and About
 In-app **Help** page (Help button in the header): a self-contained, navigable HTML manual
 covering installation, per-dialect database configuration and every page button by button.
-The **About** page (`/about`) shows the description, author, credits, MIT license and links to
-the site, the online manual and the source code.
+The **About** page (`/about`) includes the author, license and online manual.
+Open **Diagnostics** there to copy or save the installed versions, database drivers
+and data-folder paths when reporting a problem.
 
 ---
 
