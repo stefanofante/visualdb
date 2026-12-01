@@ -7,8 +7,7 @@ Stefano's and are listed in [packaging](packaging.md#installed-product-acceptanc
 ## Source, on the developer machine
 
 Windows 11 x64, Python 3.14.6, SQLite 3.50.4, DuckDB 1.5.4, NiceGUI 3.14,
-Chromium 159. Run on 1 December 2026 on the working tree of the commit that adds
-this file.
+Chromium 159. Run on 1 December 2026 on commit `5545feb`.
 
 | Evidence | Result |
 | --- | --- |
@@ -32,6 +31,8 @@ The **Source tests** workflow runs `pytest` and the browser checks on
 
 | Commit | windows-2022 | macos-15 |
 | --- | --- | --- |
+| `5545feb` | 475 tests passed, 5 skipped; 16 of 16 browser checks | 475 tests passed, 5 skipped; 16 of 16 browser checks |
+| `ae93191` (acceptance checks) | 2 tests failed | 1 test failed |
 | `3ac071a` (sample database) | tests and browser checks passed | 473 tests passed, 1 failed; browser checks not reached |
 | `091e360`, `0349bb5` (notebooks) | passed | the same single test failed |
 | `4f6b616`, `23f13f4` (live analysis, exports) | passed | tests passed; 2 browser checks failed |
@@ -48,8 +49,12 @@ The **Source tests** workflow runs `pytest` and the browser checks on
   and one local run did too: two calendar popups were on the page at once
   while the first was closing. The script now waits for a popup to close.
 
-The result of the runners for the commit that adds this file is to be read on
-GitHub; it is not known at the time of writing.
+- The tests that failed on `ae93191` depended on timing: a recomputation
+  started one turn of the event loop late, and a new test counted computations
+  by the speed of the machine. Both were corrected in `5545feb`.
+
+`5545feb` is the first commit on which every test and every browser check
+passed on both runners. The five skipped tests are the same as above.
 
 ## What each requirement was checked with
 
@@ -78,8 +83,9 @@ GitHub; it is not known at the time of writing.
 - **Server databases and SQLCipher**: see the skipped tests above. Live
   analysis, exports and notebooks use the same query and write code as sheets
   and reports, but they were run on SQLite only.
-- **macOS in a browser**: the browser checks have not yet passed there; see the
-  table above for why.
+- **Safari and WebKit**: the browser checks ran in Chromium on both systems.
+  The macOS desktop application displays pages with WebKit, which only the
+  smoke test of a packaged build exercises.
 - **Real second monitor**: the separate view was checked as a second browser
   page, not on a second physical screen.
 - **Numpy, pandas, matplotlib in a notebook**: displayed when present in a
