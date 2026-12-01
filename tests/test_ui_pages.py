@@ -285,6 +285,29 @@ async def test_master_detail_navigation_guards_unsaved_edits(user, user_data) ->
         await user.should_see("Master 2 of 2")
 
 
+@pytest.mark.anyio
+async def test_form_navigation_asks_the_same_question(user, user_data) -> None:
+    ids = _seed(user_data)
+    await user.open(f"/forms/{ids['form']}")
+    await user.should_see("Record 1 of 2")
+    name = next(
+        e for e in user.find(ui.input).elements if e.props.get("label") == "name"
+    )
+    name.value = "Ann (edited)"
+
+    user.find(marker="next-record").click()
+    await user.should_see("Discard unsaved changes?")
+    user.find("Cancel").click()
+    await asyncio.sleep(0.1)
+    await user.should_see("Record 1 of 2")
+    assert name.value == "Ann (edited)"
+
+    user.find(marker="next-record").click()
+    await user.should_see("Discard unsaved changes?")
+    user.find(marker="confirm-action").click()
+    await user.should_see("Record 2 of 2")
+
+
 def test_rls_editor_requires_and_tracks_the_identity(user_data) -> None:
     postgres = {"id": 1, "dialect": "postgresql"}
     sqlite = {"id": 2, "dialect": "sqlite"}

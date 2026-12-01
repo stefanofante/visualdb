@@ -43,10 +43,13 @@ from dbvisual.app.rls import (
     rls_available,
 )
 from dbvisual.app.sheet_attachments import record_key
-from dbvisual.app.sheet_service import build_operations, resolve_saved_engine
+from dbvisual.app.sheet_service import (
+    build_operations,
+    column_types,
+    resolve_saved_engine,
+)
 from dbvisual.app.shell import frame, guard_unsaved, leave
 from dbvisual.app.state import get_state
-from dbvisual.core.introspect import get_columns
 from dbvisual.meta.attachments import AttachmentDraft, AttachmentStore
 
 
@@ -153,7 +156,7 @@ def form_editor(definition_id: int) -> None:
             for fc in form_spec.fields
             if fc.input == "attachment" and fc.field in view.editable_fields
         ]
-        col_types = _column_types(metadata, view)
+        col_types = column_types(metadata, view)
 
         records: list[dict[str, Any]] = []
         # ``displayed`` is what the widgets held right after a record was shown;
@@ -197,26 +200,21 @@ def form_editor(definition_id: int) -> None:
             blocked=stale_identity,
         )
         with ui.row().classes("gap-2"):
-            ui.button(
-                "Form layout",
-                icon="dashboard",
-                on_click=lambda: (
+
+            async def open_layout() -> None:
+                if await pager.allow_navigation():
                     edit_layout(definition, form_spec)
-                    if pager.allow_navigation()
-                    else None
-                ),
-            ).props("flat")
-            ui.button(
-                "Definition",
-                icon="data_object",
-                on_click=lambda: (
+
+            async def open_definition() -> None:
+                if await pager.allow_navigation():
                     edit_definition_json(definition, ui.navigate.reload)
-                    if pager.allow_navigation()
-                    else None
-                ),
-            ).props("flat").tooltip(
-                "Input types, dropdown values, defaults, validation and rules"
+
+            ui.button("Form layout", icon="dashboard", on_click=open_layout).props(
+                "flat"
             )
+            ui.button("Definition", icon="data_object", on_click=open_definition).props(
+                "flat"
+            ).tooltip("Input types, dropdown values, defaults, validation and rules")
         ui.add_css(
             ".dbv-form-row{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));width:100%;gap:0.5rem}.dbv-form-field{grid-column:span var(--width);min-width:0}@media(max-width:640px){.dbv-form-field{grid-column:1/-1}}"
         )
@@ -285,15 +283,20 @@ def form_editor(definition_id: int) -> None:
                 )
                 lookup_errors.clear()
 
-        def go(delta: int) -> None:
-            if not records or not pager.allow_navigation():
+        async def go(delta: int) -> None:
+            if not records:
+                return
+            target = max(0, min(len(records) - 1, st["index"] + delta))
+            if target == st["index"] and not st["is_new"]:
+                return  # already at the first or last record of the page
+            if not await pager.allow_navigation():
                 return
             st["is_new"] = False
-            st["index"] = max(0, min(len(records) - 1, st["index"] + delta))
+            st["index"] = target
             render()
 
-        def new_record() -> None:
-            if not pager.allow_navigation():
+        async def new_record() -> None:
+            if not await pager.allow_navigation():
                 return
             st["is_new"] = True
             render()
@@ -362,7 +365,9 @@ def form_editor(definition_id: int) -> None:
 
         with ui.row().classes("items-center gap-2") as controls:
             icon_button("chevron_left", "Previous record", lambda: go(-1))
-            icon_button("chevron_right", "Next record", lambda: go(1))
+            icon_button("chevron_right", "Next record", lambda: go(1)).mark(
+                "next-record"
+            )
             ui.button("New", icon="add", on_click=new_record).props("outline")
             ui.button("Save", icon="save", on_click=save).props("color=primary")
             ui.button("Delete", icon="delete", on_click=delete).props(
@@ -380,23 +385,10 @@ def form_editor(definition_id: int) -> None:
             ).props("flat")
 
         controls.set_visibility(False)
-        pager.load(force=True)
+        pager.refresh()
 
 
 # -- helpers ----------------------------------------------------------------
-
-
-def _column_types(metadata: Any, view: Any) -> dict[str, str]:
-    """Map each view field to its SQL column type string."""
-    types: dict[str, str] = {}
-    by_table: dict[str, dict[str, str]] = {}
-    for col in view.columns:
-        if col.table not in by_table:
-            by_table[col.table] = {
-                c.name: c.type for c in get_columns(metadata, col.table)
-            }
-        types[col.field] = by_table[col.table].get(col.column, "")
-    return types
 
 
 def _options_for(

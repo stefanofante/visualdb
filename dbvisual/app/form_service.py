@@ -20,6 +20,9 @@ from dbvisual.app.sheet_service import (
     build_view,
     get_table,
     load_rows,
+    main_guard,
+    main_key,
+    main_values,
     resolve_engine,
 )
 from dbvisual.app.validation import FieldRule, validate_field
@@ -259,22 +262,6 @@ def resolve_available_values(
 # -- persistence ------------------------------------------------------------
 
 
-def _editable_values(
-    view: SheetView, record: dict[str, Any], inserting=False
-) -> dict[str, Any]:
-    field_to_col = view.field_to_column
-    return {
-        field_to_col[f]: record[f]
-        for f in view.writable_fields(inserting)
-        if f in record
-    }
-
-
-def _pk_values(view: SheetView, record: dict[str, Any]) -> dict[str, Any]:
-    field_to_col = view.field_to_column
-    return {field_to_col[f]: record[f] for f in view.pk_fields}
-
-
 def save_record(
     engine: Engine,
     view: SheetView,
@@ -291,18 +278,13 @@ def save_record(
     change raises :class:`ConflictError` and writes nothing. Related lookup
     columns are never written.
     """
-    values = _editable_values(view, record, inserting=is_new)
+    values = main_values(view, table, record, inserting=is_new)
     if is_new:
         return insert_record(engine, table, values, before_commit=before_commit)
-    pk = _pk_values(view, original if original is not None else record)
+    pk = main_key(view, table, original if original is not None else record)
     expected: dict[str, Any] | None = None
     if original is not None:
-        field_to_col = view.field_to_column
-        expected = {
-            field_to_col[f]: original[f]
-            for f in view.editable_fields
-            if f in record and f in original
-        }
+        expected = main_guard(view, table, record, original)
     return update_record(
         engine, table, pk, values, expected=expected, before_commit=before_commit
     )
@@ -313,5 +295,5 @@ def delete_form_record(
 ) -> int:
     """Delete the record identified by its primary-key fields."""
     return delete_record(
-        engine, table, _pk_values(view, record), _editable_values(view, record)
+        engine, table, main_key(view, table, record), main_values(view, table, record)
     )

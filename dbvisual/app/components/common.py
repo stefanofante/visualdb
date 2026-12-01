@@ -56,6 +56,19 @@ async def confirm(
     return bool(confirmed)
 
 
+async def confirm_discard() -> bool:
+    """The one question asked wherever an action would drop unsaved edits.
+
+    Leaving a page, moving to another record or page, changing the filters and
+    opening a settings dialog all end here, so every editor behaves the same.
+    """
+    return await confirm(
+        "Discard unsaved changes?",
+        "There are changes that were not saved. Continuing discards them.",
+        "Discard changes",
+    )
+
+
 async def confirm_delete_definition(
     definition: dict[str, Any], on_done: Callable[[], None]
 ) -> None:

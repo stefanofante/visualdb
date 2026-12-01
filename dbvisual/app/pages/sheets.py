@@ -163,14 +163,13 @@ def sheet_editor(definition_id: int) -> None:
                         definition["id"], sheet_spec.spec.main_table
                     ),
                 ).props("flat")
-                ui.button(
-                    "Definition",
-                    icon="data_object",
-                    on_click=lambda: (
+
+                async def open_definition() -> None:
+                    if await pager.allow_navigation():
                         edit_definition_json(definition, ui.navigate.reload)
-                        if pager.allow_navigation()
-                        else None
-                    ),
+
+                ui.button(
+                    "Definition", icon="data_object", on_click=open_definition
                 ).props("flat").tooltip(
                     "Validation rules, formulas, totals and attachment columns"
                 )
@@ -208,7 +207,7 @@ def sheet_editor(definition_id: int) -> None:
 
         grid_box.set_visibility(False)
         save_btn.disable()
-        pager.load(force=True)
+        pager.refresh()
 
         async def save() -> None:
             if stale_identity():

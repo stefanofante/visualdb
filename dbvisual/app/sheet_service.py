@@ -40,9 +40,13 @@ __all__ = [
     "build_operations",
     "build_view",
     "clear_engine_cache",
+    "column_types",
     "config_from_connection",
     "get_table",
     "load_rows",
+    "main_guard",
+    "main_key",
+    "main_values",
     "resolve_engine",
 ]
 
@@ -239,6 +243,59 @@ def build_view(spec: QuerySpec, metadata: MetaData) -> SheetView:
     )
 
 
+def main_values(
+    view: SheetView, table: Table, record: dict[str, Any], *, inserting: bool = False
+) -> dict[str, Any]:
+    """The main-table columns an editor may write for ``record``, typed.
+
+    Related (lookup) fields and, except on insert, primary-key fields are left
+    out. Date and time text is converted for the column type (``ValueError`` if
+    it is not ISO text).
+    """
+    columns = view.field_to_column
+    return typed_values(
+        table,
+        {columns[f]: record[f] for f in view.writable_fields(inserting) if f in record},
+    )
+
+
+def main_key(view: SheetView, table: Table, record: dict[str, Any]) -> dict[str, Any]:
+    """The primary key of ``record`` as ``{column: typed value}``."""
+    columns = view.field_to_column
+    return typed_values(table, {columns[f]: record[f] for f in view.pk_fields})
+
+
+def main_guard(
+    view: SheetView,
+    table: Table,
+    record: dict[str, Any],
+    original: dict[str, Any],
+) -> dict[str, Any]:
+    """Optimistic-locking guard: the loaded values of the editable fields submitted."""
+    columns = view.field_to_column
+    return typed_values(
+        table,
+        {
+            columns[f]: original[f]
+            for f in view.editable_fields
+            if f in record and f in original
+        },
+    )
+
+
+def column_types(metadata: MetaData, view: SheetView) -> dict[str, str]:
+    """Map each field of ``view`` to the SQL type text of its column."""
+    by_table: dict[str, dict[str, str]] = {}
+    types: dict[str, str] = {}
+    for col in view.columns:
+        if col.table not in by_table:
+            by_table[col.table] = {
+                c.name: str(c.type) for c in get_table(metadata, col.table).columns
+            }
+        types[col.field] = by_table[col.table].get(col.column, "")
+    return types
+
+
 def load_rows(
     engine: Engine, metadata: MetaData, spec: QuerySpec
 ) -> tuple[list[str], list[dict[str, Any]]]:
@@ -271,25 +328,15 @@ def build_operations(
     editable columns, enabling optimistic locking in the core. The core writes
     only the values that differ from that guard.
     """
-    field_to_col = view.field_to_column
-    editable = view.editable_fields
-    pk_fields = view.pk_fields
 
-    # Date and time text typed in the browser becomes date/time objects here,
-    # so every later comparison (review dialog, conflict check, guard) compares
-    # like with like. Raises ValueError for text that is not an ISO date/time.
+    # Date and time text typed in the browser becomes date/time objects in
+    # these helpers, so every later comparison (review dialog, conflict check,
+    # guard) compares like with like. Raises ValueError for non-ISO text.
     def pk_of(row: dict[str, Any]) -> dict[str, Any]:
-        return typed_values(table, {field_to_col[f]: row[f] for f in pk_fields})
+        return main_key(view, table, row)
 
     def values_of(row: dict[str, Any], inserting=False) -> dict[str, Any]:
-        return typed_values(
-            table,
-            {
-                field_to_col[f]: row[f]
-                for f in view.writable_fields(inserting)
-                if f in row
-            },
-        )
+        return main_values(view, table, row, inserting=inserting)
 
     if update_originals is not None and len(update_originals) != len(updates):
         raise ValueError("Each updated row requires its original values.")
@@ -309,14 +356,7 @@ def build_operations(
         if update_originals is not None:
             original = update_originals[idx]
             # Guard on the original values of the changed editable columns.
-            expected = typed_values(
-                table,
-                {
-                    field_to_col[f]: original[f]
-                    for f in editable
-                    if f in row and f in original
-                },
-            )
+            expected = main_guard(view, table, row, original)
         ops.append(
             Operation(
                 kind="update",
