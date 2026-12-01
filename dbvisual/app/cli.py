@@ -23,13 +23,17 @@ def main() -> None:
     parser.add_argument(
         "--mode",
         choices=["desktop", "web"],
-        default=get_startup_mode(),
-        help="Launch as a native desktop window (default) or a local web app.",
+        default=None,
+        help=(
+            "Launch as a native desktop window or a local web app. "
+            "Defaults to the mode saved in Settings (desktop if none)."
+        ),
     )
     parser.add_argument("--host", default="127.0.0.1", help="Web mode bind host.")
     parser.add_argument("--port", type=int, default=8080, help="Web mode port.")
     args = parser.parse_args()
-    run(mode=args.mode, host=args.host, port=args.port)
+    # Read the saved preference only when no mode was given on the command line.
+    run(mode=args.mode or get_startup_mode(), host=args.host, port=args.port)
 
 
 if __name__ in {"__main__", "__mp_main__"}:
