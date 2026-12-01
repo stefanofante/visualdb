@@ -25,6 +25,7 @@ from typing import Any
 from nicegui import ui
 
 from dbvisual.app.analysis.dataset import matches_search
+from dbvisual.app.components.common import apply_grid_view
 from dbvisual.app.exports import spreadsheet_csv
 from dbvisual.app.formula import FormulaError, evaluate
 from dbvisual.app.numeric import aggregate, plain_number, rounded, to_number
@@ -383,6 +384,29 @@ class SheetGrid:
         self._group.value = group_by
         self._set_quick_filter(self._search.value)
         self._apply_grouping(group_by)
+        self._recompute_totals()
+
+    def apply_analysis_view(
+        self,
+        search: str,
+        column_filters: dict[str, Any],
+        sort: list[dict[str, Any]],
+        selected_keys: set[str],
+        key_of,
+    ) -> None:
+        """Show the view a saved analysis was saved with.
+
+        ``key_of(original row)`` gives the canonical key of a row; rows of the
+        current page whose key is in ``selected_keys`` become selected.
+        """
+        self._search.value = search or ""
+        self._set_quick_filter(self._search.value)
+        selected = [
+            rid
+            for rid, original in self._orig_by_id.items()
+            if key_of(original) in selected_keys
+        ]
+        apply_grid_view(self.grid, column_filters, sort, self._ID, selected)
         self._recompute_totals()
 
     # -- editing state ------------------------------------------------------

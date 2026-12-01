@@ -90,6 +90,9 @@ class AnalysisHost:
     ) -> None:
         self.definition = definition
         self.source = source
+        # Set by the editor: shows the search, column filters, sort and
+        # selection an analysis was saved with (``apply_view(analysis)``).
+        self.apply_view: Callable[[AnalysisSpec], Any] | None = None
         # Called with the session after each revision, so an editor whose grid
         # shows the same rows (a report) can follow rereads.
         self._on_data = on_data
@@ -121,7 +124,7 @@ class AnalysisHost:
                 ):
                     ui.button(
                         analysis.name,
-                        on_click=lambda a=analysis: self.open(a),
+                        on_click=lambda a=analysis: self.open(a, restore_view=True),
                     ).props("flat no-caps align=left").classes("grow")
                     ui.button(
                         icon="delete", on_click=lambda a=analysis: self._delete(a)
@@ -152,10 +155,28 @@ class AnalysisHost:
             number += 1
         return f"Analysis {number}"
 
+    async def open_saved(self, analysis_id: str) -> None:
+        """Open the saved analysis with this id, with the view it was saved with."""
+        saved = saved_analyses(get_state(), self.definition["id"])
+        found = next((a for a in saved if a.id == analysis_id), None)
+        if found is None:
+            ui.notify("That saved analysis no longer exists.", type="warning")
+            return
+        await self.open(found, restore_view=True)
+
     async def open(
-        self, analysis: AnalysisSpec | None = None, new: bool = False
+        self,
+        analysis: AnalysisSpec | None = None,
+        new: bool = False,
+        restore_view: bool = False,
     ) -> None:
-        """Open the panel on ``analysis`` (a saved one), or on the current one."""
+        """Open the panel on ``analysis`` (a saved one), or on the current one.
+
+        ``restore_view`` also shows the search, column filters, sort and
+        selection the analysis was saved with. It is used when the user picks
+        an analysis by name; the plain Analyze button leaves the editor's view
+        as it is.
+        """
         if analysis is not None and not analysis.editable:
             ui.notify(
                 "This analysis was saved by a newer version of DBVisual and cannot "
@@ -191,6 +212,20 @@ class AnalysisHost:
             if chosen is None and self.session.committed is not None:
                 self._suggest(self.session.committed)
                 await self.session.touch()
+            if restore_view and chosen is not None and self.apply_view is not None:
+                saved_view = (
+                    chosen.search,
+                    chosen.column_filters,
+                    chosen.sort,
+                    chosen.selected_keys,
+                )
+                if any(saved_view):
+                    self.apply_view(chosen)
+                    ui.notify(
+                        "The search, filters and sort saved with this analysis "
+                        "were applied.",
+                        type="info",
+                    )
         self._show_panel()
 
     def _suggest(self, rows: Rows) -> None:
@@ -282,7 +317,16 @@ class AnalysisHost:
     def _save(self) -> str | None:
         if self.session is None:
             return "There is no analysis to save."
-        return save_analysis(get_state(), self.definition, self.session.analysis)
+        # The view is saved with the analysis: search, column filters and sort,
+        # and the selection when rows have a stable key (LA-10).
+        analysis, view = self.session.analysis, self.source.view_state()
+        snapshot = self.session.snapshot
+        stable = snapshot is not None and snapshot.revision.stable_keys
+        analysis.search = view.search
+        analysis.column_filters = {k: v for k, v in view.column_filters.items() if v}
+        analysis.sort = [dict(rule) for rule in view.sort]
+        analysis.selected_keys = sorted(view.selected_keys) if stable else []
+        return save_analysis(get_state(), self.definition, analysis)
 
     async def _delete(self, analysis: AnalysisSpec) -> None:
         if not await confirm(

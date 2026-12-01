@@ -97,6 +97,11 @@ Use that entry as the GitHub release notes. Published changelogs contain version
   Empty inputs give empty results; invalid rows show the reason.
 - Save named analyses with the sheet or report. Download the chart as PNG or
   SVG and the points drawn as CSV.
+- A saved analysis keeps the search, column filters, sort order and selected
+  rows, and shows them again when you choose it by name.
+- A chart names the categories it leaves out because they have no value.
+- A custom SQL report can declare the fields that identify a row, so selected
+  rows and pinned labels work on it.
 - **Export rows** on an analysis writes the rows shown, in their order and
   with the calculated columns, as CSV, clipboard text, HTML or Excel. It states
   the scope, the row count and whether unsaved edits are included before you

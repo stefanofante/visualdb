@@ -9,6 +9,8 @@ Three behaviours live here so every page gets them the same way:
 
 from __future__ import annotations
 
+import json
+
 from collections.abc import Callable
 from typing import Any
 
@@ -26,6 +28,38 @@ from dbvisual.app.definitions import (
 from dbvisual.app.state import get_state
 
 DEFAULT_APPLICATION = "Default"
+
+
+def apply_grid_view(
+    grid: ui.aggrid,
+    column_filters: dict[str, Any],
+    sort: list[dict[str, Any]],
+    id_field: str,
+    selected_ids: list[Any],
+) -> None:
+    """Set the column filters, the sort order and the selection of a grid.
+
+    Used when a saved analysis is reopened with the view it was saved with. The
+    grid reports each change back through its ordinary events, so whatever
+    mirrors the grid's view (the live analysis) follows without special cases.
+    """
+    grid.run_grid_method("setFilterModel", column_filters or None)
+    state = [
+        {"colId": rule["colId"], "sort": rule["sort"], "sortIndex": index}
+        for index, rule in enumerate(sort)
+        if rule.get("sort") in ("asc", "desc") and rule.get("colId")
+    ]
+    grid.run_grid_method(
+        "applyColumnState", {"state": state, "defaultState": {"sort": None}}
+    )
+    ui.run_javascript(
+        f"""
+        const api = getElement({grid.id}).api;
+        const wanted = new Set({json.dumps(selected_ids)});
+        api.forEachNode(node => node.setSelected(
+            node.data !== undefined && wanted.has(node.data[{json.dumps(id_field)}])));
+        """
+    )
 
 
 def icon_button(icon: str, label: str, on_click: Any, props: str = "flat") -> ui.button:

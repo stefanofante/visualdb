@@ -51,7 +51,10 @@ compilable validation rules, a single read-only `SELECT` for a custom report, an
 one master parameter per detail query. A sheet or report may carry
 `analyses` (saved charts, statistics and calculated columns, described in
 [live analysis](live-analysis.md)); their ids, names, references and formula
-dependencies are checked too. The checks do not contact the target
+dependencies are checked too. An analysis also stores the view it was saved
+with (`search`, `column_filters`, `sort`, `selected_keys`). A custom SQL report
+may declare `key_fields`: the result fields that identify a row. The checks do
+not contact the target
 database, so missing tables or columns are reported when the definition is
 opened. When moving a definition to another installation, select its
 connection ID on that machine. Related definitions, views, webhooks and

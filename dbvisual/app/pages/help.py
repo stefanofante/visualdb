@@ -580,9 +580,13 @@ counted as missing and never as zero.</p>
 <h3>Save and export</h3>
 <ul>
   <li><span class="hlp-btn">Save analysis</span> stores the settings with the
-  sheet or report: no rows are stored. The arrow beside
-  <span class="hlp-btn">Analyze</span> lists the saved analyses, starts a
-  <strong>New analysis</strong> and deletes one.</li>
+  sheet or report: no rows are stored. The search text, the column filters and
+  the sort order are saved too, and the selected rows when rows have a key.</li>
+  <li>The arrow beside <span class="hlp-btn">Analyze</span> lists the saved
+  analyses, starts a <strong>New analysis</strong> and deletes one. Choosing a
+  saved analysis there shows the search, filters and sort it was saved with.
+  The plain <span class="hlp-btn">Analyze</span> button leaves your filters as
+  they are.</li>
   <li><span class="hlp-btn">Export rows</span> first states what will be
   exported - scope, number of rows and whether unsaved edits are included - then
   offers <strong>Rows (CSV)</strong>, <strong>Copy rows (TSV)</strong>,
