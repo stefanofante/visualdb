@@ -885,6 +885,131 @@ def check_notebook_runs_cells_and_reviews_a_write(app: App, page, expect) -> Non
     expect(page.get_by_role("button", name="Open notebook Pay check 2")).to_be_visible()
 
 
+def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
+    """LA-11/LA-14: one click sets up the sample database; its examples work."""
+    demo = app.data_dir / "demo" / "DBVisual_Demo.sqlite"
+    assert not demo.exists()
+
+    def chooser():
+        return page.get_by_role("dialog").filter(has_text="Sample database")
+
+    open_page(page, f"{app.url}/connections")
+    page.get_by_role("button", name="Open sample database").click()
+    expect(page.get_by_text("was copied to your data folder")).to_be_visible(timeout=30_000)
+    expect(chooser()).to_be_visible()
+    assert demo.is_file()
+    for title in (
+        "Measured T20",
+        "Room treatment — SQLite formulas",
+        "Optical filters and calibration",
+        "Portfolio",
+        "Tonal component — Python notebook",
+    ):
+        expect(chooser().get_by_text(title, exact=True)).to_be_visible()
+    expect(chooser().get_by_text("Synthetic data")).to_have_count(4)
+    expect(chooser().get_by_text("From the supplied workbook")).to_have_count(1)
+    expect(page.get_by_text("DBVisual Demo", exact=True)).to_be_visible()  # connection
+
+    # Room treatment: the report opens on its saved analysis, formulas included.
+    chooser().get_by_role(
+        "button", name="Open Room treatment — SQLite formulas"
+    ).click()
+    panel = page.locator(".dbv-analysis")
+    expect(_status(panel)).to_contain_text("All filtered rows · 12 rows", timeout=30_000)
+    expect(panel.locator(".nicegui-echart canvas").first).to_be_visible()
+    panel.get_by_role("tab", name="Formulas").click()
+    expect(
+        panel.get_by_text(
+            "t60_s [s] = 0.16 * volume_m3 / (fixed_absorption_m2 + mobile_absorption_m2)"
+        )
+    ).to_be_visible()
+    # The grid shows the calculated value of the worked example? It is in the
+    # export: fully occupied, initial room, 500 Hz -> 1.38966 s.
+    with page.expect_download() as started:
+        page.get_by_role("button", name="Export rows").click()
+        page.get_by_role("button", name="Rows (CSV)").click()
+    rows = list(csv.DictReader(Path(started.value.path()).open(encoding="utf-8-sig")))
+    row = next(r for r in rows if r["scenario"] == "initial" and float(r["centre_hz"]) == 500)
+    assert f"{float(row['t60_s']):.6g}" == "1.38966", row
+    treated = next(
+        r for r in rows if r["scenario"] == "treated" and float(r["centre_hz"]) == 500
+    )
+    assert f"{float(treated['t60_s']):.6g}" == "0.502595", treated
+
+    # Show data: the editable surfaces. An unsaved coefficient moves the chart.
+    open_page(page, f"{app.url}/connections")
+    page.get_by_role("button", name="Open sample database").click()
+    expect(chooser()).to_be_visible()
+    chooser().get_by_role(
+        "button", name="Show data of Room treatment — SQLite formulas"
+    ).click()
+    expect(page.get_by_text("Page 1 ·")).to_be_visible(timeout=30_000)
+    page.locator(".q-btn-dropdown__arrow-container").first.click()
+    page.get_by_role("button", name="Fixed absorption by band", exact=True).click()
+    panel = page.locator(".dbv-analysis")
+    expect(_status(panel)).to_contain_text("All filtered rows · 186 rows")
+    panel.get_by_role("tab", name="Statistics").click()
+    total = panel.get_by_role("row").filter(
+        has=page.get_by_role("cell", name="absorption_m2", exact=True)
+    ).first
+    expect(total).to_contain_text("465.2235")  # sum of area x alpha, both rooms
+    expect(panel.get_by_text("11.284", exact=True)).to_be_visible()  # initial, 500 Hz
+    cell = page.locator(
+        '.ag-center-cols-container .ag-row[row-index="2"] .ag-cell[col-id="alpha"]'
+    )
+    expect(cell).to_have_text("0.02")  # marble, 500 Hz
+    cell.dblclick()
+    page.keyboard.press("Control+A")
+    page.keyboard.type("0.12")
+    page.keyboard.press("Enter")
+    expect(_status(panel)).to_contain_text("Preview")
+    expect(total).to_contain_text("468.7935")  # + 0.10 x 35.7 m2
+    expect(panel.get_by_text("14.854", exact=True)).to_be_visible()  # 11.284 + 3.57
+    expect(panel.get_by_text("8.881", exact=True)).to_be_visible()  # 250 Hz unchanged
+    assert app_sqlite(demo, "select alpha from rt_surface_band where surface_id=1 and band_id=3") == [(0.02,)]
+    page.get_by_role("button", name="Discard edits").click()
+    page.get_by_role("dialog").get_by_role("button", name="Discard changes").click()
+    expect(_status(panel)).not_to_contain_text("Preview")
+    expect(total).to_contain_text("465.2235")
+    expect(panel.get_by_text("11.284", exact=True)).to_be_visible()
+
+    # The notebook example: nothing runs on opening; Run all marks the candidate.
+    open_page(page, f"{app.url}/connections")
+    page.get_by_role("button", name="Open sample database").click()
+    chooser().get_by_role(
+        "button", name="Open Tonal component — Python notebook"
+    ).click()
+    kernel = page.get_by_role("status").filter(has_text="Kernel")
+    expect(kernel).to_have_text("Kernel: not started")
+    # The Markdown cell is shown formatted (its editor is closed).
+    expect(
+        page.get_by_role("heading", name="Candidate tonal components")
+    ).to_be_visible()
+    expect(page.locator(".nicegui-markdown").first).to_contain_text(
+        "This is a screening aid."
+    )
+    page.get_by_role("button", name="Run all").click()
+    expect(page.get_by_text("1000 Hz: +6.0 dB and +5.0 dB")).to_be_visible(timeout=60_000)
+    expect(page.get_by_text("Published: Tonal screening")).to_be_visible()
+    expect(page.locator(".nicegui-echart canvas").first).to_be_visible()
+    expect(kernel).to_have_text("Kernel: idle")
+
+    # A second click reuses the same copy and registration.
+    open_page(page, f"{app.url}/connections")
+    page.get_by_role("button", name="Open sample database").click()
+    expect(chooser()).to_be_visible()
+    expect(page.get_by_text("was copied to your data folder")).to_have_count(0)
+    expect(page.get_by_text("DBVisual Demo", exact=True)).to_have_count(1)
+
+
+def app_sqlite(path: Path, statement: str) -> list[tuple]:
+    connection = sqlite3.connect(path)
+    try:
+        return connection.execute(statement).fetchall()
+    finally:
+        connection.close()
+
+
 CHECKS: list[Callable] = [
     check_form_time_fields_save_and_persist,
     check_form_real_conflict_keeps_the_draft,
@@ -898,6 +1023,7 @@ CHECKS: list[Callable] = [
     check_analysis_exports_the_rows_shown,
     check_saved_analysis_restores_its_view,
     check_notebook_runs_cells_and_reviews_a_write,
+    check_sample_database_examples_open_and_run,
 ]
 
 

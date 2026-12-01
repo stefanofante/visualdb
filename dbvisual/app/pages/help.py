@@ -69,6 +69,7 @@ _NAV = """
   <a href="#install">Install DBVisual</a>
   <a href="#run">Open the app</a>
   <a href="#create-db">Create a database</a>
+  <a href="#sample">Try the sample database</a>
   <a href="#sqlite">Open a database file</a>
   <a href="#csv">Import a CSV file</a>
   <a href="#overview">Overview</a>
@@ -134,6 +135,43 @@ If you opened <code>/help</code> directly, it takes you to Connections.</p>
   Your new connection appears in the list.
   From <strong>Database</strong> you can create a table or import a CSV.</li>
 </ol>
+<h3 id="sample">Try the sample database</h3>
+<ol>
+  <li>In <strong>Connections</strong>, click <strong>Open sample database</strong>.
+  The first time, DBVisual copies <code>DBVisual_Demo.sqlite</code> into your data
+  folder and saves a connection named <strong>DBVisual Demo</strong>. No internet
+  connection is needed.</li>
+  <li>Choose an example. <strong>Open</strong> shows its chart or notebook;
+  <strong>Show data</strong> opens the sheet with its rows.</li>
+  <li>The copy is yours: edit it freely. Clicking the button again opens the
+  same copy, with your changes. The examples are also listed under
+  <strong>Applications → DBVisual Demo</strong>.</li>
+</ol>
+<table>
+  <tr><th>Example</th><th>What it shows</th></tr>
+  <tr><td>Measured T20</td><td>Mean reverberation time by third-octave band,
+  before and after treatment, on a logarithmic frequency axis. Error bars are
+  the sample deviation of three replicates; with one replicate there is no bar.
+  Synthetic data.</td></tr>
+  <tr><td>Room treatment — SQLite formulas</td><td>Predicted reverberation time
+  of a room from its surfaces and absorption coefficients, with two target
+  curves. The formulas are under <strong>Analyze → Formulas</strong> and can be
+  edited. Change a coefficient in <strong>Show data</strong> and the chart
+  follows. Numbers from the supplied workbook.</td></tr>
+  <tr><td>Optical filters and calibration</td><td>Percent transmittance from
+  incident and transmitted power, <strong>Vary an input</strong> on the incident
+  power, a reading with no incident power shown as invalid, and a calibration
+  line with uncertainties on both axes. Synthetic data.</td></tr>
+  <tr><td>Portfolio</td><td>Allocation of fictional EUR holdings at a valuation
+  date, using the latest price at or before that date; an instrument without a
+  price yet is left out and named. A price history with a moving average.
+  Synthetic data, not real securities.</td></tr>
+  <tr><td>Tonal component — Python notebook</td><td>A <a href="#notebooks">notebook</a>
+  that compares each third-octave band with both neighbours and marks bands at
+  least 5 dB above each. A screening aid only: it assigns no penalty. Synthetic
+  data.</td></tr>
+</table>
+
 <h3 id="sqlite">Open a database file</h3>
 <ol>
   <li>Save the database in a folder you can write to, such as a DBVisual folder
@@ -219,6 +257,8 @@ with the definition. The underlying database tables stay in place.</p>
 to.</p>
 <h3>Buttons and controls</h3>
 <ul>
+  <li><a href="#sample">Open sample database</a> sets up an editable copy of
+  the sample database and lists its examples.</li>
   <li><a href="#create-db">Create database</a> creates an empty SQLite or DuckDB file
   and saves its connection.</li>
   <li><span class="hlp-btn">New connection</span> - opens the connection dialog

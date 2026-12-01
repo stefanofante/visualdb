@@ -113,6 +113,16 @@ Use that entry as the GitHub release notes. Published changelogs contain version
   column filters or row limit applied.
 - The report chart builder with its **Generate** button is replaced by Analyze.
 
+### Sample database
+
+- **Open sample database** on Connections sets up an editable copy of
+  `DBVisual_Demo.sqlite`, its connection and five examples, offline. Later
+  clicks reopen the same copy with your changes.
+- Each example has **Open** and **Show data**: measured T20, room treatment
+  with editable formulas, optical filters and calibration, a portfolio, and a
+  notebook that screens spectra for candidate tonal components. Synthetic data
+  and the workbook-derived case are labelled.
+
 ### Notebooks
 
 - **Notebook** in the menu opens local Python notebooks with Python and Markdown

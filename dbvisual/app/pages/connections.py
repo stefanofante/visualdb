@@ -20,6 +20,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from dbvisual.app.components.common import confirm, icon_button
 from dbvisual.app.components.database_picker import choose_database_file
+from dbvisual.app.components.demo_chooser import sample_database_button
 from dbvisual.app.connection_profiles import (
     ProfileError,
     create_profile,
@@ -478,6 +479,7 @@ def connections_page() -> None:
         with ui.row().classes("w-full items-center justify-between"):
             ui.label("Connections").classes("text-2xl font-bold")
             with ui.row().classes("items-center gap-2"):
+                sample_database_button(lambda: refresh())
                 ui.button(
                     "Create database",
                     icon="create_new_folder",

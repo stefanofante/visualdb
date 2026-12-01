@@ -400,6 +400,39 @@ notebook runs no cell.
   key is used for selections and pinned labels only while every row has a
   complete, distinct key.
 
+### Sample database (LA-11, LA-14)
+
+- `DBVisual_Demo.sqlite` is written by `python -m dbvisual.demo.build` from
+  fixed rules and from `docs/examples/reverberation-room.json`, and shipped in
+  the package. A test rebuilds it and compares it with the shipped file.
+- **Open sample database** copies it to `demo/` in the user data folder on
+  first use, registers the connection **DBVisual Demo**, saves the examples
+  under the application **DBVisual Demo** and stores the notebook **Tonal
+  component**. The copy is written under a temporary name and renamed; an
+  existing copy, definition or notebook is never replaced; a file lock makes
+  concurrent attempts run one after the other. A setup interrupted at any
+  point is completed by the next click.
+- `demo_dataset` in the database labels each dataset `synthetic` or
+  `workbook`, and the chooser shows that label.
+- SQL does joins and sums only, in the keyed views `rt_fixed`, `rt_prediction`
+  and `rt_level_at_distance`. Every formula of the worked example is a
+  calculated column of a saved analysis, visible and editable under
+  **Analyze → Formulas**: absorption `area × alpha`, total absorption, T60,
+  both target curves, the residual, the workbook's “S*A” diagnostic, the mean
+  coefficient, the room constant, the level at a distance, the −6 dB reference
+  and the pressure and power conversion. No SQLite math function is used.
+- The workbook diagnostic `0.16 × V / (T60 − target)` is computed for every
+  band and labelled as such; the reference values cover the first two bands. A
+  zero residual gives an invalid row.
+- Portfolio: the holding in force and the price in force at the valuation date
+  are, for each instrument, the most recent row dated at or before it. An
+  instrument without such a price has an empty value; the chart leaves it out
+  and names it.
+- Tonal notebook: levels have one decimal, so each difference is rounded to one
+  decimal before it is compared with 5 dB. The report lists every catalogue
+  band for every measurement, with an empty level where none was measured, so
+  a missing neighbour is seen as missing.
+
 ### Design and numerical references
 
 - [Microsoft Excel chart labels](https://support.microsoft.com/en-us/office/edit-titles-or-data-labels-in-a-chart) and [error bars](https://support.microsoft.com/en-us/office/add-change-or-remove-error-bars-in-a-chart).
