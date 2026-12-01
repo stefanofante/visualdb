@@ -1,0 +1,265 @@
+"""Hosts a live analysis in an editor page: the Analyze button and its layouts.
+
+The same host is used by the Sheet and the Report page, so both get the same
+three presentations of one live analysis (LA-01):
+
+* **beside the data** on a wide window - the panel shares the row with the grid;
+* **the available page** on a small window - the data is hidden while the panel
+  is open and **Back to data** returns to it;
+* **another window** - a native window in the desktop application, a browser tab
+  in web mode. It is a different client subscribed to the same session.
+
+Opening, closing or detaching the panel never touches the editor: its draft, its
+selection and its filters stay as they are. The session ends when the editor
+page goes away; detached views then say that the live link ended.
+"""
+
+from __future__ import annotations
+
+import multiprocessing
+from collections.abc import Callable
+from contextlib import contextmanager
+from typing import Any
+
+from nicegui import app, ui
+
+from dbvisual.app.analysis.model import AnalysisSpec
+from dbvisual.app.analysis.persist import delete_analysis, save_analysis, saved_analyses
+from dbvisual.app.analysis.session import AnalysisSession
+from dbvisual.app.analysis.sources import default_analysis
+from dbvisual.app.components.analysis_view import AnalysisView
+from dbvisual.app.components.common import confirm
+from dbvisual.app.identity import get_identity
+from dbvisual.app.state import get_state
+from dbvisual.core.rowstream import Rows
+
+_CSS = """
+.dbv-split { display: flex; gap: 1rem; width: 100%; align-items: flex-start; }
+.dbv-split > .dbv-data { flex: 1 1 52%; min-width: 0; }
+.dbv-split > .dbv-analysis { flex: 1 1 48%; min-width: 0; }
+.dbv-split:not(.analysing) > .dbv-analysis { display: none; }
+.dbv-split .dbv-back { display: none; }
+/* Small window: the analysis takes the page and offers the way back. */
+@media (max-width: 1100px) {
+  .dbv-split.analysing > .dbv-data { display: none; }
+  .dbv-split .dbv-back { display: inline-flex; }
+}
+"""
+
+
+def _native_window(url: str, title: str) -> None:
+    """Entry point of the process that shows a detached native window."""
+    import webview
+
+    webview.create_window(title, url, width=1100, height=780)
+    webview.start()
+
+
+def open_detached(path: str, title: str) -> None:
+    """Show ``path`` in another window: native on the desktop, a tab in web mode."""
+    if app.native.main_window is None:
+        ui.navigate.to(path, new_tab=True)
+        return
+    base = next(iter(app.urls), None)
+    if base is None:
+        ui.notify(
+            "The application address is not known yet. Try again.", type="warning"
+        )
+        return
+    # A separate process owns the extra window: it can be moved to another
+    # monitor and closed without affecting the main window.
+    multiprocessing.Process(
+        target=_native_window, args=(f"{base}{path}", title), daemon=True
+    ).start()
+
+
+class AnalysisHost:
+    """One editor's analysis: session, panel, saved analyses and windows."""
+
+    def __init__(
+        self,
+        definition: dict[str, Any],
+        source: Any,
+        on_data: Callable[[AnalysisSession], Any] | None = None,
+    ) -> None:
+        self.definition = definition
+        self.source = source
+        # Called with the session after each revision, so an editor whose grid
+        # shows the same rows (a report) can follow rereads.
+        self._on_data = on_data
+        self.session: AnalysisSession | None = None
+        self._view: AnalysisView | None = None
+        self._split: ui.element | None = None
+        self._panel: ui.element | None = None
+        ui.add_css(_CSS)
+        ui.context.client.on_delete(self.close)
+
+    # -- placement in the page ------------------------------------------------
+
+    def button(self) -> None:
+        """The visible **Analyze** button, with the saved analyses in its menu."""
+        with ui.dropdown_button(
+            "Analyze", icon="query_stats", split=True, on_click=lambda: self.open()
+        ).props("outline") as self._button:
+            self._menu = ui.column().classes("gap-0 min-w-[220px]")
+        self._button.on("before-show", lambda: self._render_menu())
+        self._render_menu()
+
+    def _render_menu(self) -> None:
+        self._menu.clear()
+        with self._menu:
+            saved = saved_analyses(get_state(), self.definition["id"])
+            for analysis in saved:
+                with ui.row().classes(
+                    "w-full items-center justify-between no-wrap px-2"
+                ):
+                    ui.button(
+                        analysis.name,
+                        on_click=lambda a=analysis: self.open(a),
+                    ).props("flat no-caps align=left").classes("grow")
+                    ui.button(
+                        icon="delete", on_click=lambda a=analysis: self._delete(a)
+                    ).props(
+                        f'flat dense size=sm color=negative aria-label="Delete analysis {analysis.name}"'
+                    )
+            if not saved:
+                ui.label("No saved analyses yet.").classes("text-sm text-gray-500 p-2")
+            ui.separator()
+            ui.button(
+                "New analysis", icon="add", on_click=lambda: self.open(new=True)
+            ).props("flat no-caps")
+
+    @contextmanager
+    def layout(self):
+        """Wrap the editor's data area; the analysis panel is placed beside it."""
+        with ui.element("div").classes("dbv-split") as self._split:
+            with ui.column().classes("dbv-data gap-2"):
+                yield
+            self._panel = ui.column().classes("dbv-analysis gap-2")
+
+    # -- session --------------------------------------------------------------
+
+    def _new_name(self) -> str:
+        taken = {a.name for a in saved_analyses(get_state(), self.definition["id"])}
+        number = 1
+        while f"Analysis {number}" in taken:
+            number += 1
+        return f"Analysis {number}"
+
+    async def open(
+        self, analysis: AnalysisSpec | None = None, new: bool = False
+    ) -> None:
+        """Open the panel on ``analysis`` (a saved one), or on the current one."""
+        if analysis is not None and not analysis.editable:
+            ui.notify(
+                "This analysis was saved by a newer version of DBVisual and cannot "
+                "be opened here.",
+                type="warning",
+            )
+            return
+        replace = analysis is not None or new
+        if self.session is not None and replace:
+            if self.session.dirty and not await confirm(
+                "Open another analysis?",
+                f"The changes to “{self.session.analysis.name}” are not saved.",
+                "Discard changes",
+            ):
+                return
+            self.session.end("Another analysis was opened.")
+            self.session = None
+        if self.session is None:
+            chosen = analysis.model_copy(deep=True) if analysis else None
+            if chosen is None and not new:
+                saved = saved_analyses(get_state(), self.definition["id"])
+                chosen = next(
+                    (a.model_copy(deep=True) for a in saved if a.editable), None
+                )
+            self.session = AnalysisSession(
+                self.source,
+                chosen or AnalysisSpec(name=self._new_name()),
+                get_identity(),
+            )
+            if self._on_data is not None:
+                self.session.subscribe(self._on_data)
+            await self.session.refresh()
+            if chosen is None and self.session.committed is not None:
+                self._suggest(self.session.committed)
+                await self.session.touch()
+        self._show_panel()
+
+    def _suggest(self, rows: Rows) -> None:
+        """Give a brand-new analysis a first chart from the data it found."""
+        suggestion = default_analysis(
+            rows, self.source.key_fields, self.session.analysis.name
+        )
+        self.session.analysis.chart = suggestion.chart
+
+    def _show_panel(self) -> None:
+        if self._panel is None or self._split is None or self.session is None:
+            return
+        self._panel.clear()
+        with self._panel:
+            self._view = AnalysisView(
+                self.session,
+                on_save=self._save,
+                on_open_window=self._open_window,
+                on_close=self.hide,
+            )
+        self._split.classes(add="analysing")
+
+    def hide(self) -> None:
+        """Close the panel; the editor, its draft and the session are untouched."""
+        if self._split is not None:
+            self._split.classes(remove="analysing")
+        if self._view is not None:
+            self._view._unsubscribe()
+            self._view = None
+        if self._panel is not None:
+            self._panel.clear()
+
+    def _open_window(self) -> None:
+        if self.session is not None:
+            open_detached(
+                f"/analysis/{self.session.id}",
+                f"{self.session.analysis.name} — {self.source.title}",
+            )
+
+    def _save(self) -> str | None:
+        if self.session is None:
+            return "There is no analysis to save."
+        return save_analysis(get_state(), self.definition, self.session.analysis)
+
+    async def _delete(self, analysis: AnalysisSpec) -> None:
+        if not await confirm(
+            f"Delete analysis “{analysis.name}”?",
+            "Its chart, calculated columns and settings are removed. Your data stays.",
+            "Delete",
+        ):
+            return
+        problem = delete_analysis(get_state(), self.definition, analysis.id)
+        if problem:
+            ui.notify(problem, type="negative")
+            return
+        if self.session is not None and self.session.analysis.id == analysis.id:
+            self.hide()
+            self.session.end("The analysis was deleted.")
+            self.session = None
+        self._render_menu()
+
+    # -- called by the editor -------------------------------------------------
+
+    def changed(self, reload: bool = False) -> None:
+        """The editor changed: recompute, or reread when the query itself changed."""
+        if self.session is not None and not self.session.ended:
+            self.session.request(reload=reload)
+
+    def close(self) -> None:
+        """The editor page is gone: end the live link."""
+        if self.session is not None:
+            self.session.end()
+            self.session = None
+
+
+def register_shutdown(callback: Callable[[], None]) -> None:
+    """Run ``callback`` when the application stops (ends every live session)."""
+    app.on_shutdown(callback)

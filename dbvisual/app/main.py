@@ -15,6 +15,7 @@ from nicegui import app, ui
 
 from dbvisual.app import state as app_state
 from dbvisual.app.pages import about as _about  # noqa: F401
+from dbvisual.app.pages import analysis as _analysis  # noqa: F401
 
 # Importing the page modules registers their routes with NiceGUI.
 from dbvisual.app.pages import applications as _applications  # noqa: F401
@@ -54,6 +55,13 @@ def _flush_webhooks() -> None:
         state.webhooks.close()
 
 
+def _end_analyses() -> None:
+    """Stop every live analysis (timers, pending reads) before exiting."""
+    from dbvisual.app.analysis.session import end_all
+
+    end_all("DBVisual is closing.")
+
+
 def run(
     mode: Mode = "desktop",
     host: str = "127.0.0.1",
@@ -69,6 +77,7 @@ def run(
         raise ValueError("DBVisual web mode requires a loopback address.")
     bootstrap()
     app.on_shutdown(_flush_webhooks)
+    app.on_shutdown(_end_analyses)
     common = {
         "title": "dbvisual",
         "reload": reload,

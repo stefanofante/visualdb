@@ -53,6 +53,10 @@ def init_state(
 
     clear_dispatchers()
     register_dispatcher(webhooks.handle_event)
+    # Live analyses reread after every commit made in this application.
+    from dbvisual.app.analysis.session import _on_commit
+
+    register_dispatcher(_on_commit)
     return _state
 
 

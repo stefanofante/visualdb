@@ -1,0 +1,345 @@
+"""The live link between an editor and its analysis views (LA-01, LA-03).
+
+An :class:`AnalysisSession` belongs to one open Sheet or Report. The editor is
+its *source*: it supplies the committed rows, its unsaved draft and the view the
+user set (search, grid filters, sort, selection). Any number of *views* - the
+panel beside the grid, the full-page layout, a detached window or tab, which is
+a different browser client - subscribe to the session and all show the same
+revision.
+
+Generations
+    Every computed result takes the next generation number and is published
+    only if that number is still the latest when it is ready. Rereads are
+    numbered separately: a slow query can never replace the rows of a later
+    one, while an edit made during a reread does not discard the rows that
+    reread brings. Requests do not pile up: a superseded one is simply dropped.
+
+Freshness
+    * a change in the editor (edit, filter, sort, selection, discard) recomputes
+      from the rows already loaded: no query;
+    * a commit made in this application notifies every session at once;
+    * changes made elsewhere (another DBVisual, any SQL client) are found by
+      rereading the committed result every ``refresh_seconds``. The interval is
+      per analysis; the time of the last successful reread is shown;
+    * a failed reread marks the session *stale* and is retried at the next tick.
+
+Lifetime
+    The reread timer runs only while a view is subscribed. Closing the editor
+    ends the session: detached views are told that the live link ended, and
+    nothing is left running. A session is bound to the identity it was opened
+    under and ends when that identity changes.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import secrets
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Protocol
+
+from nicegui import background_tasks, core, run
+
+from dbvisual.app.analysis.charts import Plot, build_plot
+from dbvisual.app.analysis.dataset import Draft, Revision, ViewState, build_revision
+from dbvisual.app.analysis.model import AnalysisSpec
+from dbvisual.app.analysis.stats import GroupSummary, summarize_revision
+from dbvisual.core.events import CrudEvent, register_dispatcher
+from dbvisual.core.rowstream import Cancelled, CancelToken, Rows
+
+logger = logging.getLogger("dbvisual.analysis")
+
+# Results larger than this are built in a worker thread to keep the UI moving.
+_BUILD_IN_THREAD_ABOVE = 5000
+
+
+class Source(Protocol):
+    """What an editor provides to its analysis session."""
+
+    title: str
+    kind: str  # "sheet" or "report"
+    definition_id: int
+    back_url: str
+    key_fields: list[str]
+
+    def load(self, cancel: CancelToken) -> Rows:
+        """Committed rows of the whole filtered query (worker thread)."""
+
+    def draft(self) -> Draft:
+        """The editor's unsaved changes (UI thread)."""
+
+    def view_state(self) -> ViewState:
+        """Search, grid filters, sort, selection and page (UI thread)."""
+
+    def units(self) -> dict[str, str]:
+        """Units of the source fields, when the editor knows them."""
+
+    def row_formulas(self, row: dict[str, Any]) -> None:
+        """Fill fields the editor computes itself (no-op for most editors)."""
+
+
+@dataclass
+class Snapshot:
+    """Everything a view needs to draw, computed from one revision."""
+
+    revision: Revision
+    plot: Plot
+    statistics: list[GroupSummary]
+    taken_at: datetime = field(default_factory=datetime.now)
+
+
+class AnalysisSession:
+    """One live analysis shared by an editor and its views."""
+
+    def __init__(
+        self, source: Source, analysis: AnalysisSpec, identity: str = ""
+    ) -> None:
+        self.id = secrets.token_urlsafe(16)  # unguessable: it opens the detached view
+        self.source = source
+        self.analysis = analysis
+        self.identity = identity
+        self.generation = 0  # of the computed result (revision, plot, statistics)
+        self._reads = 0  # of the committed rows: only the latest reread is kept
+        self.committed: Rows | None = None
+        self.snapshot: Snapshot | None = None
+        self.stale_reason = ""  # non-empty: the last reread failed
+        self.last_refresh: datetime | None = None
+        self.loading = False
+        self.ended = False
+        self._views: list[Callable[[AnalysisSession], Any]] = []
+        self._timer: asyncio.Task | None = None
+        self._cancel: CancelToken | None = None
+        self.dirty = False  # the analysis settings differ from the saved ones
+        _sessions[self.id] = self
+
+    # -- views ----------------------------------------------------------------
+
+    def subscribe(self, view: Callable[[AnalysisSession], Any]) -> Callable[[], None]:
+        """Register a view; returns the function that unsubscribes it."""
+        self._views.append(view)
+        self._schedule_timer()
+
+        def unsubscribe() -> None:
+            if view in self._views:
+                self._views.remove(view)
+            if not self._views:
+                self._stop_timer()
+
+        return unsubscribe
+
+    @property
+    def subscribers(self) -> int:
+        return len(self._views)
+
+    def _publish(self) -> None:
+        for view in list(self._views):
+            try:
+                view(self)
+            except Exception:
+                # A view whose page is gone must not block the others.
+                logger.exception("An analysis view failed to update")
+
+    # -- computing ------------------------------------------------------------
+
+    def _view_state(self) -> ViewState:
+        state = self.source.view_state()
+        return ViewState(
+            search=state.search,
+            column_filters=state.column_filters,
+            sort=state.sort,
+            selected_keys=state.selected_keys,
+            page_keys=state.page_keys,
+            scope=self.analysis.scope,
+        )
+
+    def _build(self, generation: int, draft: Draft, view: ViewState) -> Snapshot:
+        committed = self.committed or Rows([], [])
+        revision = build_revision(
+            committed.rows,
+            committed.fields,
+            key_fields=self.source.key_fields,
+            generation=generation,
+            draft=draft,
+            formulas=self.analysis.formulas,
+            view=view,
+            truncated=committed.truncated,
+            units=self.source.units(),
+            row_formulas=self.source.row_formulas,
+        )
+        stats = self.analysis.statistics
+        names = {f.id: f.name for f in self.analysis.formulas}
+
+        def resolve(refs) -> list[str]:
+            resolved = [r.ref if r.kind == "source" else names.get(r.ref) for r in refs]
+            return [name for name in resolved if name in revision.fields]
+
+        return Snapshot(
+            revision,
+            build_plot(revision, self.analysis),
+            summarize_revision(
+                revision,
+                resolve(stats.fields) or None,
+                resolve(stats.group_by),
+                stats.percentiles,
+            ),
+        )
+
+    async def touch(self) -> None:
+        """Recompute from the rows already loaded (an editor or settings change)."""
+        if self.ended:
+            return
+        if self.committed is None:
+            if not self.loading:
+                await self.refresh()
+            return  # the reread in progress recomputes when its rows arrive
+        self.generation += 1
+        generation = self.generation
+        draft, view = self.source.draft(), self._view_state()
+        if len(self.committed.rows) > _BUILD_IN_THREAD_ABOVE:
+            snapshot = await run.io_bound(self._build, generation, draft, view)
+        else:
+            snapshot = self._build(generation, draft, view)
+        if snapshot is not None and generation == self.generation and not self.ended:
+            self.snapshot = snapshot
+            self._publish()
+
+    async def refresh(self) -> None:
+        """Reread the committed rows, then recompute; the newest reread wins."""
+        if self.ended:
+            return
+        self._reads += 1
+        read = self._reads
+        if self._cancel is not None:
+            self._cancel.cancel()  # an older reread is no longer wanted
+        self._cancel = token = CancelToken()
+        self.loading = True
+        self._publish()
+        try:
+            rows = await run.io_bound(self.source.load, token)
+        except Cancelled:
+            return
+        except Exception as exc:
+            if read == self._reads and not self.ended:
+                self.loading = False
+                self.stale_reason = f"The data could not be reread: {exc}"
+                self._publish()
+            return
+        finally:
+            if self._cancel is token:
+                self._cancel = None
+        if rows is None or read != self._reads or self.ended:
+            return  # superseded, shutting down, or closed meanwhile
+        self.committed = rows
+        self.stale_reason = ""
+        self.last_refresh = datetime.now()
+        self.loading = False
+        await self.touch()
+
+    async def install(self, rows: Rows) -> None:
+        """Take rows the editor has just loaded itself as the committed result."""
+        if self.ended:
+            return
+        self._reads += 1  # a reread still running is older than these rows
+        if self._cancel is not None:
+            self._cancel.cancel()
+        self.committed, self.stale_reason = rows, ""
+        self.last_refresh, self.loading = datetime.now(), False
+        await self.touch()
+
+    def request(self, reload: bool = False) -> None:
+        """Schedule :meth:`touch` (or :meth:`refresh`) from synchronous code.
+
+        Safe from any thread: a commit made by the REST API or by a worker
+        thread is handed to the application's event loop. Without a running
+        application (a script, a unit test) there is no view to update and the
+        call does nothing.
+        """
+        loop = core.loop
+        if self.ended or loop is None or not loop.is_running():
+            return
+
+        def start() -> None:
+            if not self.ended:
+                background_tasks.create(self.refresh() if reload else self.touch())
+
+        try:
+            here = asyncio.get_running_loop()
+        except RuntimeError:
+            here = None
+        if here is loop:
+            start()
+        else:
+            loop.call_soon_threadsafe(start)
+
+    # -- timed rereads --------------------------------------------------------
+
+    def _schedule_timer(self) -> None:
+        if self._timer is None and not self.ended and core.is_loop_running():
+            self._timer = background_tasks.create(
+                self._poll(), name=f"analysis-{self.id}"
+            )
+
+    def _stop_timer(self) -> None:
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+
+    async def _poll(self) -> None:
+        """Reread on the analysis' interval while at least one view is open."""
+        while not self.ended and self._views:
+            seconds = self.analysis.refresh_seconds
+            await asyncio.sleep(seconds if seconds > 0 else 1)
+            if seconds <= 0 or self.ended or not self._views:
+                continue  # timed rereads are switched off; keep watching the setting
+            if self.loading:
+                continue  # the previous reread is still running: do not pile up
+            await self.refresh()
+
+    # -- end ------------------------------------------------------------------
+
+    def end(self, reason: str = "The source editor was closed.") -> None:
+        """Close the session: stop the timer, cancel reads, tell every view."""
+        if self.ended:
+            return
+        self.ended = True
+        self.stale_reason = reason
+        self._stop_timer()
+        if self._cancel is not None:
+            self._cancel.cancel()
+        self._publish()
+        self._views.clear()
+        _sessions.pop(self.id, None)
+
+
+_sessions: dict[str, AnalysisSession] = {}
+
+
+def get_session(session_id: str) -> AnalysisSession | None:
+    """The live session with this id, or ``None`` once it has ended."""
+    return _sessions.get(session_id)
+
+
+def live_sessions() -> list[AnalysisSession]:
+    return list(_sessions.values())
+
+
+def end_all(reason: str) -> None:
+    """End every session (identity change, shutdown)."""
+    for session in live_sessions():
+        session.end(reason)
+
+
+def _on_commit(_event: CrudEvent) -> None:
+    """A record was committed in this application: every live analysis rereads.
+
+    The event may concern a table another analysis joins, so all are refreshed;
+    generations make the extra requests cheap. Preview (unsaved) changes never
+    come through here: they are not CRUD events and reach no webhook.
+    """
+    for session in live_sessions():
+        session.request(reload=True)
+
+
+register_dispatcher(_on_commit)

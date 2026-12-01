@@ -24,6 +24,7 @@ from typing import Any
 
 from nicegui import ui
 
+from dbvisual.app.analysis.dataset import matches_search
 from dbvisual.app.exports import spreadsheet_csv
 from dbvisual.app.formula import FormulaError, evaluate
 from dbvisual.app.numeric import aggregate, plain_number, rounded, to_number
@@ -85,11 +86,95 @@ class SheetGrid:
         )
         self._app_id = app_id
         taken = {c.field for c in view.columns} | set(self.formulas)
+        self._listeners: list[Any] = []
+        self.filter_model: dict[str, Any] = {}  # AG Grid filter model, by field
+        self.sort_model: tuple[dict[str, Any], ...] = ()  # in sort order
+        self.selected_ids: set[str] = set()
         self._ID = _free_key("__id__", taken)
         self._ERR = _free_key("__err__", taken)
         self._NEW = _free_key("__newRow", taken)
         self._load(rows)
         self._build()
+
+    # -- view state shared with live analysis ---------------------------------
+
+    def on_change(self, callback) -> None:
+        """Call ``callback()`` after any change to the data or to the view.
+
+        Fired on a cell edit, an added, pasted or deleted row, a reload, and a
+        change of search, column filter, sort or selection.
+        """
+        self._listeners.append(callback)
+
+    def _notify(self) -> None:
+        for callback in list(self._listeners):
+            callback()
+
+    async def _on_filter_changed(self, _event: Any = None) -> None:
+        self.filter_model = await self.grid.run_grid_method("getFilterModel") or {}
+        self._notify()
+
+    async def _on_sort_changed(self, _event: Any = None) -> None:
+        state = await self.grid.run_grid_method("getColumnState") or []
+        sorted_columns = [c for c in state if c.get("sort")]
+        sorted_columns.sort(key=lambda c: c.get("sortIndex") or 0)
+        self.sort_model = tuple(
+            {"colId": c["colId"], "sort": c["sort"]} for c in sorted_columns
+        )
+        self._notify()
+
+    async def _on_selection_changed(self, _event: Any = None) -> None:
+        selected = await self.grid.get_selected_rows()
+        self.selected_ids = {r[self._ID] for r in selected if self._ID in r}
+        self._notify()
+
+    def data_fields(self, row: dict[str, Any]) -> dict[str, Any]:
+        """``row`` without the grid's bookkeeping entries."""
+        return {
+            k: v for k, v in row.items() if k not in (self._ID, self._ERR, self._NEW)
+        }
+
+    def edits(
+        self,
+    ) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+        """Unsaved changes: ``(changed values by row id, new rows, deleted originals)``.
+
+        Changed values hold only the fields that differ from the loaded row.
+        """
+        changed: dict[str, dict[str, Any]] = {}
+        for rid in self._dirty_ids:
+            row, original = self._by_id.get(rid), self._orig_by_id.get(rid, {})
+            if row is None:
+                continue
+            delta = {
+                c.field: row.get(c.field)
+                for c in self.view.columns
+                if row.get(c.field) != original.get(c.field)
+            }
+            if delta:
+                changed[rid] = delta
+        inserts = [
+            self.data_fields(r)
+            for r in self.rows
+            if r[self._ID] not in self._existing_ids
+        ]
+        return changed, inserts, list(self._deleted)
+
+    def original(self, rid: str) -> dict[str, Any]:
+        """The values row ``rid`` was loaded with."""
+        return self._orig_by_id.get(rid, {})
+
+    def loaded_rows(self) -> list[dict[str, Any]]:
+        """The page as loaded from the database (no edits), in page order."""
+        return [self._orig_by_id[rid] for rid in self._existing_order]
+
+    def selected_originals(self) -> list[dict[str, Any]]:
+        """The loaded values of the selected rows that exist in the database."""
+        return [
+            self._orig_by_id[rid]
+            for rid in self.selected_ids
+            if rid in self._orig_by_id
+        ]
 
     def _load(self, rows: list[dict[str, Any]]) -> None:
         """Take ``rows`` as the saved state of the page and reset edit tracking."""
@@ -106,8 +191,10 @@ class SheetGrid:
             self.rows.append(row)
         self._by_id: dict[str, dict[str, Any]] = {r[self._ID]: r for r in self.rows}
         self._existing_ids: set[str] = set(self._by_id)
+        self._existing_order: list[str] = [r[self._ID] for r in self.rows]
         self._dirty_ids: set[str] = set()
         self._deleted: list[dict[str, Any]] = []
+        self.selected_ids: set[str] = set()  # row ids are reassigned by a reload
 
     # -- row identity -------------------------------------------------------
 
@@ -269,6 +356,12 @@ class SheetGrid:
             }
         ).classes("w-full h-[60vh]")
         self.grid.on("cellValueChanged", self._on_cell_changed)
+        # The filter, sort and selection the user sets live in the browser.
+        # They are mirrored here so that an analysis and the exports can use
+        # exactly the rows the grid shows.
+        self.grid.on("filterChanged", self._on_filter_changed, args=["source"])
+        self.grid.on("sortChanged", self._on_sort_changed, args=["source"])
+        self.grid.on("selectionChanged", self._on_selection_changed, args=["source"])
         self._recompute_totals()
 
     def _on_search(self, text: str | None) -> None:
@@ -464,22 +557,24 @@ class SheetGrid:
     # -- totals -------------------------------------------------------------
 
     def _filtered_rows(self) -> list[dict[str, Any]]:
-        """Rows matching the active quick-filter text (case-insensitive)."""
-        text = (self._search.value or "").strip().lower()
-        if not text:
+        """Rows the grid's quick filter keeps: every typed word occurs in a cell."""
+        words = [w for w in (self._search.value or "").casefold().split() if w]
+        if not words:
             return self.rows
-        fields = self._visible_fields()
-        matches = []
-        for r in self.rows:
-            hay = " ".join(
-                "" if r.get(f) is None else str(r.get(f)) for f in fields
-            ).lower()
-            if text in hay:
-                matches.append(r)
-        return matches
+        fields = tuple(self._visible_fields())
+        return [r for r in self.rows if matches_search(r, words, fields)]
+
+    @property
+    def search_text(self) -> str:
+        return self._search.value or ""
 
     def _recompute_totals(self) -> None:
-        """Rebuild the pinned bottom row of column totals over filtered rows."""
+        """Rebuild the pinned bottom row of column totals over filtered rows.
+
+        Called after every change to the rows or the search, so it is also the
+        point where listeners (live analysis) are told.
+        """
+        self._notify()
         if not self.totals:
             return
         rows = self._filtered_rows()

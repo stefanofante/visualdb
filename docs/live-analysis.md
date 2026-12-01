@@ -251,6 +251,40 @@ where stated limit, what the requirements leave open.
   are known only when it runs, so references to query fields are accepted as
   written and resolved when the analysis opens.
 
+### Live link and windows (LA-01, LA-02, LA-03)
+
+- One live session belongs to an open Sheet or Report and ends when that editor
+  closes. The panel beside the grid, the full-page layout and a separate window
+  are views of the same session and show the same result. The address of the
+  separate view contains a random token; the view also refuses to open under a
+  local identity other than the one the session was opened with, and a change
+  of identity ends every session.
+- In the desktop application **Open in another window** starts a second native
+  window; in web mode it opens a browser tab.
+- The analysis of a sheet covers every row of the filtered query, up to the
+  report row limit (50,000), read with the same parameters and connection as
+  the sheet's page. **Current page** is the page the sheet shows. A report
+  analyses the rows it loaded, with its own row limit. When the limit cut the
+  result, the scope line says so.
+- The search box, the grid's column filters, its sort order and its selection
+  are applied to the analysed rows by the same rules as in the grid. A grouped
+  report display has no column filters or selection: the analysis then follows
+  parameters and search only.
+- Row identity is the primary key of the main table: always for a sheet, and
+  for a builder report whose query keeps that key. A custom SQL report has no
+  stable row key: it is analysed as a whole, **Selected rows** explains that
+  the query needs the key, and a pinned label is tied to the group or series
+  shown, with a note that it may not survive a reload.
+- Freshness: an editor change recomputes from the rows already read, with no
+  query; a commit made in DBVisual, REST API included, makes every open
+  analysis reread; other changes are found by a reread every `refresh_seconds`
+  (default 10, 0 = off, at most 3600), which runs only while a view is open.
+  Only the newest reread is kept and a superseded one is cancelled. A failed
+  reread keeps the previous result, marked **Stale** with the reason, and is
+  retried at the next interval.
+- A report's grid follows a reread of its analysis, keeping its column filters
+  and sort order.
+
 ### Design and numerical references
 
 - [Microsoft Excel chart labels](https://support.microsoft.com/en-us/office/edit-titles-or-data-labels-in-a-chart) and [error bars](https://support.microsoft.com/en-us/office/add-change-or-remove-error-bars-in-a-chart).

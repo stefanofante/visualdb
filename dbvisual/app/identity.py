@@ -29,6 +29,9 @@ def set_identity(email: str, data_dir: str | Path | None = None) -> None:
     editors notice the change themselves and ask to be reopened.
     """
     set_setting("current_user_email", (email or "").strip(), data_dir)
+    from dbvisual.app.analysis.session import end_all
     from dbvisual.app.sheet_service import clear_engine_cache
 
     clear_engine_cache()
+    # A live analysis keeps reading with the identity it was opened under.
+    end_all("The local identity changed.")

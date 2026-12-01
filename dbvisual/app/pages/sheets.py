@@ -12,6 +12,8 @@ from typing import Any
 
 from nicegui import ui
 
+from dbvisual.app.analysis.sources import SheetSource
+from dbvisual.app.components.analysis_host import AnalysisHost
 from dbvisual.app.components.change_review import review_changes
 from dbvisual.app.components.common import (
     application_inputs,
@@ -147,6 +149,8 @@ def sheet_editor(definition_id: int) -> None:
             ui.label(definition["name"]).classes("text-2xl font-bold")
             with ui.row().classes("gap-2"):
                 save_btn = ui.button("Save", icon="save").props("color=primary")
+                host = AnalysisHost(definition, None)
+                host.button()
                 ui.button(
                     "Views",
                     icon="bookmark",
@@ -181,6 +185,9 @@ def sheet_editor(definition_id: int) -> None:
             grid.reload(rows)
             grid_box.set_visibility(True)
             save_btn.enable()
+            # A new page, new filters or a reload after save: the analysis
+            # rereads the whole filtered query.
+            host.changed(reload=True)
 
         pager = EditorPager(
             engine,
@@ -191,7 +198,8 @@ def sheet_editor(definition_id: int) -> None:
             show_page,
             blocked=stale_identity,
         )
-        grid_box = ui.column().classes("w-full")
+        with host.layout():
+            grid_box = ui.column().classes("w-full")
         with grid_box:
             grid = SheetGrid(
                 view,
@@ -204,6 +212,11 @@ def sheet_editor(definition_id: int) -> None:
                 app_id=definition["app_id"],
             )
         guard_unsaved(has_changes)
+        host.source = SheetSource(
+            definition, engine, metadata, sheet_spec.spec, view, grid, pager
+        )
+        # Every edit, filter, sort and selection in the grid reaches the analysis.
+        grid.on_change(host.changed)
 
         grid_box.set_visibility(False)
         save_btn.disable()

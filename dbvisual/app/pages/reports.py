@@ -2,8 +2,8 @@
 
 A report is a ``kind='report'`` definition (:class:`ReportSpec`). It never writes
 to the target database. Data comes from the query builder or a read-only custom
-SQL string; results render in a read-only ``ui.aggrid`` plus an embedded
-``ui.echart`` for summary/pivot and time-series charts.
+SQL string; results render in a read-only ``ui.aggrid``. **Analyze** opens the
+live analysis of the same rows: charts, statistics and calculated columns.
 
 What an export contains
     CSV export and both snapshots write *the rows the grid is showing*: after
@@ -14,11 +14,15 @@ What an export contains
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from nicegui import run, ui
 
 from dbvisual.app.ai.ui import ai_generate_dialog, ai_settings_dialog
+from dbvisual.app.analysis.dataset import row_key
+from dbvisual.app.analysis.sources import ReportSource
+from dbvisual.app.components.analysis_host import AnalysisHost
 from dbvisual.app.components.common import (
     application_inputs,
     definition_list,
@@ -34,7 +38,6 @@ from dbvisual.app.report_service import (
     DEFAULT_REPORT_ROWS,
     REPORT_ROW_CHOICES,
     ReportSpec,
-    aggregate_summary,
     flatten_group_rows,
     full_text_filter,
     group_with_subtotals,
@@ -215,8 +218,10 @@ def report_viewer(definition_id: int) -> None:
             )
 
         status = ui.label("").props('role="status"').classes("text-sm text-gray-600")
-        grid_box = ui.column().classes("w-full")
-        chart_box = ui.column().classes("w-full")
+        source = ReportSource(definition, engine, metadata, report)
+        host = AnalysisHost(definition, source, on_data=lambda s: follow_reread(s))
+        with host.layout():
+            grid_box = ui.column().classes("w-full")
 
         def _refresh_group_fields(fields: list[str]) -> None:
             group_sel.set_options(
@@ -284,8 +289,83 @@ def report_viewer(definition_id: int) -> None:
                             {**_display_row(r), key: index_of[id(r)]} for r in rows
                         ],
                         "defaultColDef": {"flex": 1, "minWidth": 110},
+                        "rowSelection": "multiple",
                     }
                 ).classes("w-full h-[55vh]")
+            grid = state_holder["grid"]
+            # A new grid starts without filters, sort or selection.
+            source.column_filters, source.sort, source.selected_keys = (
+                {},
+                (),
+                frozenset(),
+            )
+            grid.on(
+                "filterChanged", lambda _e: grid_view_changed(grid), args=["source"]
+            )
+            grid.on("sortChanged", lambda _e: grid_view_changed(grid), args=["source"])
+            grid.on(
+                "selectionChanged", lambda _e: grid_view_changed(grid), args=["source"]
+            )
+
+        async def grid_view_changed(grid) -> None:
+            """Mirror the browser grid's filter, sort and selection for the analysis."""
+            if grid is not state_holder["grid"]:
+                return  # an event from a grid that was replaced meanwhile
+            source.column_filters = await grid.run_grid_method("getFilterModel") or {}
+            columns = [
+                c
+                for c in await grid.run_grid_method("getColumnState") or []
+                if c.get("sort")
+            ]
+            columns.sort(key=lambda c: c.get("sortIndex") or 0)
+            source.sort = tuple(
+                {"colId": c["colId"], "sort": c["sort"]} for c in columns
+            )
+            rows, key = state_holder["rows"], state_holder["row_key"]
+            source.selected_keys = frozenset(
+                k
+                for k in (
+                    row_key(rows[r[key]], source.key_fields)
+                    for r in await grid.get_selected_rows()
+                    if isinstance(r.get(key), int) and 0 <= r[key] < len(rows)
+                )
+                if k is not None
+            )
+            host.changed()
+
+        def follow_reread(session) -> None:
+            """Show rows the live analysis reread (a commit, or its timer)."""
+            committed = session.committed
+            if (
+                committed is None
+                or committed.rows is state_holder["rows"]
+                or state_holder["loading"] is not None
+            ):
+                return
+            changed = committed.rows != state_holder["rows"]
+            same_shape = committed.fields == state_holder["fields"]
+            state_holder["fields"], state_holder["rows"] = (
+                committed.fields,
+                committed.rows,
+            )
+            if not changed:
+                return
+            status.set_text(
+                f"{len(committed.rows)} rows · updated {datetime.now():%H:%M:%S}"
+            )
+            grid = state_holder["grid"]
+            if same_shape and grid is not None and not state_holder["grouped"]:
+                # Replace the rows in place: column filters, sort and scroll stay.
+                key = state_holder["row_key"]
+                shown = _current_rows()
+                index_of = {id(r): i for i, r in enumerate(committed.rows)}
+                grid.options["rowData"] = [
+                    {**_display_row(r), key: index_of[id(r)]} for r in shown
+                ]
+                grid.update()
+            else:
+                with grid_box:
+                    render(_current_rows())
 
         def render_grouped(rows: list[dict[str, Any]]) -> None:
             grid_box.clear()
@@ -310,6 +390,12 @@ def report_viewer(definition_id: int) -> None:
             col_defs += [{"field": f, "resizable": True} for f in detail_fields]
             col_defs.append({"headerName": "Count", "field": "_count", "maxWidth": 110})
             state_holder["grouped"] = True
+            # The grouped display has no column filters, sort or selection.
+            source.column_filters, source.sort, source.selected_keys = (
+                {},
+                (),
+                frozenset(),
+            )
             with grid_box:
                 state_holder["grid"] = ui.aggrid(
                     {
@@ -351,6 +437,8 @@ def report_viewer(definition_id: int) -> None:
                 status.set_text(str(exc))
                 return
             limit = int(limit_sel.value)
+            # The live analysis rereads with the same parameters and limit.
+            source.params, source.limit = values, limit
             token = CancelToken()
             state_holder["loading"] = token
             status.set_text("Loading…")
@@ -393,14 +481,20 @@ def report_viewer(definition_id: int) -> None:
                 status.classes(replace="text-sm text-gray-600")
             _refresh_group_fields(loaded.fields)
             render(_current_rows())
-            _refresh_chart_fields(loaded.fields)
+            if host.session is not None:
+                await host.session.install(loaded)
 
         def cancel_load() -> None:
             token = state_holder["loading"]
             if token is not None:
                 token.cancel()
 
-        search.on_value_change(lambda _e: render(_current_rows()))
+        def on_search() -> None:
+            source.search = search.value or ""
+            render(_current_rows())
+            host.changed()
+
+        search.on_value_change(lambda _e: on_search())
 
         def _capture_view() -> dict[str, Any]:
             return {
@@ -490,6 +584,7 @@ def report_viewer(definition_id: int) -> None:
             load_btn = ui.button("Load data", icon="play_arrow", on_click=load).props(
                 "color=primary"
             )
+            host.button()
             cancel_btn = ui.button(
                 "Cancel loading", icon="stop", on_click=cancel_load
             ).props("outline color=negative")
@@ -533,53 +628,6 @@ def report_viewer(definition_id: int) -> None:
                 "Back", icon="arrow_back", on_click=lambda: leave("/reports")
             ).props("flat")
 
-        # --- chart builder -------------------------------------------------
-        ui.separator()
-        ui.label("Chart (summary / pivot)").classes("text-lg font-semibold")
-        with ui.row().classes("items-end gap-2 flex-wrap"):
-            chart_type = ui.select(
-                {"bar": "Column", "line": "Line / time-series", "pie": "Pie"},
-                value="bar",
-                label="Type",
-            ).classes("w-40")
-            cat_sel = ui.select([], label="Category").classes("w-40")
-            ser_sel = ui.select([], label="Series (optional)", clearable=True).classes(
-                "w-40"
-            )
-            val_sel = ui.select([], label="Value").classes("w-40")
-            agg_sel = ui.select(
-                ["sum", "avg", "count", "min", "max"], value="sum", label="Aggregate"
-            ).classes("w-32")
-            ui.button(
-                "Generate", icon="insights", on_click=lambda: build_chart()
-            ).props("color=primary")
-
-        def _refresh_chart_fields(fields: list[str]) -> None:
-            for sel in (cat_sel, ser_sel, val_sel):
-                sel.set_options(
-                    fields, value=sel.value if sel.value in fields else None
-                )
-
-        def build_chart() -> None:
-            rows = _current_rows()
-            if not rows or not cat_sel.value or not val_sel.value:
-                ui.notify(
-                    "Load the data, then choose a category and a value.", type="warning"
-                )
-                return
-            summary = aggregate_summary(
-                rows,
-                category=cat_sel.value,
-                value=val_sel.value,
-                series=ser_sel.value or None,
-                agg=agg_sel.value,
-            )
-            chart_box.clear()
-            with chart_box:
-                ui.echart(_echart_option(chart_type.value, summary)).classes(
-                    "w-full h-[40vh]"
-                )
-
         # Load once the page is displayed, without delaying its first paint.
         ui.timer(0, load, once=True)
 
@@ -592,47 +640,3 @@ def _display_row(row: dict[str, Any]) -> dict[str, Any]:
     exports read the server-side rows and are unaffected.
     """
     return {key: plain_number(value) for key, value in row.items()}
-
-
-def _echart_option(chart_type: str, summary: dict[str, Any]) -> dict[str, Any]:
-    """Build an ECharts option from an aggregated summary.
-
-    This is the one place where exact totals become ``float``: a chart draws
-    magnitudes, and ECharts only understands JSON numbers.
-    """
-    categories = summary["categories"]
-    series = [
-        {"name": s["name"], "data": [float(v) for v in s["data"]]}
-        for s in summary["series"]
-    ]
-    if chart_type == "pie":
-        data = (
-            [
-                {"name": c, "value": series[0]["data"][i]}
-                for i, c in enumerate(categories)
-            ]
-            if series
-            else []
-        )
-        return {
-            "toolbox": {"feature": {"saveAsImage": {"title": "Save as image"}}},
-            "tooltip": {"trigger": "item"},
-            "legend": {"top": "bottom"},
-            "series": [{"type": "pie", "radius": "60%", "data": data}],
-        }
-    option: dict[str, Any] = {
-        # ECharts' own toolbar button: saves the chart as a PNG image.
-        "toolbox": {"feature": {"saveAsImage": {"title": "Save as image"}}},
-        "tooltip": {"trigger": "axis"},
-        "legend": {"top": "bottom"},
-        "xAxis": {"type": "category", "data": categories},
-        "yAxis": {"type": "value"},
-        "series": [{**s, "type": chart_type} for s in series],
-    }
-    if chart_type == "line":
-        # Time-series: zoom + sliding window.
-        option["dataZoom"] = [
-            {"type": "inside"},
-            {"type": "slider"},
-        ]
-    return option
