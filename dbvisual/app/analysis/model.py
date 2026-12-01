@@ -53,7 +53,9 @@ UncertaintyKind = Literal[
     "ci",  # two-sided Student-t confidence interval for the mean
 ]
 LabelMode = Literal["none", "all", "last", "extrema", "pinned"]
-LabelContent = Literal["value", "category", "percent", "field"]
+LabelContent = Literal[
+    "value", "category", "percent", "category_value_percent", "field"
+]
 
 
 def new_id(prefix: str) -> str:

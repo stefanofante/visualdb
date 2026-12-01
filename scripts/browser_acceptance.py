@@ -150,24 +150,28 @@ class App:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         self.url = f"http://127.0.0.1:{port}"
+        self._stderr = root / "server.log"
+        self._stderr_stream = self._stderr.open("w", encoding="utf-8")
         self._process = subprocess.Popen(
             [sys.executable, "-c", _LAUNCHER, str(self.data_dir), str(port)],
             cwd=REPO,
             env=dict(os.environ, BROWSER="echo"),  # do not open the user's browser
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
+            stderr=self._stderr_stream,
             text=True,
         )
         deadline = time.monotonic() + 60
         while True:
             try:
-                urllib.request.urlopen(self.url + "/about", timeout=2).close()
+                urllib.request.urlopen(self.url + "/connections", timeout=10).close()
                 break
             except OSError:
                 if self._process.poll() is not None or time.monotonic() > deadline:
+                    self._process.terminate()
+                    self._process.wait(10)
                     raise RuntimeError(
                         "The application did not start:\n"
-                        + (self._process.stderr.read() if self._process.stderr else "")
+                        + self._stderr.read_text(encoding="utf-8")
                     ) from None
                 time.sleep(0.3)
 
@@ -198,7 +202,49 @@ class App:
             self._process.wait(10)
         except subprocess.TimeoutExpired:
             self._process.kill()
+        self._stderr_stream.close()
         self._tmp.cleanup()
+
+    def restart(self, mode="web") -> None:
+        """Restart against the same user directory and database, preserving settings."""
+        self._process.terminate()
+        self._process.wait(10)
+        launcher = _LAUNCHER.replace('run(mode="web",', f'run(mode="{mode}",')
+        self._process = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                launcher,
+                str(self.data_dir),
+                self.url.rsplit(":", 1)[1],
+            ],
+            cwd=REPO,
+            env=dict(os.environ, BROWSER="echo"),
+            stdout=subprocess.DEVNULL,
+            stderr=self._stderr_stream,
+            text=True,
+        )
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            try:
+                urllib.request.urlopen(self.url + "/connections", timeout=10).close()
+                return
+            except OSError:
+                if self._process.poll() is not None:
+                    raise RuntimeError(self._stderr.read_text(encoding="utf-8"))
+                time.sleep(0.2)
+        raise RuntimeError("Restart did not complete")
+
+
+def _prepare_panel(panel):
+    """Reveal the explicit controls used by the detailed acceptance scenarios."""
+    for caption in ("Analysis settings", "Chart settings"):
+        control = panel.get_by_text(caption, exact=True)
+        control.wait_for(state="visible")
+        if not control.evaluate(
+            "el=>el.closest('.q-expansion-item').classList.contains('q-expansion-item--expanded')"
+        ):
+            control.click()
 
 
 # -- checks ------------------------------------------------------------------
@@ -378,9 +424,10 @@ def check_menu_asks_before_dropping_a_draft(app: App, page, expect) -> None:
     title = page.get_by_text("Staff form", exact=True)
     assert back.bounding_box()["y"] < title.bounding_box()["y"]
     assert back.bounding_box()["x"] <= title.bounding_box()["x"] + 2
-    assert back.bounding_box()["y"] < page.get_by_role(
-        "button", name="Save", exact=True
-    ).bounding_box()["y"]
+    assert (
+        back.bounding_box()["y"]
+        < page.get_by_role("button", name="Save", exact=True).bounding_box()["y"]
+    )
     # It asks the same question; accepting it leaves and writes nothing.
     back.click()
     expect(question).to_be_visible()
@@ -507,7 +554,9 @@ _ITALIAN_CSV = (
 )
 
 
-def check_csv_import_with_file_formats_and_a_checked_key(app: App, page, expect) -> None:
+def check_csv_import_with_file_formats_and_a_checked_key(
+    app: App, page, expect
+) -> None:
     """Review points 3 and 4: an Italian CSV, an ambiguous date, the offered key."""
 
     def upload(name: str, text: str):
@@ -519,9 +568,11 @@ def check_csv_import_with_file_formats_and_a_checked_key(app: App, page, expect)
         return dialog
 
     def chosen(dialog, label: str):
-        return dialog.locator(".q-field").filter(
-            has=page.get_by_label(label, exact=True)
-        ).locator(".q-field__native span")
+        return (
+            dialog.locator(".q-field")
+            .filter(has=page.get_by_label(label, exact=True))
+            .locator(".q-field__native span")
+        )
 
     def row(dialog, column: str):
         return dialog.get_by_role("row").filter(
@@ -634,6 +685,7 @@ def check_analysis_chart_images_and_data(app: App, page, expect) -> None:
     expect(page.get_by_text("6 rows loaded.")).to_be_visible()
     page.get_by_role("button", name="Analyze", exact=True).click()
     panel = page.locator(".dbv-analysis")
+    _prepare_panel(panel)
     expect(panel.get_by_role("status")).to_contain_text("All filtered rows · 6 rows")
     for tab in ("Charts", "Statistics", "Formulas"):
         expect(panel.get_by_role("tab", name=tab)).to_be_visible()
@@ -649,34 +701,32 @@ def check_analysis_chart_images_and_data(app: App, page, expect) -> None:
     assert png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) > 2000, len(png)
     svg = download("Image (SVG)")
     assert b"<svg" in svg[:300] and b"</svg>" in svg[-20:], svg[:80]
-    rows = list(csv.reader(download("Chart data (CSV)").decode("utf-8-sig").splitlines()))
+    rows = list(
+        csv.reader(download("Chart data (CSV)").decode("utf-8-sig").splitlines())
+    )
     assert rows[0][:3] == ["series", "x", "y"] and len(rows) > 1, rows[:2]
 
-    # The chart toolbar's own "save as image" tool works too.
-    page.wait_for_timeout(800)
-    box = chart.bounding_box()
-    saved = None
-    for inset in (25, 20, 30, 14):
-        try:
-            with page.expect_download(timeout=3000) as started:
-                chart.click(position={"x": box["width"] - inset, "y": inset})
-            saved = started.value
-            break
-        except Exception:  # noqa: S112 - try the next position
-            continue
-    assert saved is not None, "the chart's save-as-image tool was not found"
+    # Sharing uses the application's exports, which freeze essential context.
+    assert b"Staff report" in svg and b"contribute" in svg
+    evidence = Path(tempfile.gettempdir()) / "dbvisual-evidence"
+    evidence.mkdir(exist_ok=True)
+    (evidence / "chart-with-context.png").write_bytes(png)
+    (evidence / "chart-with-context.svg").write_bytes(svg)
 
 
 def _status(scope) -> object:
     return scope.get_by_role("status").filter(has_text=re.compile("rows"))
 
 
-def check_live_analysis_follows_the_editor_in_two_windows(app: App, page, expect) -> None:
+def check_live_analysis_follows_the_editor_in_two_windows(
+    app: App, page, expect
+) -> None:
     """LA-01/02/03: draft preview, discard, grid filter, external change, closed editor."""
     open_page(page, f"{app.url}/sheets/{app.ids['sheet']}")
     expect(page.get_by_text("Page 1 · 6 rows")).to_be_visible()
     page.get_by_role("button", name="Analyze", exact=True).click()
     panel = page.locator(".dbv-analysis")
+    _prepare_panel(panel)
     expect(_status(panel)).to_contain_text("All filtered rows · 6 rows")
     panel.get_by_label("Reread every (s)").fill("1")
     panel.get_by_label("Reread every (s)").press("Tab")
@@ -685,14 +735,20 @@ def check_live_analysis_follows_the_editor_in_two_windows(app: App, page, expect
     with page.context.expect_page() as opened:
         panel.get_by_role("button", name="Open in another window").click()
     other = opened.value
-    other.wait_for_function("() => window.socket !== undefined && window.socket.connected")
+    other.wait_for_function(
+        "() => window.socket !== undefined && window.socket.connected"
+    )
     expect(other.get_by_text("Live analysis of this sheet")).to_be_visible()
     expect(_status(other)).to_contain_text("All filtered rows · 6 rows")
     panel.get_by_role("tab", name="Statistics").click()
     other.get_by_role("tab", name="Statistics").click()
-    salary = lambda scope: scope.get_by_role("row").filter(  # noqa: E731
-        has=scope.get_by_role("cell", name="salary", exact=True)
-    ).first
+    salary = lambda scope: (
+        scope.get_by_role("row")
+        .filter(  # noqa: E731
+            has=scope.get_by_role("cell", name="salary", exact=True)
+        )
+        .first
+    )
 
     expect(salary(other)).to_contain_text("11,251.6")  # sum of the six salaries
 
@@ -729,12 +785,12 @@ def check_live_analysis_follows_the_editor_in_two_windows(app: App, page, expect
     # Another program changes a value, same row count: the next reread shows it.
     app.sql("update employee set salary = 1100.5 where id = 1")
     expect(salary(other)).to_contain_text("4,851.35", timeout=15_000)
-    expect(other.get_by_text(re.compile(r"Reread at \d\d:\d\d:\d\d"))).to_be_visible()
+    expect(other.get_by_text(re.compile(r"Reread at \d\d:\d\d:\d\d"))).to_have_count(1)
 
     # Closing the panel keeps the editor as it was; the other window stays live.
-    panel.get_by_role("button", name="Back to data").click(force=True) if panel.get_by_role(
-        "button", name="Back to data"
-    ).is_visible() else None
+    panel.get_by_role("button", name="Back to data").click(
+        force=True
+    ) if panel.get_by_role("button", name="Back to data").is_visible() else None
     expect(page.locator(".ag-center-cols-container .ag-row")).to_have_count(3)
 
     # The editor goes away: the detached window says that the live link ended.
@@ -838,6 +894,7 @@ def check_analysis_exports_the_rows_shown(app: App, page, expect) -> None:
 
     page.get_by_role("button", name="Analyze", exact=True).click()
     panel = page.locator(".dbv-analysis")
+    _prepare_panel(panel)
     expect(_status(panel)).to_contain_text("All filtered rows · 3 rows")
     page.get_by_role("button", name="Export rows").click()
     # Scope and count are stated before a format is chosen.
@@ -865,6 +922,7 @@ def check_analysis_exports_the_rows_shown(app: App, page, expect) -> None:
     expect(page.get_by_text("Page 1 · 6 rows")).to_be_visible()
     page.get_by_role("button", name="Analyze", exact=True).click()
     panel = page.locator(".dbv-analysis")
+    _prepare_panel(panel)
     expect(_status(panel)).to_contain_text("All filtered rows · 6 rows")
     cell = page.locator(
         '.ag-center-cols-container .ag-row[row-index="0"] .ag-cell[col-id="salary"]'
@@ -907,6 +965,7 @@ def check_saved_analysis_restores_its_view(app: App, page, expect) -> None:
 
     page.get_by_role("button", name="Analyze", exact=True).click()
     panel = page.locator(".dbv-analysis")
+    _prepare_panel(panel)
     expect(_status(panel)).to_contain_text("All filtered rows · 3 rows")
     panel.get_by_label("Analysis", exact=True).fill("Department one")
     panel.get_by_label("Analysis", exact=True).press("Tab")
@@ -1006,7 +1065,9 @@ def check_notebook_runs_cells_and_reviews_a_write(app: App, page, expect) -> Non
     expect(kernel).to_have_text("Kernel: busy")
     expect(page.get_by_text("[*]", exact=True)).to_be_visible()
     page.get_by_role("button", name="Interrupt").click()
-    expect(page.get_by_role("alert").filter(has_text="KeyboardInterrupt")).to_be_visible()
+    expect(
+        page.get_by_role("alert").filter(has_text="KeyboardInterrupt")
+    ).to_be_visible()
     expect(kernel).to_have_text("Kernel: idle")
 
     # The page stayed usable meanwhile, and variables survived the interrupt.
@@ -1031,14 +1092,16 @@ def check_notebook_runs_cells_and_reviews_a_write(app: App, page, expect) -> Non
     expect(page.get_by_text("rows: 6")).to_be_visible()
     expect(page.get_by_text("Published: Pay by person")).to_be_visible()
     expect(page.locator(".nicegui-echart canvas").first).to_be_visible()
-    expect(page.get_by_text("All filtered rows · 6 rows")).to_be_visible()
+    expect(page.get_by_text("All filtered rows · 6 rows", exact=True)).to_be_visible()
     review = page.locator(".q-card").filter(has_text="Review write to “department”")
     expect(review).to_contain_text("1 row to add, 1 row to change, 0 already stored")
     expect(review.get_by_role("cell", name="Support", exact=True)).to_be_visible()
     expect(review.get_by_role("cell", name="Helpdesk", exact=True)).to_be_visible()
     assert app.sql("select name from department where id >= 3") == [("Support",)]
     review.get_by_role("button", name="Write to database").click()
-    expect(page.get_by_text("Written to “department”: 1 added, 1 changed.")).to_be_visible()
+    expect(
+        page.get_by_text("Written to “department”: 1 added, 1 changed.")
+    ).to_be_visible()
     assert app.sql("select id, name from department where id >= 3 order by id") == [
         (3, "Helpdesk"),
         (4, "Lab"),
@@ -1073,7 +1136,9 @@ def check_notebook_runs_cells_and_reviews_a_write(app: App, page, expect) -> Non
             "buffer": json.dumps(exported).encode("utf-8"),
         }
     )
-    expect(page.get_by_text("Imported as “Pay check 2”. No cell was run.")).to_be_visible()
+    expect(
+        page.get_by_text("Imported as “Pay check 2”. No cell was run.")
+    ).to_be_visible()
     expect(page.get_by_role("button", name="Open notebook Pay check 2")).to_be_visible()
 
 
@@ -1089,30 +1154,41 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
     open_page(page, f"{app.url}/connections")
     expect(page.get_by_role("button", name="Open sample database")).to_have_count(0)
     navigation = page.get_by_role("navigation", name="Main navigation")
-    assert navigation.get_by_role("link").or_(
-        navigation.get_by_role("button")
-    ).all_inner_texts()[-1].strip().endswith("Sample database")
+    assert (
+        navigation.get_by_role("link")
+        .or_(navigation.get_by_role("button"))
+        .all_inner_texts()[-1]
+        .strip()
+        .endswith("Sample database")
+    )
     _sample_database(page)
-    expect(page.get_by_text("was copied to your data folder")).to_be_visible(timeout=30_000)
+    expect(page.get_by_text("was copied to your data folder")).to_be_visible(
+        timeout=30_000
+    )
     expect(chooser()).to_be_visible()
     assert demo.is_file()
     for title in (
         "Measured T20",
         "Room treatment — SQLite formulas",
         "Optical filters and calibration",
-        "Portfolio",
+        "Sales, costs and margins",
+        "Purchases by supplier area",
+        "Discount impact — Python notebook",
         "Tonal component — Python notebook",
     ):
         expect(chooser().get_by_text(title, exact=True)).to_be_visible()
-    expect(chooser().get_by_text("Synthetic data")).to_have_count(4)
+    expect(chooser().get_by_text("Synthetic data")).to_have_count(6)
     expect(chooser().get_by_text("From the supplied workbook")).to_have_count(1)
 
     # Room treatment: the report opens on its saved analysis, formulas included.
     chooser().get_by_role(
-        "button", name="Open Room treatment — SQLite formulas"
+        "button", name="Open analysis: Room treatment — SQLite formulas"
     ).click()
     panel = page.locator(".dbv-analysis")
-    expect(_status(panel)).to_contain_text("All filtered rows · 12 rows", timeout=30_000)
+    _prepare_panel(panel)
+    expect(_status(panel)).to_contain_text(
+        "All filtered rows · 12 rows", timeout=30_000
+    )
     expect(panel.locator(".nicegui-echart canvas").first).to_be_visible()
     panel.get_by_role("tab", name="Formulas").click()
     expect(
@@ -1126,7 +1202,9 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
         page.get_by_role("button", name="Export rows").click()
         page.get_by_role("button", name="Rows (CSV)").click()
     rows = list(csv.DictReader(Path(started.value.path()).open(encoding="utf-8-sig")))
-    row = next(r for r in rows if r["scenario"] == "initial" and float(r["centre_hz"]) == 500)
+    row = next(
+        r for r in rows if r["scenario"] == "initial" and float(r["centre_hz"]) == 500
+    )
     assert f"{float(row['t60_s']):.6g}" == "1.38966", row
     treated = next(
         r for r in rows if r["scenario"] == "treated" and float(r["centre_hz"]) == 500
@@ -1138,17 +1216,20 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
     _sample_database(page)
     expect(chooser()).to_be_visible()
     chooser().get_by_role(
-        "button", name="Show data of Room treatment — SQLite formulas"
+        "button", name="Open data: Room treatment — SQLite formulas"
     ).click()
     expect(page.get_by_text("Page 1 ·")).to_be_visible(timeout=30_000)
     page.locator(".q-btn-dropdown__arrow-container").first.click()
     page.get_by_role("button", name="Fixed absorption by band", exact=True).click()
     panel = page.locator(".dbv-analysis")
+    _prepare_panel(panel)
     expect(_status(panel)).to_contain_text("All filtered rows · 186 rows")
     panel.get_by_role("tab", name="Statistics").click()
-    total = panel.get_by_role("row").filter(
-        has=page.get_by_role("cell", name="absorption_m2", exact=True)
-    ).first
+    total = (
+        panel.get_by_role("row")
+        .filter(has=page.get_by_role("cell", name="absorption_m2", exact=True))
+        .first
+    )
     expect(total).to_contain_text("465.2235")  # sum of area x alpha, both rooms
     expect(panel.get_by_text("11.284", exact=True)).to_be_visible()  # initial, 500 Hz
     cell = page.locator(
@@ -1163,7 +1244,9 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
     expect(total).to_contain_text("468.7935")  # + 0.10 x 35.7 m2
     expect(panel.get_by_text("14.854", exact=True)).to_be_visible()  # 11.284 + 3.57
     expect(panel.get_by_text("8.881", exact=True)).to_be_visible()  # 250 Hz unchanged
-    assert app_sqlite(demo, "select alpha from rt_surface_band where surface_id=1 and band_id=3") == [(0.02,)]
+    assert app_sqlite(
+        demo, "select alpha from rt_surface_band where surface_id=1 and band_id=3"
+    ) == [(0.02,)]
     page.get_by_role("button", name="Discard edits").click()
     page.get_by_role("dialog").get_by_role("button", name="Discard changes").click()
     expect(_status(panel)).not_to_contain_text("Preview")
@@ -1174,7 +1257,7 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
     open_page(page, f"{app.url}/connections")
     _sample_database(page)
     chooser().get_by_role(
-        "button", name="Open Tonal component — Python notebook"
+        "button", name="Open notebook: Tonal component — Python notebook"
     ).click()
     kernel = page.get_by_role("status").filter(has_text="Kernel")
     expect(kernel).to_have_text("Kernel: not started")
@@ -1186,7 +1269,9 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
         "This is a screening aid."
     )
     page.get_by_role("button", name="Run all").click()
-    expect(page.get_by_text("1000 Hz: +6.0 dB and +5.0 dB")).to_be_visible(timeout=60_000)
+    expect(page.get_by_text("1000 Hz: +6.0 dB and +5.0 dB")).to_be_visible(
+        timeout=60_000
+    )
     expect(page.get_by_text("Published: Tonal screening")).to_be_visible()
     expect(page.locator(".nicegui-echart canvas").first).to_be_visible()
     expect(kernel).to_have_text("Kernel: idle")
@@ -1210,7 +1295,7 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
     page.keyboard.type("Draft")
     page.keyboard.press("Enter")
     _sample_database(page)
-    chooser().get_by_role("button", name="Open Measured T20").click()
+    chooser().get_by_role("button", name="Open analysis: Measured T20").click()
     asking = page.get_by_role("dialog").filter(has_text="Discard")
     expect(asking).to_be_visible()
     asking.get_by_role("button", name="Cancel").click()
@@ -1265,6 +1350,8 @@ def _export(app: App, page, item: str) -> Path:
         entry.click()
     target = app.data_dir / "downloads" / started.value.suggested_filename
     started.value.save_as(target)
+    page.keyboard.press("Escape")
+    entry.wait_for(state="hidden")
     return target
 
 
@@ -1286,16 +1373,21 @@ def check_scopes_agree_in_grid_statistics_chart_notebook_and_exports(
     expect(page.get_by_text("Page 1 · 50 rows.")).to_be_visible()
     page.get_by_label("First id", exact=True).fill("11")  # a typed parameter
     page.get_by_role("button", name="Apply filters").click()
-    expect(page.locator('.ag-row[row-index="0"] .ag-cell[col-id="id"]')).to_have_text("11")
+    expect(page.locator('.ag-row[row-index="0"] .ag-cell[col-id="id"]')).to_have_text(
+        "11"
+    )
     page.get_by_role("button", name="Next page").click()
     expect(page.get_by_text("Page 2 · 50 rows.")).to_be_visible()
     page.get_by_placeholder("Search...").fill("north")  # search
     level = {"level": {"filterType": "number", "type": "greaterThan", "filter": 20}}
-    shown = page.evaluate(_GRID_IDS, {"filter": level, "select": chosen})  # column filter
+    shown = page.evaluate(
+        _GRID_IDS, {"filter": level, "select": chosen}
+    )  # column filter
     assert shown == on_page_two, shown  # the grid: page 2 of the filtered query
 
     page.get_by_role("button", name="Analyze", exact=True).click()
     panel = page.locator(".dbv-analysis")
+    _prepare_panel(panel)
     expected = {
         "All filtered rows": (matching, f"All filtered rows · {len(matching)} rows"),
         "Current page": (
@@ -1314,9 +1406,11 @@ def check_scopes_agree_in_grid_statistics_chart_notebook_and_exports(
 
         # Statistics: number of rows and the sum of the level.
         panel.get_by_role("tab", name="Statistics").click()
-        row = panel.get_by_role("row").filter(
-            has=page.get_by_role("cell", name="level", exact=True)
-        ).first
+        row = (
+            panel.get_by_role("row")
+            .filter(has=page.get_by_role("cell", name="level", exact=True))
+            .first
+        )
         expect(row).to_contain_text(f"{total:,.4f}".rstrip("0").rstrip("."))
         cells = row.get_by_role("cell").all_inner_texts()
         assert cells[2] == cells[3] == str(len(ids)), (scope, cells)
@@ -1332,7 +1426,9 @@ def check_scopes_agree_in_grid_statistics_chart_notebook_and_exports(
         assert drawn == {"north": (total, len(ids))}, (scope, points)
 
         # Tabular exports: the same keys in the same order.
-        with _export(app, page, "Rows (CSV)").open(encoding="utf-8-sig", newline="") as f:
+        with _export(app, page, "Rows (CSV)").open(
+            encoding="utf-8-sig", newline=""
+        ) as f:
             table = list(csv.reader(f))
         assert [int(r[0]) for r in table[1:]] == ids, (scope, "csv")
         book = load_workbook(_export(app, page, "Snapshot (Excel)"))
@@ -1412,6 +1508,7 @@ def check_live_data_through_edit_discard_save_conflict_and_outage(
     expect(page.get_by_text("Page 1 · 6 rows.")).to_be_visible()
     page.get_by_role("button", name="Analyze", exact=True).click()
     panel = page.locator(".dbv-analysis")
+    _prepare_panel(panel)
     expect(_status(panel)).to_contain_text("All filtered rows · 6 rows")
     panel.get_by_label("Reread every (s)").fill("1")
     panel.get_by_label("Reread every (s)").press("Tab")
@@ -1510,13 +1607,14 @@ def check_layouts_keyboard_and_a_pinned_label_at_three_widths(
         expect(page.get_by_text("6 rows loaded.")).to_be_visible()
         page.get_by_role("button", name="Analyze", exact=True).click()
         panel = page.locator(".dbv-analysis")
+        _prepare_panel(panel)
         expect(_status(panel)).to_contain_text("All filtered rows · 6 rows")
         chart = panel.locator(".nicegui-echart canvas").first
         expect(chart).to_be_visible()
         grid = page.locator(".dbv-data")
         back = panel.get_by_role("button", name="Back to data")
         expect(back).to_be_visible()
-        if width <= 1100:
+        if width <= 600:
             # The analysis takes the page; the data is one button away.
             expect(grid).to_be_hidden()
         else:
@@ -1539,7 +1637,9 @@ def check_layouts_keyboard_and_a_pinned_label_at_three_widths(
             if legend.evaluate("el => el === document.activeElement"):
                 break
             page.keyboard.press("Tab")
-        assert legend.evaluate("el => el === document.activeElement"), "Legend not reachable"
+        assert legend.evaluate("el => el === document.activeElement"), (
+            "Legend not reachable"
+        )
         page.keyboard.press("Space")
         expect(legend).to_have_attribute("aria-checked", "false")
         page.wait_for_function(
@@ -1561,13 +1661,16 @@ def check_layouts_keyboard_and_a_pinned_label_at_three_widths(
         # The separate view at the same width.
         open_page(page, url)
         page.get_by_role("button", name="Analyze", exact=True).click()
+        _prepare_panel(page.locator(".dbv-analysis"))
         with page.context.expect_page() as opened:
             page.locator(".dbv-analysis").get_by_role(
                 "button", name="Open in another window"
             ).click()
         other = opened.value
         other.set_viewport_size({"width": width, "height": height})
-        other.wait_for_function("() => window.socket !== undefined && window.socket.connected")
+        other.wait_for_function(
+            "() => window.socket !== undefined && window.socket.connected"
+        )
         expect(other.get_by_text("Live analysis of this report")).to_be_visible()
         expect(other.locator(".nicegui-echart canvas").first).to_be_visible()
         assert fits(other), f"the separate view scrolls sideways at {width}px"
@@ -1579,6 +1682,7 @@ def check_layouts_keyboard_and_a_pinned_label_at_three_widths(
     open_page(page, url)
     page.get_by_role("button", name="Analyze", exact=True).click()
     panel = page.locator(".dbv-analysis")
+    _prepare_panel(panel)
     expect(_status(panel)).to_contain_text("All filtered rows · 6 rows")
     _choose(page, panel, "Value", "salary")
     chart = panel.locator(".nicegui-echart canvas").first
@@ -1604,10 +1708,15 @@ def check_layouts_keyboard_and_a_pinned_label_at_three_widths(
         }"""
     )
     chart.click(position={"x": spot[0], "y": spot[1]})
-    dialog = page.get_by_role("dialog")
+    detail = page.get_by_role("dialog").filter(has_text="Chart value details")
+    detail.get_by_role("button", name="Series settings", exact=True).click()
+    dialog = page.get_by_role("dialog").last
     dialog.get_by_role("button", name="Keep a label on this point").click()
-    expect(dialog.get_by_role("button", name="Remove the label from this point")).to_be_visible()
+    expect(
+        dialog.get_by_role("button", name="Remove the label from this point")
+    ).to_be_visible()
     dialog.get_by_role("button", name="Close").click()
+    detail.get_by_role("button", name="Close", exact=True).click()
 
     def labels() -> dict[str, str]:
         with page.expect_download() as started:
@@ -1625,7 +1734,8 @@ def check_layouts_keyboard_and_a_pinned_label_at_three_widths(
     # Filter Bob out: no label is shown, and none moves to another bar.
     page.evaluate(
         _GRID_ROWS.replace(
-            "ARG", '{"department_id": {"filterType": "number", "type": "equals", "filter": 1}}'
+            "ARG",
+            '{"department_id": {"filterType": "number", "type": "equals", "filter": 1}}',
         )
     )
     expect(_status(panel)).to_contain_text("All filtered rows · 3 rows")
@@ -1688,6 +1798,12 @@ def main() -> int:
                 failures += 1
                 print(f"FAIL {check.__name__}")
                 traceback.print_exc()
+                evidence = Path(tempfile.gettempdir()) / "dbvisual-evidence"
+                evidence.mkdir(exist_ok=True)
+                page.screenshot(path=str(evidence / f"failed-{check.__name__}.png"))
+                (evidence / f"failed-{check.__name__}.log").write_text(
+                    app._stderr.read_text(encoding="utf-8"), encoding="utf-8"
+                )
             finally:
                 context.close()
                 app.close()

@@ -32,6 +32,7 @@ from sqlalchemy import (
     Numeric,
     Time,
     String,
+    Text,
     Table,
 )
 from sqlalchemy.engine import Engine
@@ -41,7 +42,7 @@ from sqlalchemy.types import TypeEngine
 
 # Logical type -> factory producing a SQLAlchemy generic type (compiles per dialect).
 _LOGICAL_TYPES: dict[str, Any] = {
-    "text": lambda length: String(length) if length else String(),
+    "text": lambda length: String(length) if length else Text(),
     "integer": lambda length: Integer(),
     "bigint": lambda length: BigInteger(),
     "decimal": lambda length: Numeric(),  # with a length: see ``_sa_type``
@@ -153,6 +154,7 @@ def compose_create_table(dialect: Dialect, table: TableSpec) -> str:
                 primary_key=c.primary_key,
                 nullable=c.nullable and not c.primary_key,
                 autoincrement=False if dialect.name == "duckdb" else "auto",
+                quote=True if dialect.name == "duckdb" else None,
             )
             for c in table.columns
         ),

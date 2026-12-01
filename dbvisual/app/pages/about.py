@@ -5,6 +5,7 @@ from __future__ import annotations
 from nicegui import ui
 
 from dbvisual import __version__
+from dbvisual.build_info import TITLE, revision
 from dbvisual.app.diagnostics import collect, format_report
 from dbvisual.app.shell import frame
 
@@ -28,7 +29,9 @@ _CREDITS: list[tuple[str, str, str]] = [
 def about_page() -> None:
     """Render the About page with description, author, credits, license and links."""
     with frame(active="/about"):
-        ui.label("About dbvisual").classes("text-2xl font-bold")
+        ui.label(TITLE).classes("text-2xl font-bold")
+        if revision():
+            ui.label(f"Build revision {revision()}").classes("text-xs")
 
         # --- description ---------------------------------------------------
         with ui.card().classes("w-full max-w-3xl gap-2"):

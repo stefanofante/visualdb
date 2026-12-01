@@ -168,8 +168,9 @@ def _analyze(
     fmt: CsvFormat,
     keep_text: frozenset[str],
     cancel: CancelToken | None,
+    dialect: str = "sqlite",
 ) -> CsvPlan:
-    """Two streaming passes over ``records()``: types first, then keys.
+    """Streaming passes over ``records()``: types, storage fidelity, then keys.
 
     Pass 1 narrows, column by column, the types every value can be read as.
     Pass 2 converts the values of the columns that may still be a key exactly
@@ -219,11 +220,11 @@ def _analyze(
                         kinds.discard(kind)
                         continue
                     whole, fraction = parts
-                    if fraction:
+                    if fraction or "e" in value.lower():
                         has_fraction[i] = True
                         if len(fraction) > scale[i]:
                             scale[i] = len(fraction)
-                    size = len(whole) - (whole[0] == "-")
+                    size = len(whole.lstrip("-").lstrip("0"))
                     if size > digits[i]:
                         digits[i] = size
                 elif parsers[kind](value) is None:
@@ -240,7 +241,7 @@ def _analyze(
             column = ColumnSpec(
                 name=name,
                 type="decimal",
-                length=min(38, max(digits[i], 1) + scale[i]),
+                length=max(1, digits[i] + scale[i]),
                 scale=scale[i],
             )
         elif "date" in kinds:
@@ -252,6 +253,37 @@ def _analyze(
         else:
             column = ColumnSpec(name=name, type="text")
         columns.append(column)
+
+    # Decide the destination type before comparing keys. SQLite's NUMERIC binds
+    # through float and SQLAlchemy formats its readback at the declared scale.
+    # Test that very same round trip; a lossy column keeps its original text.
+    decimals = {i: c for i, c in enumerate(columns) if c.type == "decimal"}
+    for i, column in tuple(decimals.items()):
+        if column.length > 38:
+            columns[i] = ColumnSpec(name=column.name, type="text")
+            del decimals[i]
+    if dialect == "sqlite" and decimals:
+        from sqlalchemy.dialects.sqlite import dialect as sqlite_dialect
+
+        target = sqlite_dialect()
+        processors = {
+            i: Numeric(c.length, c.scale).result_processor(target, None)
+            for i, c in decimals.items()
+        }
+        for number, (_line, row) in enumerate(records()):
+            if not number:
+                continue
+            if cancel and number % _IMPORT_BATCH == 0:
+                cancel.check()
+            for i in tuple(decimals):
+                if row[i] == "":
+                    continue
+                value = convert(row[i], "decimal", fmt)
+                if processors[i](float(value)) != value:
+                    columns[i] = ColumnSpec(name=columns[i].name, type="text")
+                    del decimals[i]
+            if not decimals:
+                break
 
     # Pass 2: a key is judged on the values that will be written.
     distinct: dict[int, set[Any]] = {
@@ -290,6 +322,7 @@ def analyze_csv(
     cancel: CancelToken | None = None,
     fmt: CsvFormat = DEFAULT_FORMAT,
     keep_text: frozenset[str] | set[str] | tuple[str, ...] = (),
+    dialect: str = "sqlite",
 ) -> CsvPlan:
     """Read a CSV and return its columns, their types and its key candidates.
 
@@ -298,7 +331,9 @@ def analyze_csv(
     text whatever they look like. Raises ``ValueError`` for an empty file,
     duplicate column names or a row of the wrong length (with its number).
     """
-    return _analyze(lambda: _csv_records(text, fmt), fmt, frozenset(keep_text), cancel)
+    return _analyze(
+        lambda: _csv_records(text, fmt), fmt, frozenset(keep_text), cancel, dialect
+    )
 
 
 def _analyze_rows(header: list[str], rows: list[list[str]], fmt: CsvFormat) -> CsvPlan:
@@ -336,7 +371,7 @@ def csv_create_table_ddl(
     the ``plan`` of an earlier :func:`analyze_csv` to avoid reading the text
     again (and to use its format and its columns kept as text).
     """
-    plan = plan or analyze_csv(text)
+    plan = plan or analyze_csv(text, dialect=dialect.name)
     columns = [replace(column) for column in plan.columns]  # the plan is not modified
     if primary_key is not None:
         if primary_key not in plan.key_candidates:
@@ -371,13 +406,17 @@ def insert_csv_rows(
     format. Values are converted by the functions the analysis used; a value
     that cannot be read is reported with its row and column.
     """
-    plan = plan or analyze_csv(csv_text, cancel)
+    plan = plan or analyze_csv(csv_text, cancel, dialect=conn.dialect.name)
     fmt = plan.fmt
     table = Table(
         name,
         MetaData(),
         *(
-            Column(h, _load_type(c))
+            Column(
+                h,
+                _load_type(c, conn.dialect.name),
+                quote=True if conn.dialect.name == "duckdb" else None,
+            )
             for h, c in zip(plan.header, plan.columns, strict=True)
         ),
     )
@@ -421,9 +460,13 @@ def insert_csv_rows(
     return inserted
 
 
-def _load_type(column: ColumnSpec) -> Any:
+def _load_type(column: ColumnSpec, dialect: str = "sqlite") -> Any:
     """The SQLAlchemy type used to bind a column's values while loading."""
     if column.type == "decimal":
+        if dialect == "duckdb":
+            from dbvisual.core.duckdb_catalog import DuckDecimal
+
+            return DuckDecimal(column.length, column.scale)
         return Numeric(column.length, column.scale)
     return {
         "integer": Integer(),

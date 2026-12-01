@@ -263,11 +263,11 @@ filters, sort order, preview status and statistics.
 
 ### Sample database
 **Sample database**, the last entry of the side menu, copies `DBVisual_Demo.sqlite` into your
-data folder on first use, registers it and lists five ready-to-use examples,
-each with **Open** and **Show data**: measured T20 with replicate error bars,
+data folder on first use, registers it and lists editable examples,
+each with **Open analysis** or **Open notebook**, and **Open data**: measured T20 with replicate error bars,
 predicted reverberation time of a room with editable formulas (the numbers of a
-supplied workbook), optical transmittance and a calibration line, a fictional
-EUR portfolio valued at a date, and a notebook that screens third-octave
+supplied workbook), optical transmittance and a calibration line, sales, costs,
+gross margins and material purchases, a discount-impact notebook, and a notebook that screens third-octave
 spectra for candidate tonal components. It works offline; the copy is yours to
 edit and is kept.
 
@@ -414,13 +414,45 @@ installers, push the commit to `release` or select `release` when running the
 
 ---
 
+## Working with data
+
+Settings → **Appearance** controls **Display density** (Compact, Standard, Large)
+and **Theme** (System, Light, Dark). Compact is the default: 13 px cells and 28 px
+rows at 100% zoom. Both preferences are saved immediately; System follows OS changes.
+Hover or focus a side-menu entry to read its purpose in the bottom status bar.
+
+From **Connections → Open database**, use **View data** on a table to read and edit
+its rows without creating a saved sheet. The database stays selected when you return.
+Tables without a primary key are read-only. Configure PostgreSQL identity in
+**Settings → Identity / Row-Level Security**.
+
+Charts show source columns, per-series formulas/aggregation, units, filters and
+contributor counts. **Show chart data** displays the actual plotted values; click a
+point, slice, bar or histogram bin to inspect its input rows and exclusions. **Series
+settings** remains separate. Resize the divider to compare data and analysis; at
+800 × 600 both stay visible, and phone layouts offer Data/Analysis controls.
+
+**Sample database → Sales, costs and margins** opens editable sales, revenue by
+sales area, gross margin by product, and purchases by supplier area. January starts
+with EUR 300 North and EUR 200 South. Costs attributed to sales and purchase spending
+are separate. The **Discount impact** Python notebook explores the extra units needed
+to preserve gross margin after a discount; change discount, period or area in its
+first code cell and Run all. It publishes the inputs, result table and a horizontal
+bar chart, identifies impossible recovery, and keeps the revenue pie available.
+Upgrades add the new examples without overwriting personal edits; retired personal
+examples are kept under **Archived examples**.
+
+CSV preview uses the destination's actual types for key candidates. SQLite proposes
+text when numeric storage/readback would change a decimal; DuckDB keeps exact decimals.
+A primary key is optional. Time fractions and scientific numeric notation survive
+CSV export/reimport with the same format options.
+
 ## Full specification
 
 The authoritative specification lives in [docs/spec.md](docs/spec.md).
 [Live analysis, notebooks and the sample database](docs/live-analysis.md) lists
 the requirements LA-01 to LA-14 delivered in 1.2.2.0 and the decisions taken
-while implementing them; the [plan](docs/plans/live-analysis.md) holds the
-acceptance checks. The checks still to be made on installed packages are listed
+while implementing them, including the acceptance contracts. The checks still to be made on installed packages are listed
 in [packaging](docs/packaging.md#installed-product-acceptance).
 
 ---

@@ -178,7 +178,9 @@ async def test_snapshots_say_what_the_rows_are(app_loop, tmp_path) -> None:
     document = write_html(frozen, tmp_path).read_text(encoding="utf-8")
     for label, text in frozen.details:
         assert f"<th>{label}</th>" in document
-        assert text.replace(">", "&gt;") in document
+        from html import escape
+
+        assert escape(text) in document
 
 
 @pytest.mark.anyio

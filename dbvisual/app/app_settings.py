@@ -110,3 +110,26 @@ def set_startup_mode(mode: str, dir_override: str | Path | None = None) -> None:
     set_setting(
         "startup_mode", mode if mode in ("desktop", "web") else "desktop", dir_override
     )
+
+
+def get_appearance(dir_override: str | Path | None = None) -> dict[str, str]:
+    settings = load_settings(dir_override)
+    return {
+        key: settings.get(key) if settings.get(key) in choices else default
+        for key, choices, default in (
+            ("display_density", ("compact", "standard", "large"), "compact"),
+            ("theme", ("system", "light", "dark"), "system"),
+        )
+    }
+
+
+def set_appearance(
+    key: str, value: str, dir_override: str | Path | None = None
+) -> None:
+    choices = {
+        "display_density": ("compact", "standard", "large"),
+        "theme": ("system", "light", "dark"),
+    }
+    if key not in choices or value not in choices[key]:
+        raise ValueError("Unknown appearance preference")
+    set_setting(key, value, dir_override)

@@ -51,7 +51,7 @@ def database(tmp_path):
 
 def _import(engine, name: str, text: str, key: str | None = None, **options):
     """Analyse, create and load, as the Import CSV dialog does."""
-    plan = analyze_csv(text, **options)
+    plan = analyze_csv(text, dialect=engine.dialect.name, **options)
     sql, _header = csv_create_table_ddl(
         engine.dialect, name, text, primary_key=key, plan=plan
     )
@@ -347,8 +347,9 @@ def test_numbers_are_read_only_when_they_would_come_back_as_written() -> None:
     assert str(parse_decimal("12,50", ITALIAN)) == "12.50"
     assert parse_decimal("-0,5", ITALIAN) == Decimal("-0.5")
     assert parse_decimal("7", ITALIAN) == Decimal("7")
-    for text in ("1.234,50", "12.50", "012,5", ",5", "5,", "1,2,3", "abc", "1,5e3"):
+    for text in ("1.234,50", "12.50", "012,5", ",5", "5,", "1,2,3", "abc"):
         assert parse_decimal(text, ITALIAN) is None, text
+    assert parse_decimal("1,5e3", ITALIAN) == Decimal("1500")
     assert parse_decimal("12.50", DEFAULT) == Decimal("12.50")
     assert parse_decimal("12,50", DEFAULT) is None
     assert parse_timestamp("2026-12-31 23:59:59.250", DEFAULT) == datetime(

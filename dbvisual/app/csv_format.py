@@ -85,7 +85,9 @@ _INTEGER = re.compile(r"^-?(0|[1-9]\d*)$")
 _ISO_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _SLASH_DATE = re.compile(r"^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$")
 _TIME_24 = re.compile(r"^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?$")
-_TIME_12 = re.compile(r"^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp])\.?[Mm]\.?$")
+_TIME_12 = re.compile(
+    r"^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?\s*([AaPp])\.?[Mm]\.?$"
+)
 
 
 def parse_integer(text: str) -> int | None:
@@ -98,7 +100,9 @@ def parse_integer(text: str) -> int | None:
 
 
 _DECIMAL = {
-    mark: re.compile(rf"^\s*(-?(?:0|[1-9]\d*))(?:{re.escape(mark)}(\d+))?\s*$")
+    mark: re.compile(
+        rf"^\s*(-?(?:0|[1-9]\d*))(?:{re.escape(mark)}(\d+))?([eE][+-]?\d+)?\s*$"
+    )
     for mark in DECIMALS
 }
 
@@ -113,6 +117,14 @@ def decimal_parts(text: str, fmt: CsvFormat) -> tuple[str, str] | None:
     match = _DECIMAL[fmt.decimal].match(text)
     if match is None:
         return None
+    if match.group(3):
+        # Expand exported scientific notation without rounding via Decimal context.
+        exponent = int(match.group(3)[1:])
+        if abs(exponent) > 1000:
+            return None
+        value = Decimal(text.strip().replace(fmt.decimal, "."))
+        whole, _, fraction = format(value, "f").partition(".")
+        return whole, fraction
     return match.group(1), match.group(2) or ""
 
 
@@ -162,12 +174,17 @@ def parse_time(text: str, fmt: CsvFormat) -> time | None:
         match = _TIME_12.match(text)
         if not match:
             return None
-        hour, minute, second, half = match.groups()
+        hour, minute, second, fraction, half = match.groups()
         hour_number = int(hour)
         if not 1 <= hour_number <= 12:
             return None
         hour_number = hour_number % 12 + (12 if half in "Pp" else 0)
-        return time(hour_number, int(minute), int(second or 0))
+        return time(
+            hour_number,
+            int(minute),
+            int(second or 0),
+            int((fraction or "0").ljust(6, "0")),
+        )
     except ValueError:
         return None
 
@@ -266,7 +283,7 @@ def format_value(value: Any, fmt: CsvFormat) -> Any:
         return text.replace(".", fmt.decimal) if fmt.decimal != "." else text
     if isinstance(value, float):
         text = repr(value)
-        if fmt.decimal != "." and "e" not in text and "n" not in text:
+        if fmt.decimal != "." and "n" not in text:
             return text.replace(".", fmt.decimal)
         return text
     if isinstance(value, datetime):
@@ -290,8 +307,9 @@ def _format_time(value: time, fmt: CsvFormat) -> str:
     if fmt.time == "12":
         hour = value.hour % 12 or 12
         half = "PM" if value.hour >= 12 else "AM"
-        return f"{hour}:{value.minute:02d}:{value.second:02d} {half}"
-    return value.isoformat(timespec="seconds")
+        fraction = f".{value.microsecond:06d}" if value.microsecond else ""
+        return f"{hour}:{value.minute:02d}:{value.second:02d}{fraction} {half}"
+    return value.isoformat(timespec="microseconds" if value.microsecond else "seconds")
 
 
 def suggest_format(text: str) -> CsvFormat:

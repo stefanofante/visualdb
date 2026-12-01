@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import os
 import shutil
+import sqlite3
+from contextlib import closing
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
@@ -39,6 +41,7 @@ from dbvisual.app.sheet_service import resolve_saved_engine
 from dbvisual.app.state import AppState
 from dbvisual.demo.build import DATABASE_NAME
 from dbvisual.demo.examples import APPLICATION, NOTEBOOK, definitions, tonal_notebook
+from dbvisual.demo.sales import DISCOUNT_NOTEBOOK, discount_notebook, ensure_data
 
 FOLDER = "demo"
 CONNECTION = "DBVisual Demo"
@@ -122,11 +125,29 @@ def install(state: AppState, dir_override: str | Path | None = None) -> Installe
     try:
         with FileLock(str(path.parent / "setup.lock"), timeout=120):
             created = _copy_once(path)
+            with closing(sqlite3.connect(path)) as database, database:
+                database.execute("BEGIN IMMEDIATE")
+                ensure_data(database)
             connection_id = _connection(state, path)
             _engine, metadata = resolve_saved_engine(
-                state.store.get_connection(connection_id), state.secrets
+                state.store.get_connection(connection_id), state.secrets, refresh=True
             )
             app_id = state.store.get_or_create_application(APPLICATION)
+            # Old examples may contain personal changes; retain them under a
+            # clearly separate application instead of deleting the user's work.
+            retired = {"Holdings", "Allocation at a date", "Price history"}
+            for old in state.store.list_definitions(app_id):
+                if old["name"] in retired:
+                    archive_id = state.store.get_or_create_application(
+                        "Archived examples"
+                    )
+                    from sqlalchemy import text
+
+                    with state.store.engine.begin() as transaction:
+                        transaction.execute(
+                            text("UPDATE definitions SET app_id=:app WHERE id=:id"),
+                            {"app": archive_id, "id": old["id"]},
+                        )
             existing = {
                 (row["kind"], row["name"]): row["id"]
                 for row in state.store.list_definitions(app_id)
@@ -153,6 +174,12 @@ def install(state: AppState, dir_override: str | Path | None = None) -> Installe
                 save_notebook(
                     NOTEBOOK,
                     tonal_notebook(installed.definitions["tn_report"]),
+                    dir_override,
+                )
+            if not notebook_exists(DISCOUNT_NOTEBOOK, dir_override):
+                save_notebook(
+                    DISCOUNT_NOTEBOOK,
+                    discount_notebook(installed.definitions["sales_input"]),
                     dir_override,
                 )
             return installed

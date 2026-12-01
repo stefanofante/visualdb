@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+import json
 from weakref import WeakKeyDictionary
 
 from nicegui import Client, ui
@@ -51,19 +52,67 @@ def editor_title(name: str, list_route: str, list_name: str) -> ui.label:
         return ui.label(name).classes("text-2xl font-bold")
 
 
-# (label, icon, route) for each primary navigation entry.
-_NAV: list[tuple[str, str, str]] = [
-    ("Connections", "storage", "/connections"),
-    ("Database", "schema", "/schema"),
-    ("Sheet", "grid_on", "/sheets"),
-    ("Form", "dynamic_form", "/forms"),
-    ("Report", "insights", "/reports"),
-    ("Master-Detail", "account_tree", "/master-detail"),
-    ("Notebook", "terminal", "/notebooks"),
-    ("Applications", "apps", "/applications"),
-    ("Settings", "settings", "/settings"),
-    ("About", "info", "/about"),
+# (label, icon, route, help) for each primary navigation entry.
+_NAV: list[tuple[str, str, str, str]] = [
+    (
+        "Connections",
+        "storage",
+        "/connections",
+        "Open a database or manage saved connections.",
+    ),
+    (
+        "Database",
+        "schema",
+        "/schema",
+        "Explore tables, open records, and import or export data.",
+    ),
+    ("Sheet", "grid_on", "/sheets", "View and edit records in a grid."),
+    ("Form", "dynamic_form", "/forms", "View and edit one record at a time."),
+    ("Report", "insights", "/reports", "Explore query results and analyze your data."),
+    (
+        "Master-Detail",
+        "account_tree",
+        "/master-detail",
+        "Edit a record and its related detail rows together.",
+    ),
+    (
+        "Notebook",
+        "terminal",
+        "/notebooks",
+        "Run Python calculations and publish tables and charts.",
+    ),
+    (
+        "Applications",
+        "apps",
+        "/applications",
+        "Organize and open your saved sheets, forms, and reports.",
+    ),
+    (
+        "Settings",
+        "settings",
+        "/settings",
+        "Choose appearance, startup preferences, and application settings.",
+    ),
+    (
+        "About",
+        "info",
+        "/about",
+        "View the application version, license, and diagnostics.",
+    ),
 ]
+_SAMPLE_HELP = "Open editable examples and explore their data."
+
+
+def _menu_help(element, description):
+    element.props("data-menu-help=" + json.dumps(description))
+    element.on(
+        "pointerenter",
+        js_handler="e => window.dbvMenuHelp?.(e.currentTarget.dataset.menuHelp,'pointer')",
+    )
+    element.on(
+        "focusin",
+        js_handler="e => window.dbvMenuHelp?.(e.currentTarget.dataset.menuHelp,'focus')",
+    )
 
 
 @contextmanager
@@ -72,6 +121,9 @@ def frame(active: str = "") -> Iterator[None]:
 
     ``active`` is the route of the current page, used to highlight the entry.
     """
+    from dbvisual.app.appearance import install
+
+    install()
     ui.colors(primary="#2563eb")
 
     ui.add_css("""
@@ -90,6 +142,22 @@ def frame(active: str = "") -> Iterator[None]:
         }
     """)
     guide = help_dialog()
+    with (
+        ui.footer()
+        .classes("bg-gray-50 text-gray-700 border-t px-3 py-1")
+        .style("height:30px; min-height:30px")
+    ):
+        ui.label("Ready").props(
+            'id="dbv-menu-status" role="status" aria-live="polite"'
+        ).classes("text-xs truncate")
+        # A separate stable slot remains visible while contextual help changes.
+        ui.label("").props('id="dbv-operation-status" role="status"').classes("text-xs")
+    ui.add_body_html("""<script>
+    window.dbvStatus = {normal:'Ready', pointer:'', focus:'', active:'pointer'};
+    window.dbvRenderStatus=()=>{const s=window.dbvStatus; const el=document.getElementById('dbv-menu-status');if(el)el.textContent=s[s.active]||s.focus||s.pointer||s.normal;};
+    window.dbvMenuHelp=(text,kind)=>{window.dbvStatus[kind]=text;window.dbvStatus.active=kind;window.dbvRenderStatus();};
+    window.dbvRestoreMenu=()=>{window.dbvStatus.pointer='';window.dbvStatus.focus='';window.dbvRenderStatus();};
+    </script>""")
     focus_on_open = False
 
     def toggle_menu() -> None:
@@ -122,12 +190,14 @@ def frame(active: str = "") -> Iterator[None]:
 
         def close_menu() -> None:
             drawer.hide()
+            ui.run_javascript("window.dbvRestoreMenu?.()")
             ui.run_javascript(f"getHtmlElement({menu.id}).focus()")
 
         def update_menu_state() -> None:
             menu.props(f'aria-expanded="{str(bool(drawer.value)).lower()}"')
 
         drawer.on("show", focus_open_menu)
+        drawer.on("hide", js_handler="() => window.dbvRestoreMenu?.()")
         drawer.on_value_change(lambda _: update_menu_state())
         update_menu_state()
         with (
@@ -136,13 +206,21 @@ def frame(active: str = "") -> Iterator[None]:
             .classes("w-full") as nav
         ):
             nav.on("keydown.escape", close_menu)
+            nav.on(
+                "pointerleave", js_handler="() => window.dbvMenuHelp?.('','pointer')"
+            )
+            nav.on(
+                "focusout",
+                js_handler="e => { if(!e.currentTarget.contains(e.relatedTarget))window.dbvMenuHelp?.('','focus'); }",
+            )
             close_button = (
                 ui.button("Close menu", icon="close", on_click=close_menu)
                 .props("flat no-caps align=left")
                 .classes("w-full")
             )
-            for label, icon, route in _NAV:
+            for label, icon, route, description in _NAV:
                 with ui.link(target=route).classes("dbv-nav-link") as link:
+                    _menu_help(link, description)
                     # Still a real link (keyboard, context menu), but a plain
                     # click goes through the unsaved-changes guard.
                     link.on("click.prevent", lambda r=route: leave(r))
@@ -162,11 +240,13 @@ def frame(active: str = "") -> Iterator[None]:
                     ui.navigate.reload if active == "/connections" else None,
                 )
 
-            ui.button(
-                "Sample database", icon="science", on_click=sample_database
-            ).props("flat no-caps align=left").classes("w-full dbv-nav-action").tooltip(
-                "Ready-to-use examples on a database you can edit"
+            sample = (
+                ui.button("Sample database", icon="science", on_click=sample_database)
+                .props("flat no-caps align=left")
+                .classes("w-full dbv-nav-action")
+                .tooltip("Ready-to-use examples on a database you can edit")
             )
+            _menu_help(sample, _SAMPLE_HELP)
 
     with ui.column().classes("dbv-page w-full min-w-0 p-2 gap-3 sm:p-6 sm:gap-4"):
         yield

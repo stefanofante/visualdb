@@ -225,6 +225,7 @@ def test_stored_tables_and_published_results_are_reduced_to_data() -> None:
             {"output_type": "display_data", "data": {TABLE_MIME: "not a table"}},
         ]}],
     }  # fmt: skip
+
     notebook = from_ipynb(json.dumps(hostile))
 
     assert notebook.source is None  # not a sheet or report with a number
@@ -236,8 +237,30 @@ def test_stored_tables_and_published_results_are_reduced_to_data() -> None:
     assert published == {
         "name": "N", "title": "", "fields": ["x", "y"], "units": {}, "rows": [[1, 2]],
         "total": 1, "x": None, "y": ["y"], "kind": "line",
+        "input": None, "row_keys": [],
     }  # fmt: skip
     assert ":formatter" not in json.dumps(notebook.cells[0].outputs)
+
+
+def test_published_input_links_stay_aligned_when_malformed_rows_are_removed():
+    from dbvisual.notebook.document import _clean_published
+
+    result = _clean_published(
+        dict(
+            name="linked",
+            fields=["x"],
+            rows=[[1], ["bad", "shape"], [3]],
+            row_keys=[["[1]"], ["[2]"], ["[3]"]],
+            input=dict(
+                fields=["id"],
+                rows=[[1], ["bad", "shape"], [3]],
+                keys=["[1]", "[2]", "[3]"],
+            ),
+        )
+    )
+    assert result["rows"] == [[1], [3]]
+    assert result["row_keys"] == [["[1]"], ["[3]"]]
+    assert result["input"]["keys"] == ["[1]", "[3]"]
 
 
 # -- files --------------------------------------------------------------------------

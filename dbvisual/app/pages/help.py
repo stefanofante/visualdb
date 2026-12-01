@@ -105,6 +105,25 @@ _CONTENT = """
 <div class="hlp-main">
 <section id="firststeps">
 <h1>First steps</h1>
+<p><strong>Appearance:</strong> Settings offers Compact (default, 13 px cells and
+28 px rows), Standard and Large independently of System (default), Light and Dark.
+Changes apply immediately and are saved. System follows changes while the app is open.</p>
+<p><strong>Menu help:</strong> hover or focus a navigation entry to read its purpose in
+the bottom status bar. Leaving or closing the menu restores the previous message.</p>
+<p><strong>Open records:</strong> Connections → Open database selects that database.
+Choose View data on a table; no saved sheet is created. Back returns to the same
+open database. Keyless tables are read-only. PostgreSQL identity is configured in
+Settings → Identity / Row-Level Security.</p>
+<p><strong>Understand a chart:</strong> the context lists actual columns, units,
+formulas, aggregation, filters, valid contributors and exclusions. Show chart data
+opens plotted values; click a point, bar, slice or histogram bin for its source-result
+rows. Series settings is a separate command. Database links are shown only when
+available; notebook results identify the cell and published result.</p>
+<p><strong>CSV:</strong> a primary key is optional. Review the destination types:
+SQLite proposes text for decimals it could not read back exactly. DuckDB retains
+exact decimals. Fractional seconds and exported scientific notation can be reimported
+with the same CSV format. Only the latest file/options can supply the preview or DDL.</p>
+
 <p>Begin with a database file on your computer. Once connected, you can browse
 its tables, build an editable sheet or create a report.</p>
 
@@ -142,8 +161,9 @@ If you opened <code>/help</code> directly, it takes you to Connections.</p>
   The first time, DBVisual copies <code>DBVisual_Demo.sqlite</code> into your data
   folder and saves a connection named <strong>DBVisual Demo</strong>. No internet
   connection is needed.</li>
-  <li>Choose an example. <strong>Open</strong> shows its chart or notebook;
-  <strong>Show data</strong> opens the sheet with its rows.</li>
+  <li>Choose an example. <strong>Open analysis</strong> shows its chart;
+  <strong>Open notebook</strong> opens its Python notebook;
+  <strong>Open data</strong> opens the sheet with its rows.</li>
   <li>The copy is yours: edit it freely. Choosing the entry again opens the
   same copy, with your changes. The examples are also listed under
   <strong>Applications → DBVisual Demo</strong>.</li>
@@ -157,16 +177,20 @@ If you opened <code>/help</code> directly, it takes you to Connections.</p>
   <tr><td>Room treatment — SQLite formulas</td><td>Predicted reverberation time
   of a room from its surfaces and absorption coefficients, with two target
   curves. The formulas are under <strong>Analyze → Formulas</strong> and can be
-  edited. Change a coefficient in <strong>Show data</strong> and the chart
+  edited. Change a coefficient in <strong>Open data</strong> and the chart
   follows. Numbers from the supplied workbook.</td></tr>
   <tr><td>Optical filters and calibration</td><td>Percent transmittance from
   incident and transmitted power, <strong>Vary an input</strong> on the incident
   power, a reading with no incident power shown as invalid, and a calibration
   line with uncertainties on both axes. Synthetic data.</td></tr>
-  <tr><td>Portfolio</td><td>Allocation of fictional EUR holdings at a valuation
-  date, using the latest price at or before that date; an instrument without a
-  price yet is left out and named. A price history with a moving average.
-  Synthetic data, not real securities.</td></tr>
+  <tr><td>Sales, costs and margins</td><td>Sales revenue by area, production costs
+  and gross margin by product. Purchases by supplier area show separate material
+  spending. Click a slice or bar to inspect its keyed rows and formula operands.</td></tr>
+  <tr><td>Discount impact — Python notebook</td><td>Change discount, period and sales
+  area in the first code cell, then Run all. For 10 units at EUR 50 and unit cost EUR 30,
+  a 10% discount requires 14 units (+4); 20% requires 20 (+10); 40% cannot recover the
+  margin by increasing volume. Extra units keep the same weighted average price and
+  cost. Input sales, result table and chart are published together.</td></tr>
   <tr><td>Tonal component — Python notebook</td><td>A <a href="#notebooks">notebook</a>
   that compares each third-octave band with both neighbours and marks bands at
   least 5 dB above each. A screening aid only: it assigns no penalty. Synthetic
@@ -1060,6 +1084,9 @@ def help_dialog() -> ui.dialog:
 def help_page(embedded: bool = False) -> None:
     """Render the same guide in the app or at its bookmarked URL."""
     ui.add_css(_STYLE)
+    from dbvisual.app.appearance import install
+
+    install()
     ui.query(".nicegui-content").classes("p-0 gap-0")
     if not embedded:
         ui.colors(primary="#2563eb")

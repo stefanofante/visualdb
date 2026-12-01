@@ -153,10 +153,22 @@ def _review_and_execute(
 
 
 @ui.page("/schema")
-def schema_page() -> None:
+def schema_page(connection_id: int = 0) -> None:
     """The Database tab: pick a connection, browse and edit its schema."""
     state = get_state()
     conns = state.store.list_connections()
+    from dbvisual.app.app_settings import get_setting, set_setting
+
+    requested = connection_id or get_setting("open_connection_id")
+    selected_id = (
+        requested
+        if requested in {c["id"] for c in conns}
+        else (
+            conns[0]["id"]
+            if len(conns) == 1 and conns[0]["dialect"] in FILE_DIALECTS
+            else None
+        )
+    )
 
     with frame(active="/schema"):
         ui.label("Database (schema)").classes("text-2xl font-bold")
@@ -172,9 +184,7 @@ def schema_page() -> None:
                 ui.select(
                     {c["id"]: c["name"] for c in conns},
                     label="Open database",
-                    value=conns[0]["id"]
-                    if len(conns) == 1 and conns[0]["dialect"] in FILE_DIALECTS
-                    else None,
+                    value=selected_id,
                 )
                 .props('outlined options-dense behavior="menu"')
                 .classes("w-96 max-w-full")
@@ -200,6 +210,7 @@ def schema_page() -> None:
         def close_database() -> None:
             """Close the open database: release its file and clear the page."""
             conn_select.value = None  # the change handler below does the rest
+            set_setting("open_connection_id", None)
 
         def load() -> None:
             body.clear()
@@ -240,6 +251,7 @@ def schema_page() -> None:
                 tables=tables,
             )
             opened["id"] = int(cid)
+            set_setting("open_connection_id", int(cid))
             _render(engine, metadata, tables)
 
         def refresh() -> None:
@@ -270,6 +282,16 @@ def schema_page() -> None:
                     columns = get_columns(metadata, table)
                     fks = detect_foreign_keys(metadata, table)
                     with ui.expansion(table, icon="table_chart").classes("w-full"):
+                        from urllib.parse import urlencode
+
+                        url = "/sheets/0?" + urlencode(
+                            {"connection_id": ctx["conn"]["id"], "table": table}
+                        )
+                        ui.button(
+                            "View data",
+                            icon="grid_on",
+                            on_click=lambda url=url: ui.navigate.to(url),
+                        ).props("color=primary")
                         ui.aggrid(
                             {
                                 "columnDefs": [
@@ -634,28 +656,51 @@ def schema_page() -> None:
                 tname = ui.input("New table name").classes("w-full")
                 holder: dict[str, str] = {}
                 plans: dict[str, Any] = {}  # the current analysis of the uploaded text
+                generation = 0
+                upload_generation = 0
+
+                def request_key():
+                    return (
+                        holder.get("text"),
+                        chosen(),
+                        frozenset(as_text.value or []),
+                    )
 
                 async def analyse() -> None:
                     """Read the file again with the options chosen; show the result."""
+                    nonlocal generation
+                    generation += 1
+                    ticket = generation
                     plans.clear()
+                    review.disable()
+                    preview.clear()
                     text = holder.get("text")
                     if text is None:
                         return
                     try:
                         fmt = chosen()
+                        key = request_key()
                         # Streaming passes, off the UI thread for large files.
                         plan = await run.io_bound(
-                            analyze_csv, text, None, fmt, frozenset(as_text.value or [])
+                            analyze_csv,
+                            text,
+                            None,
+                            fmt,
+                            frozenset(as_text.value or []),
+                            dialect.name,
                         )
                     except ValueError as exc:
+                        if ticket != generation:
+                            return
                         problem.set_text(str(exc))
                         preview.clear()
                         key_select.set_options([no_key], value=no_key)
                         return
-                    if plan is None:  # application shutting down
+                    if plan is None or ticket != generation or key != request_key():
                         return
                     problem.set_text("")
-                    plans[text] = plan
+                    plans[key] = plan
+                    review.enable()
                     kept = [name for name in as_text.value or [] if name in plan.header]
                     as_text.set_options(plan.header, value=kept)
                     candidates = plan.key_candidates
@@ -708,12 +753,21 @@ def schema_page() -> None:
                         ).props("dense flat bordered wrap-cells").classes("w-full")
 
                 async def _on_upload(e: Any) -> None:
+                    nonlocal upload_generation, generation
+                    upload_generation += 1
+                    upload_ticket = upload_generation
+                    generation += 1
+                    review.disable()
                     holder.clear()
                     plans.clear()
                     try:
                         text = await e.file.text(encoding="utf-8-sig")
                     except UnicodeError:
+                        if upload_ticket != upload_generation:
+                            return
                         ui.notify("Use a UTF-8 encoded CSV file.", type="warning")
+                        return
+                    if upload_ticket != upload_generation:
                         return
                     holder["text"] = text
                     as_text.set_options([], value=[])
@@ -749,7 +803,10 @@ def schema_page() -> None:
                         return
                     table_name, csv_text = tname.value, holder["text"]
                     key = None if key_select.value == no_key else key_select.value
-                    plan = plans.get(csv_text)
+                    try:
+                        plan = plans.get(request_key())
+                    except ValueError:
+                        plan = None
                     if plan is None:
                         ui.notify(
                             "The file cannot be read with these options. See the "
@@ -782,7 +839,8 @@ def schema_page() -> None:
 
                 with ui.row().classes("w-full justify-end gap-2"):
                     ui.button("Cancel", on_click=dlg.close).props("flat")
-                    ui.button("Review DDL", on_click=go).props("color=primary")
+                    review = ui.button("Review DDL", on_click=go).props("color=primary")
+                    review.disable()
             dlg.open()
 
         def _diagram_dialog() -> None:

@@ -146,6 +146,7 @@ def form_editor(definition_id: int) -> None:
             view = build_view(form_spec.spec, metadata)
         except Exception as exc:
             ui.label(f"Unable to open the form: {exc}").classes("text-red-600")
+            ui.link("Identity / Row-Level Security", "/settings#identity")
             return
 
         table = get_table(metadata, form_spec.spec.main_table)

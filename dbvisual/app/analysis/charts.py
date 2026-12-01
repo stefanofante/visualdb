@@ -87,6 +87,9 @@ class Plot:
     table: list[dict[str, Any]] = field(default_factory=list)
     # (series id, caption) choices when a pie has several candidate series.
     pie_choices: list[tuple[str, str]] = field(default_factory=list)
+    # Parallel to table: exact source-result indexes, never reconstructed by value.
+    lineage: list[dict[str, Any]] = field(default_factory=list)
+    context: list[str] = field(default_factory=list)
 
 
 def field_name(ref: FieldRef | None, analysis: AnalysisSpec) -> str | None:
@@ -145,6 +148,7 @@ class _Point:
     span_note: str = ""
     n: int = 1  # observations behind this point
     row: dict[str, Any] | None = None
+    indexes: tuple[int, ...] = ()
 
 
 def _series_points(
@@ -186,6 +190,7 @@ def _series_points(
                     revision.keys[index],
                     raw_x,
                     row=row,
+                    indexes=(index,),
                 )
             )
         if skipped:
@@ -226,6 +231,7 @@ def _series_points(
             raw_x,
             n=len(numbers),
             row=revision.rows[indexes[0]],
+            indexes=tuple(indexes),
         )
         if replicate:
             stats = replicate_interval(
@@ -299,8 +305,11 @@ def _labels(
         point = points[index]
         if config.content == "category":
             text = str(point.raw_x)
-        elif config.content == "percent" and total:
+        elif config.content in ("percent", "category_value_percent") and total:
             text = f"{100 * point.y / total:.{config.decimals if config.decimals is not None else 1}f}%"
+            if config.content == "category_value_percent":
+                amount = _format(point.y, None) + (f" {unit}" if unit else "")
+                text = f"{point.raw_x}: {amount} ({text})"
         elif config.content == "field" and point.row is not None:
             text = str(point.row.get(config.field.ref if config.field else "", ""))
         else:
@@ -315,7 +324,7 @@ def _labels(
     return result
 
 
-def build_plot(revision: Revision, analysis: AnalysisSpec) -> Plot:
+def _build_plot(revision: Revision, analysis: AnalysisSpec) -> Plot:
     """Build the chart of ``analysis`` from ``revision``."""
     chart: Chart = analysis.chart
     plot = Plot()
@@ -447,6 +456,21 @@ def build_plot(revision: Revision, analysis: AnalysisSpec) -> Plot:
                     "n": point.n,
                     "key": point.key,
                     "label": labels.get(index, {}).get("formatter", ""),
+                }
+            )
+            plot.lineage.append(
+                {
+                    "series_id": f"{series.id}:{entry['name']}",
+                    "data_index": index,
+                    "field": field_name(series.y, analysis),
+                    "operation": "mean"
+                    if series.uncertainty.kind in ("sd", "sem", "ci")
+                    else (
+                        ("sum" if series.aggregate == "none" else series.aggregate)
+                        if entry["grouped"]
+                        else "value"
+                    ),
+                    "indexes": point.indexes,
                 }
             )
         option: dict[str, Any] = {
@@ -734,6 +758,16 @@ def _pie(chart: Chart, drawn: list[dict[str, Any]], plot: Plot) -> Plot:
                 "label": labels.get(index, {}).get("formatter", ""),
             }
         )
+        series = entry["series"]
+        plot.lineage.append(
+            {
+                "series_id": series.id,
+                "data_index": index,
+                "field": series.y.ref,
+                "operation": series.aggregate if series.aggregate != "none" else "sum",
+                "indexes": point.indexes,
+            }
+        )
     plot.option = {
         "title": {
             "text": chart.title,
@@ -794,6 +828,28 @@ def _histogram(revision: Revision, analysis: AnalysisSpec, plot: Plot) -> Plot:
                 "count": count,
             }
         )
+        indexes = tuple(
+            i
+            for i, c in enumerate(cells)
+            if to_number(c) is not None
+            and i not in invalid
+            and not isinstance(c, str)
+            and (
+                min(int((float(to_number(c)) - low) / width), bins - 1)
+                if high > low
+                else 0
+            )
+            == index
+        )
+        plot.lineage.append(
+            {
+                "series_id": series.id,
+                "data_index": index,
+                "field": name,
+                "operation": "count",
+                "indexes": indexes,
+            }
+        )
     plot.notes.append(
         f"{len(values)} valid value(s) in {bins} bin(s) of width {width:.6g}"
         + (f" {unit}" if unit else "")
@@ -838,4 +894,140 @@ def _histogram(revision: Revision, analysis: AnalysisSpec, plot: Plot) -> Plot:
             }
         ],
     }
+    return plot
+
+
+def build_plot(
+    revision: Revision,
+    analysis: AnalysisSpec,
+    *,
+    source: str = "",
+    parameters: dict[str, Any] | None = None,
+    view=None,
+    expressions=None,
+) -> Plot:
+    """Draw and describe a single immutable revision, including row lineage."""
+    plot = _build_plot(revision, analysis)
+    plot.option.pop("toolbox", None)  # app image exports include the frozen context
+    for point_index, point in enumerate(plot.lineage):
+        series = next(
+            (
+                s
+                for s in plot.option.get("series", [])
+                if s.get("id") == point["series_id"]
+            ),
+            None,
+        )
+        if series is not None:
+            data = series["data"]
+            index = point["data_index"]
+            if not isinstance(data[index], dict):
+                data[index] = {"value": data[index]}
+            data[index].update(dbvGeneration=revision.generation, dbvPoint=point_index)
+    chart = analysis.chart
+    formulas = {f.name: f for f in analysis.formulas}
+    for point in plot.lineage:
+        # Pie formula refs carry ids; resolve to the actual output column.
+        formula = analysis.formula_by_id(point["field"] or "")
+        if formula:
+            point["field"] = formula.name
+    included = {
+        i
+        for point in plot.lineage
+        for i in point["indexes"]
+        if (
+            to_number(revision.rows[i].get(point["field"])) is not None
+            or (
+                point["operation"] == "count"
+                and revision.rows[i].get(point["field"]) is not None
+            )
+        )
+        and i not in revision.invalid.get(point["field"], {})
+    }
+    plot.context = [
+        f"Source = {source or 'result'}",
+        revision.describe(),
+        f"{len(included)} of {revision.count} rows contribute to the chart",
+        f"Category / X = {field_name(chart.x, analysis) or 'row position'}",
+    ]
+    if parameters:
+        plot.context.append(
+            "Parameters: " + ", ".join(f"{k}={v}" for k, v in parameters.items())
+        )
+    if view:
+        if view.search:
+            plot.context.append(f"Search: {view.search}")
+        if view.column_filters:
+            plot.context.append(
+                "Column filters: "
+                + json.dumps(view.column_filters, default=str, ensure_ascii=False)
+            )
+    if chart.split_by:
+        plot.context.append(f"Series grouped by {field_name(chart.split_by, analysis)}")
+    for series in chart.series:
+        name = field_name(series.y, analysis) or "unknown"
+        operations = {
+            p["operation"]
+            for p in plot.lineage
+            if p["series_id"].split(":")[0] == series.id
+        }
+        operation = next(iter(operations), series.aggregate)
+        unit = chart.y_axis.unit or revision.units.get(name, "")
+        formula = formulas.get(name)
+        expression = f" = {formula.expression}" if formula else ""
+        if not expression and expressions and name in expressions:
+            expression = f" = {expressions[name]}"
+        plot.context.append(
+            f"{series.name or name}: Value = {operation}({name}){expression}"
+            + (f" [{unit}]" if unit else "")
+            + (
+                f" · Group = {field_name(chart.x, analysis)}"
+                if operation not in ("none", "value")
+                else ""
+            )
+        )
+        contributors = {
+            i
+            for point in plot.lineage
+            if point["series_id"].split(":")[0] == series.id
+            for i in point["indexes"]
+            if i in included
+        }
+        plot.context.append(
+            f"{series.name or name}: {len(contributors)} contributing rows; {revision.count - len(contributors)} excluded"
+        )
+        if unit == "%" and formula:
+            import ast
+
+            try:
+                expression_tree = ast.parse(formula.expression, mode="eval")
+                denominator = next(
+                    (
+                        ast.unparse(node.right)
+                        for node in ast.walk(expression_tree)
+                        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div)
+                    ),
+                    None,
+                )
+            except SyntaxError:
+                denominator = None
+            plot.context.append(
+                f"Percentage denominator = {denominator or formula.expression} (per source row)"
+            )
+    excluded = [i for i in range(revision.count) if i not in included]
+    if excluded:
+        plot.context.append(
+            f"{len(excluded)} excluded row(s): "
+            + "; ".join(
+                f"{revision.keys[i] or 'row ' + str(i + 1)}: "
+                + ", ".join(f"{k}={v}" for k, v in revision.rows[i].items())
+                for i in excluded[:3]
+            )
+        )
+    if chart.type == "pie" and plot.table:
+        total = sum(row["y"] for row in plot.table)
+        plot.context.append(
+            f"100% = {total:g} {chart.y_axis.unit or next(iter(revision.units.values()), '')}; denominator = sum of displayed slice values"
+        )
+    plot.context.extend(plot.notes)
     return plot

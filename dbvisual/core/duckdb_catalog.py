@@ -77,6 +77,7 @@ def reflect_duckdb(engine, schema):
                     sa_type,
                     nullable=nullable,
                     autoincrement=False,
+                    quote=True,
                     server_default=text(default) if default is not None else None,
                 )
             )

@@ -105,8 +105,16 @@ class SheetGrid:
         without the current rows would put the loaded values back on screen
         and make an edit look lost, although it is kept here and saved.
         """
-        self.grid.options["rowData"] = self.rows
-        self.grid.update()
+        pinned = getattr(self, "_pinned_totals", [])
+        # NiceGUI observes nested option changes. Keep its reconnect snapshot
+        # current without scheduling update_grid(), which recreates AG Grid.
+        with self.grid.props.suspend_updates():
+            self.grid.options["rowData"] = self.rows
+            self.grid.options["pinnedBottomRowData"] = pinned
+        # Updating the mounted grid preserves filters, sorting, scroll and
+        # selected row ids. Rebuilding the widget discarded that context on edit.
+        self.grid.run_grid_method("setGridOption", "rowData", self.rows)
+        self.grid.run_grid_method("setGridOption", "pinnedBottomRowData", pinned)
 
     # -- view state shared with live analysis ---------------------------------
 
@@ -289,6 +297,9 @@ class SheetGrid:
                 {
                     "field": col.field,
                     "headerName": col.header + (" ƒ" if is_formula else ""),
+                    "headerTooltip": f"Sheet formula: {self.formulas[col.field]}"
+                    if is_formula
+                    else col.header,
                     "editable": editable,
                     "sortable": True,
                     "filter": True,
@@ -306,6 +317,7 @@ class SheetGrid:
                 {
                     "field": field,
                     "headerName": f"{field} ƒ",
+                    "headerTooltip": f"Sheet formula: {self.formulas[field]}",
                     "editable": False,
                     "sortable": True,
                     "filter": True,
@@ -321,7 +333,7 @@ class SheetGrid:
 
     def _build(self) -> None:
         ui.add_head_html(_STYLE)
-        with ui.row().classes("w-full items-center gap-2"):
+        with ui.row().classes("dbv-grid-tools w-full items-center gap-2"):
             self._search = (
                 ui.input(placeholder="Search...")
                 .props("dense clearable")
@@ -330,9 +342,17 @@ class SheetGrid:
             self._search.on_value_change(lambda e: self._on_search(e.value))
 
             def tool(icon: str, label: str, handler, extra: str = "") -> None:
-                ui.button(icon=icon, on_click=handler).props(
-                    f'flat dense {extra} aria-label="{label}"'
-                ).tooltip(label)
+                button = (
+                    ui.button(icon=icon, on_click=handler)
+                    .props(f'flat dense {extra} aria-label="{label}"')
+                    .tooltip(label)
+                )
+                if not self.view.pk_fields and label in (
+                    "Add row",
+                    "Delete selected rows",
+                    "Paste from Excel (TSV)",
+                ):
+                    button.disable()
 
             tool("add", "Add row", self.add_row)
             tool(
@@ -583,6 +603,9 @@ class SheetGrid:
 
     def reload(self, rows: list[dict[str, Any]]) -> None:
         """Replace all data with freshly loaded rows and reset edit tracking."""
+        # Client ids are reassigned for a new database page, so an old selected
+        # id must not accidentally select a different record at that position.
+        self.grid.run_grid_method("deselectAll")
         self._load(rows)
         self._recompute_totals()
         self._refresh()
@@ -626,7 +649,7 @@ class SheetGrid:
             elif not label_placed:
                 pinned[f] = "Σ"
                 label_placed = True
-        self.grid.options["pinnedBottomRowData"] = [pinned]
+        self._pinned_totals = [pinned]
         self._refresh()
 
     # -- grid actions -------------------------------------------------------
@@ -708,7 +731,8 @@ class SheetGrid:
         writer = csv.writer(stream, dialect="excel-tab")
         writer.writerow(self._headers())
         writer.writerows(
-            [row.get(f) for f in fields] for row in (self.rows if rows is None else rows)
+            [row.get(f) for f in fields]
+            for row in (self.rows if rows is None else rows)
         )
         return stream.getvalue()
 

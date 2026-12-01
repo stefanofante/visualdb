@@ -22,12 +22,12 @@ from dbvisual.app.sheet_service import (
 
 
 def _headless_grid(monkeypatch, view, rows, **options):
-    from unittest.mock import Mock
+    from unittest.mock import Mock, MagicMock
 
     from dbvisual.app.components.grid import SheetGrid
 
     def fake_build(self):
-        self.grid, self._search = Mock(options={}), Mock(value="")
+        self.grid, self._search = MagicMock(options={}), Mock(value="")
 
     monkeypatch.setattr(SheetGrid, "_build", fake_build)
     return SheetGrid(view, rows, **options)

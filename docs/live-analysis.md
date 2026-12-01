@@ -6,9 +6,39 @@ The examples use the English control names of the application.
 
 ## LA-01 • Open and use an analysis
 
+Every chart must explain its displayed revision without relying on a demo-specific
+title. Beside it show the source sheet/report/published notebook result, active
+parameters and filters, actual category/X/group columns, and for each series its
+actual Y column, unit, formula with operand columns, aggregation and percentage
+denominator. Keep this mapping when titles and legend names are customized. Distinguish
+analysed rows from valid contributors; identify missing/invalid exclusions, row limits
+and unsaved drafts affecting the result. A notebook names its cell and published
+result and claims database lineage only when that link is available.
+
+**Show chart data** opens the actual plotted values inside DBVisual. Clicking a point,
+bar, pie slice or histogram bin opens its contributing source-result rows, identified
+by primary key when known, with included/excluded status and reason. A single point
+shows its fields; an aggregate shows the operation and group, valid count and missing
+observations; a calculated value shows its expression, operands and result. Provide
+an explicit **Series settings** action. Keyed sheet rows can be located in the source;
+SQL and keyless/notebook results use rows of the displayed revision, with no invented
+database linkage.
+
+Drawing, explanation, chart data and point detail must use one immutable snapshot,
+including while another filter, parameter, date or formula is being recomputed and
+in a detached window. PNG/SVG and HTML/Excel snapshots carry essential source,
+column/operation/unit, scope and exclusion context. Acceptance includes renamed
+`mean(duration_min)` grouped by department with 10, 20, NULL → 15, unchanged contributors
+after sorting and 10 after filtering out 20, and a quantity × price series exposing
+both operands. The Sales, costs and margins acceptance cases below verify pie
+denominators, keyed sales contributors and consistent period changes.
+
 A visible **Analyze** button on every open Sheet and Report opens three tabs:
 **Charts**, **Statistics**, **Formulas**. On a wide screen the panel sits beside the
-data. On a small screen it uses the available page with **Back to data**. On Windows
+data with a resizable divider initially assigning two thirds to records. At 800 × 600
+both panes remain visible; on phones **Data** and **Analysis** switch the existing
+panes without discarding editor state. **Expand analysis** and **Restore layout**
+preserve the divider position. On Windows
 x64 and macOS ARM64, **Open in another window** creates an independent native window
 that can be moved to another monitor. Web mode opens a separate browser tab. All
 presentations follow the same live analysis. Opening, returning and closing a chart
@@ -81,6 +111,11 @@ Preserve decimal precision for currency sums and differences. Round only for dis
 Show the unit and number of valid observations used.
 
 ## LA-06 • Derived fields and sensitivity
+
+Formula previews align record key, inputs, result and unit in a table, showing
+selected records first and naming missing inputs and row errors. Analysis formulas
+are explicitly distinguished from sheet formulas and never cause implicit writes.
+Appearance changes update existing views without rerunning queries or notebook cells.
 
 **Add calculated column** in Sheets and Reports offers field selection, a typed
 expression, name, optional unit and an immediate preview. Resolve fields independently
@@ -155,7 +190,7 @@ Ship one offline example database named **DBVisual_Demo.sqlite**. Label syntheti
 datasets and the workbook-derived numerical case separately. **Sample
 database** in the side menu makes a writable personal copy on first use, registers
 the connection and opens a chooser for the ready-to-use examples. Later invocations reopen
-that copy, preserving edits. Each example has **Show data**. Give tables real primary
+that copy, preserving edits. Each example has **Open data**. Give tables real primary
 and foreign keys, units, meaningful names and enough rows for paging and group filters.
 Include a previewable sheet and report for each domain.
 
@@ -163,7 +198,7 @@ Include a previewable sheet and report for each domain.
 | --- | --- |
 | Acoustics | Rooms, positions, before/after treatments, third-octave centre frequencies and replicate T20 values in seconds. Show mean T20 by band, log-frequency axis and replicate error bars. |
 | Optics | Filters, samples, wavelengths and incident/transmitted power in the same unit. Compute percent transmittance and overlay spectra. Include calibration points for a linear fit, axis uncertainties and a pinned sample label. Demonstrate varying incident power in the formula. |
-| Finance | Fictional EUR instruments, dated holdings and price history. Show holdings × price at a selected valuation date as allocation by pie or bars. Also show price history with a moving average and last-value label. Define the as-of price rule and identify missing prices. |
+| Sales, costs and margins | Sales revenue by area, production costs and gross margin by product, separate material purchases by supplier area, and a notebook exploring discounts and additional sales units. Charts open with keyed contributors and period filters. |
 | Room treatment (SQLite formulas) | Reproduce the [supplied numerical case](examples/reverberation-room.md) from its [input and reference values](examples/reverberation-room.json) with editable SQLite data, calculated fields, grouped results and charts. This exercise runs completely through the Sheet and Report interfaces. |
 | Tonal component (Python notebook) | Read third-octave spectra from the same database and identify candidate bands by comparing neighbouring levels. LA-14 defines the signals, reference cases and outputs. |
 
@@ -287,7 +322,8 @@ where stated limit, what the requirements leave open.
 - A result above 5,000 rows is computed in a worker thread. While one result
   is being computed, further changes lead to a single recomputation with the
   latest state, and a result superseded meanwhile is not shown.
-  [Measurements on 100,000 rows](performance.md#live-analysis-on-100000-rows).
+  Computation must keep navigation responsive, release cancelled reads and never
+  publish a superseded generation, including for large results.
 
 ### Exports of the displayed result (LA-10)
 
@@ -324,11 +360,7 @@ where stated limit, what the requirements leave open.
 **Kernel.** DBVisual runs notebook cells in its own small kernel: a second
 process started from the same executable (`--notebook-kernel` in a packaged
 build, `python -m dbvisual.notebook.kernel` from source), so a packaged relaunch
-enters kernel mode and never starts a second application. ipykernel with
-jupyter_client was evaluated and not adopted: installed for Python 3.14 on
-Windows x64 it adds 35 distributions and 107 MB (pyzmq, tornado, IPython, jedi,
-debugpy and others) and talks over local TCP ports. The footprint on macOS was
-not measured. The interchange format is unaffected by this choice.
+enters kernel mode and never starts a second application. The interchange format remains Jupyter notebook v4.
 
 - The application and the kernel talk over one private channel: a named pipe on
   Windows, a Unix socket in a private folder on macOS and Linux. The kernel
@@ -389,6 +421,11 @@ notebook runs no cell.
 - A cell that read the input is marked **Stale** when the input changes
   afterwards. A cell marked **Rerun when data changes** by its author is run
   again automatically, but only in a kernel where the author already ran it.
+- `dbv.publish` also accepts `source=<Table returned by dbv.read>` and aligned
+  `row_keys=[[input keys for output row 1], ...]`. These optional links preserve
+  the typed input snapshot and allow chart details to show the input rows used
+  by each published result. Without links, details describe only published rows.
+  The producing notebook and cell remain visible in either case.
 - What "the input changed" means is decided by the rows the cell actually
   read, scope by scope. A cell that read `dbv.read("all")` is stale when any
   row of the filtered result changes, also while the analysis itself shows
@@ -421,6 +458,46 @@ notebook runs no cell.
 
 ### Sample database (LA-11, LA-14)
 
+**Sales, costs and margins** replaces the financial example. Sales rows have a
+primary key, sale date, sales area, product/category, quantity, net unit price and
+the production unit cost attributable to that sale. Ordinary analysis formulas
+compute revenue = quantity × price, production cost = quantity × unit cost, gross
+margin = revenue − production cost. Group margin percentage is sum(margin) /
+sum(revenue), never the average of row percentages. Seed several months, products
+sold in multiple areas and a loss-making sale. Purchases have a key, date, supplier,
+supplier area, material, quantity and unit price. Purchase spending is separate from
+production cost and is never subtracted again from sales margin.
+
+Open with Revenue by sales area (pie, EUR, period total/percentage denominator),
+Gross margin by product (bars including negative values), and Purchases by supplier
+area (bars). Clicks expose keyed contributing rows and their actual formula operands.
+Period/area filters, drafts, totals and point details share the displayed revision.
+Acceptance period: North EUR 300, South EUR 200 → EUR 500, 60%/40%; editing North
+quantity raises revenue to EUR 400 → EUR 600, 66.7%/33.3%, with corresponding cost and
+margin changes. Changing period updates chart and contributors together.
+
+The Sample database menu also opens a ready Python notebook, **Discount impact**.
+Its initial editable cell sets discount (default 10%), period and sales area. A normal
+dbv.read supplies sales rows; filter those rows explicitly and retain their keys and
+operands with the published result. For each product compute quantity, revenue, cost,
+current margin, discounted revenue/margin, quantity-weighted discounted unit margin,
+ceil(original margin / discounted unit margin) total units and additional units. State
+the assumption that additional units have the same average discounted price and
+average production cost as the selected product/period. Identify initially losing
+products separately. A positive original margin with nonpositive discounted unit
+margin is **Margin cannot be recovered by increasing volume**; do not draw a zero bar.
+Publish **Discount impact by product** and a horizontal bar chart **Additional units
+needed to maintain gross margin**, ordered by additional units, carrying discount,
+period, area, cell/result identity and linked input sales rows. Keep the revenue pie.
+From a clean kernel 10 units × EUR 50, unit cost EUR 30 gives EUR 200 margin: 10%
+discount → 14 total, +4; 20% → 20 total, +10; 40% → impossible recovery.
+
+Fresh installations ship only the current catalog. Upgrade existing personal demo
+copies additively and transactionally, preserving user-edited data/definitions/notebooks.
+Retire previous financial examples from the active catalog; preserve older personal
+content in an explicitly named archive when removal would destroy user work. Repeat
+setup safely and test interrupted/repeated setup as well as a previous-version copy.
+
 - `DBVisual_Demo.sqlite` is written by `python -m dbvisual.demo.build` from
   fixed rules and from `docs/examples/reverberation-room.json`, and shipped in
   the package. A test rebuilds it and compares it with the shipped file.
@@ -447,10 +524,6 @@ notebook runs no cell.
 - The workbook diagnostic `0.16 × V / (T60 − target)` is computed for every
   band and labelled as such; the reference values cover the first two bands. A
   zero residual gives an invalid row.
-- Portfolio: the holding in force and the price in force at the valuation date
-  are, for each instrument, the most recent row dated at or before it. An
-  instrument without such a price has an empty value; the chart leaves it out
-  and names it.
 - Tonal notebook: levels have one decimal, so each difference is rounded to one
   decimal before it is compared with 5 dB. The report lists every catalogue
   band for every measurement, with an empty level where none was measured, so

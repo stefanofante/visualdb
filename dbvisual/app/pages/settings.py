@@ -39,6 +39,28 @@ def settings_page() -> None:
     with frame(active="/settings"):
         ui.label("Settings").classes("text-2xl font-bold")
 
+        from dbvisual.app.appearance import change
+        from dbvisual.app.app_settings import get_appearance
+
+        appearance = get_appearance()
+        with ui.card().classes("w-full max-w-3xl gap-2"):
+            ui.label("Appearance").classes("text-lg font-semibold")
+            ui.select(
+                {"compact": "Compact", "standard": "Standard", "large": "Large"},
+                label="Display density",
+                value=appearance["display_density"],
+                on_change=lambda e: change("display_density", e.value),
+            ).classes("w-full")
+            ui.select(
+                {"system": "System", "light": "Light", "dark": "Dark"},
+                label="Theme",
+                value=appearance["theme"],
+                on_change=lambda e: change("theme", e.value),
+            ).classes("w-full")
+            ui.label(
+                "Applied immediately and saved automatically. System follows your operating system while DBVisual is open."
+            ).classes("text-sm")
+
         with ui.card().classes("w-full max-w-3xl gap-2"):
             ui.label("Local REST API").classes("text-lg font-semibold")
             apps = {r["id"]: r["name"] for r in state.store.list_applications()}
@@ -156,7 +178,7 @@ def settings_page() -> None:
                 )
 
         # --- Identity / RLS ------------------------------------------------
-        with ui.card().classes("w-full max-w-3xl gap-2"):
+        with ui.card().classes("w-full max-w-3xl gap-2").props('id="identity"'):
             ui.label("Identity / Row-Level Security").classes("text-lg font-semibold")
             ui.label(
                 "Email passed to PostgreSQL as app.current_user_email for sheets and "

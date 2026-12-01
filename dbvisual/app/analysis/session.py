@@ -230,7 +230,14 @@ class AnalysisSession:
 
         return Snapshot(
             revision,
-            build_plot(revision, analysis),
+            build_plot(
+                revision,
+                analysis,
+                source=f"{self.source.kind}: {self.source.title}",
+                parameters=dict(getattr(self.source, "params", {})),
+                view=view,
+                expressions=getattr(self.source, "formulas", {}),
+            ),
             summarize_revision(
                 revision,
                 resolve(stats.fields) or None,

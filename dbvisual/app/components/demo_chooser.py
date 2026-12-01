@@ -44,7 +44,11 @@ def _url(installed: Installed, key: str, analysis: str = "") -> str:
 
 def _open_url(installed: Installed, entry: Entry) -> str:
     if entry.notebook:
-        return notebook_url(NOTEBOOK)
+        from dbvisual.demo.sales import DISCOUNT_NOTEBOOK
+
+        return notebook_url(
+            DISCOUNT_NOTEBOOK if entry.open_key == "sales_input" else NOTEBOOK
+        )
     return _url(installed, entry.open_key, entry.analysis)
 
 
@@ -69,15 +73,17 @@ def show_examples(
                 ui.label(entry.summary).classes("text-sm")
                 with ui.row().classes("gap-2"):
                     ui.button(
-                        "Open",
+                        "Open notebook" if entry.notebook else "Open analysis",
                         icon="terminal" if entry.notebook else "insights",
                         on_click=lambda e=entry: go(_open_url(installed, e)),
-                    ).props(f'color=primary size=sm aria-label="Open {entry.title}"')
+                    ).props(
+                        f'color=primary size=sm aria-label="Open {"notebook" if entry.notebook else "analysis"}: {entry.title}"'
+                    )
                     ui.button(
-                        "Show data",
+                        "Open data",
                         icon="grid_on",
                         on_click=lambda e=entry: go(_url(installed, e.data_key)),
-                    ).props(f'outline size=sm aria-label="Show data of {entry.title}"')
+                    ).props(f'outline size=sm aria-label="Open data: {entry.title}"')
         with ui.row().classes("w-full justify-end"):
             ui.button("Close", on_click=dialog.close).props("flat")
     if on_close is not None:

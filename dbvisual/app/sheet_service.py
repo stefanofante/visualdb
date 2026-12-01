@@ -238,7 +238,7 @@ def build_view(spec: QuerySpec, metadata: MetaData) -> SheetView:
                 header=col.alias or col.name,
                 table=col.table,
                 column=col.name,
-                editable=is_main and not is_pk,
+                editable=is_main and not is_pk and bool(pk_cols),
             )
         )
         if is_pk:

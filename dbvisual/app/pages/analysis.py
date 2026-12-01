@@ -23,6 +23,9 @@ from dbvisual.app.identity import get_identity
 def analysis_page(session_id: str) -> None:
     """Render the detached view of one live analysis."""
     ui.colors(primary="#2563eb")
+    from dbvisual.app.appearance import install
+
+    install()
     session = get_session(session_id)
     with ui.column().classes("w-full p-3 gap-2"):
         if session is None or session.ended:

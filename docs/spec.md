@@ -20,6 +20,9 @@ runs on the user's machine. No cloud, no remote account, no multi-tenancy.
 - Provide Excel-like grids and live analysis of sheet and report data, with an embedded
   panel, a full-page view and a linked second window. The
   [live analysis specification](live-analysis.md) defines the next release requirements.
+  Every chart exposes its source columns, per-series formula/aggregation, displayed
+  scope and exclusions, and opens contributing rows through Show chart data or a
+  click. Chart, context, detail and shared exports use the same displayed revision.
 - A local Python notebook can operate on scoped database records and publish
   analytical results. Its worked example screens for tonal components. The
   [room-treatment case](examples/reverberation-room.md) uses SQLite data, Sheet
@@ -128,6 +131,80 @@ main.py                  # entrypoint (--mode desktop | web)
 
 Modern layout, designed for daily use by non-technical users.
 
+### Appearance and working with data
+
+- Settings → Appearance offers independent **Display density** (Compact, Standard,
+  Large) and **Theme** (System, Light, Dark). First launch uses Compact and System.
+  Compact uses 13 px cell text and 28 px data rows at 100% zoom; Standard preserves
+  the previous dimensions; Large increases readability. Central tokens control text,
+  rows, headers, spacing, fields and toolbars across sheets, forms, master-detail,
+  query results, reports, analysis tables and notebooks. Editors and pickers must
+  show complete numbers, dates and times while editing.
+- Store both preferences in the user's settings.json through app_settings, merging
+  with other keys. Missing or unknown values fall back independently. Apply changes
+  immediately in desktop and web, restore them on restart, and follow both OS theme
+  transitions while System is selected. Update menus, dialogs, Help, grids, selection,
+  validation, charts and notebook outputs without recreating editors, losing drafts,
+  filters or selections, or rerunning a query or notebook cell.
+- An expanded table on Database offers **View data**, reusing the sheet grid and
+  pagination without creating a saved definition. Show database and table; tables
+  without a primary key remain read-only.
+- Sheet and report analysis uses an adjustable divider, initially about two thirds
+  data and one third analysis. At 800 × 600 both remain usable together. On phones
+  switching data/result preserves selection, filters, sort, page and drafts. Expanding
+  a chart for presentation and returning restores the previous divider.
+- Distinguish sheet calculated columns and analysis formulas. Each result exposes its
+  expression. Formula preview shows record identity, inputs, result, unit and row-level
+  errors, selected record first. For `100 * transmitted / incident`, inputs 4 and 10
+  show 40%; editing 4 to 5 shows 50% marked as a draft; discard restores 40% without
+  implicit database writes.
+- Examples offer **Open data**, **Open analysis** and **Open notebook** as appropriate.
+  Notebook published table and chart are directly reachable, including table-only
+  outputs; support comparison and a larger presentation view.
+- Main window title and About heading read **DBVisual <version>**, from the package's
+  version source. About and diagnostics include the build revision when available;
+  packaged builds capture it during build and need no Git on the installed machine.
+
+### CSV import and round trips
+
+- Infer presence and key uniqueness on the actual destination type with the same
+  conversion as insertion. `1` and ` 1` collide as integers; `00123` remains text.
+  Text keeps its whitespace and spelling. A key is optional and both colliding rows
+  must import when no key is chosen.
+- Decimal inference must account for the destination's storage and readback. DuckDB
+  uses the existing DuckDecimal exact binding. SQLite columns whose numeric storage
+  or typed readback would alter any decimal are proposed as text in the preview,
+  before key evaluation. Never silently cap precision or round digits. Check values
+  actually read back, including import → read → export → reimport on both engines.
+- Only the newest combination of uploaded file, delimiter, decimal separator, date,
+  time and Keep as text may publish a preview or be used by Review DDL. Invalidate
+  previous results immediately, including while upload decoding or analysis is pending;
+  discard late successes and errors. Verify analyses finishing in reverse order.
+- Preserve fractional seconds (up to microseconds) in 12- and 24-hour time and
+  timestamp import/export. Numbers exported in any supported CSV format must be
+  accepted as numbers by the same format, including exponent notation. Preserve
+  codes, reject grouping ambiguity and compare actual database values across a round trip.
+- MySQL ordinary text columns compile as TEXT (or a bounded VARCHAR when a length
+  is specified); text keys use a bounded type. DDL compilation and any server execution
+  are separate checks.
+
+### Repository documentation and verification artifacts
+
+Keep specifications, README, license, changelog, installation and user documentation,
+including docs/dbvisual.png and the worked examples and fixtures used by the demo and
+tests. Development reviews, plans, notes, checklists, verification reports and benchmark
+results do not belong in the repository. Move any still-valid requirement into the
+relevant specification before removing its source document. Keep generated reports,
+screenshots, logs, test HTML/Excel exports and benchmark output outside the checkout;
+ignore specific tool output directories rather than global image/data extensions.
+
+Data integrity also requires collision-free internal grid metadata and query aliases,
+accurate outcomes for saved/unchanged/cancelled writes, retryable profile/secret updates,
+shared validation at UI and REST boundaries, recoverable corrupt settings and bounded
+webhook delivery with visible errors. Integration tests create uniquely named resources
+and remove only objects they created. Native file dialogs and installed-package checks
+remain distinct from web browser tests; release build identity must work without Git.
+
 **Excel-like grids (Sheet)** - `ui.aggrid`
 - Inline cell editing; per-cell validation with invalid cells marked.
 - Keyboard navigation, per-column sorting and filtering, as-you-type search.
@@ -152,6 +229,19 @@ Modern layout, designed for daily use by non-technical users.
 - **Definitions**: export and re-import through the Definition (JSON) editor or the REST API.
 
 **General layout**
+- Connections uses **Open database** as the primary action on each saved connection,
+  opening Database with that exact connection selected and named and its tables
+  loaded. **Browse schema** remains a secondary inspection action. Each table offers
+  **View data** without choosing a connection again or saving a sheet. Returning keeps
+  the same database open; empty databases immediately offer Create table and Import CSV.
+- PostgreSQL identity is configured only in Settings → Identity / Row-Level Security.
+  Connections has no identity panel. Operations requiring an absent identity link
+  directly to that setting. Localization is deferred; interface labels remain English.
+- Each side-menu entry defines one English sentence describing what the user can
+  do, including Sample database. Hover and keyboard focus show it immediately in
+  a fixed-height bottom status bar. Leaving the menu with both pointer and focus,
+  or closing it, restores the previous status. Help never obscures errors or active
+  operations, and the footer reserves space so hovering does not shift the grid.
 - Provide a labelled Menu control on every framed page. Show the current section,
   support keyboard navigation and let the drawer close on narrow screens.
 - New file connections offer a single-file picker (system Open dialog on desktop,
@@ -256,7 +346,8 @@ All of the following are implemented; details are in section 10.
   window keeps responding. Loading a report, exporting a table and importing a CSV can be
   stopped: the reading loop stops at the next batch and a statement still executing is
   interrupted on SQLite, DuckDB, PostgreSQL and Oracle. A cancelled import rolls back.
-- `docs/performance.md` records the measurements (`scripts/measure_large_data.py`).
+- Large-data operations use bounded pages or streaming batches, support cancellation,
+  and keep the interface responsive. Measurement output stays outside the checkout.
 - **Known limits.** Webhook delivery is best effort (in-memory queue, no retry after a
   restart). Detail grids load all rows of the current master. PyMySQL and pyodbc cannot
   interrupt a running statement; there a cancel takes effect when the server answers.
@@ -494,7 +585,7 @@ All of the following are implemented; details are in section 10.
 - `core/connections.py`: an **optional** `session_settings` map applied on each connection
   open (PostgreSQL: bound `set_config` calls). Default: none; no-op on file databases.
 - `app/identity.py`: the **current identity** (email) persisted locally, settable from the UI
-  (Connections page). An empty identity blocks RLS-enabled forms and sheets.
+  (Settings → Identity / Row-Level Security). An empty identity blocks RLS-enabled forms and sheets.
 - `app/rls.py`: `rls_session_settings(connection, rls_enabled, identity)` returns
   `{app.current_user_email: <email>}` **only** if the flag is enabled, the connection is Postgres
   and the identity is present; otherwise `{}` (flag ignored on other dialects).
@@ -577,6 +668,10 @@ All of the following are implemented; details are in section 10.
   `table_to_csv`), `generate_ddl_via_ai` and `ensure_create_table`.
 
 ### Settings (`/settings` page)
+
+Appearance selects Display density and Theme independently and saves them immediately;
+the defaults are Compact and System. Menu help appears in the fixed bottom status bar
+on hover or keyboard focus. Identity is configured here, not on Connections.
 
 - **Single source** of app configuration; orchestrates the existing modules without duplicating
   them.

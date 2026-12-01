@@ -238,7 +238,9 @@ def _table(fields: list[str], rows: list[list[str]], total: int, units: dict) ->
     )
 
 
-def render_output(output: dict[str, Any]) -> None:
+def render_output(
+    output: dict[str, Any], cell_id: str = "", notebook_name: str = ""
+) -> None:
     """Draw one stored output. Everything is shown as data; nothing can run."""
     kind = output.get("output_type")
     if kind == "stream":
@@ -256,19 +258,67 @@ def render_output(output: dict[str, Any]) -> None:
     if PUBLISHED_MIME in data:
         payload = data[PUBLISHED_MIME]
         ui.label(f"Published: {payload['name']}").classes("text-sm font-semibold")
+        origin = (
+            f"Notebook {notebook_name} · cell {cell_id} · published {payload['name']}"
+        )
+        ui.label(origin).classes("text-xs")
         plot = published_plot(payload)
-        if plot is not None and plot.option and not plot.empty_reason:
-            ui.echart(plot.option).classes("w-full h-[360px]")
-        elif plot is not None and plot.empty_reason:
-            ui.label(plot.empty_reason).classes("text-sm text-amber-700")
         fields = payload["fields"]
         shown = decode_rows(fields, payload["rows"][:MAX_TABLE_ROWS])
-        _table(
-            fields,
-            [[display_text(row[name]) for name in fields] for row in shown],
-            payload["total"],
-            payload["units"],
-        )
+        with ui.row().classes("gap-2"):
+            mode = ui.toggle(
+                ["Table", "Chart", "Compare", "Present chart"],
+                value="Compare" if plot else "Table",
+            )
+        table_box = ui.column().classes("w-full")
+        with table_box:
+            _table(
+                fields,
+                [[display_text(row[name]) for name in fields] for row in shown],
+                payload["total"],
+                payload["units"],
+            )
+        chart_box = ui.column().classes("w-full")
+        with chart_box:
+            if payload.get("title"):
+                ui.label(payload["title"]).classes("text-sm font-semibold")
+            if plot is not None and plot.option and not plot.empty_reason:
+                from dbvisual.app.components.chart_details import chart_click, show_data
+
+                chart = ui.echart(
+                    plot.option,
+                    on_point_click=lambda event: chart_click(
+                        event, plot, plot.revision, plot.analysis, source=origin
+                    ),
+                ).classes("w-full h-[240px]")
+                for line in plot.context:
+                    ui.label(line).classes("text-xs")
+                ui.button(
+                    "Show chart data",
+                    on_click=lambda: show_data(
+                        plot, plot.revision, plot.analysis, source=origin
+                    ),
+                ).props("outline size=sm")
+                ui.label(
+                    "Series settings: edit this cell's dbv.publish call to change the plotted columns."
+                ).classes("text-xs")
+            elif plot is not None and plot.empty_reason:
+                ui.label(plot.empty_reason).classes("text-sm text-amber-700")
+
+        def display_mode():
+            table_box.set_visibility(mode.value in ("Table", "Compare"))
+            chart_box.set_visibility(mode.value != "Table")
+            if plot and plot.option and not plot.empty_reason:
+                chart.classes(
+                    remove="h-[240px] h-[420px]",
+                    add="h-[420px]" if mode.value == "Present chart" else "h-[240px]",
+                )
+                ui.run_javascript("window.dispatchEvent(new Event('resize'))")
+
+        mode.on_value_change(lambda _: display_mode())
+        if not plot:
+            mode.set_visibility(False)
+            chart_box.set_visibility(False)
         return
     if TABLE_MIME in data:
         table = data[TABLE_MIME]
@@ -402,7 +452,7 @@ class _CellView:
         self.outputs.clear()
         with self.outputs:
             for output in cell.outputs:
-                render_output(output)
+                render_output(output, cell.id, self.page.runtime.name)
 
 
 class _NotebookPage:

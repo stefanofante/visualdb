@@ -21,13 +21,9 @@ htmlcov/
 .ruff_cache/
 
 # Local dbvisual data (metadata store, secrets)
-*.db
-*.sqlite
-*.sqlite3
-*.duckdb
-*.duckdb.wal
-# ...except the sample database shipped with the application.
-!dbvisual/demo/assets/DBVisual_Demo.sqlite
+/metadata.db
+/dbvisual.db
+/userdata/
 dbvisual.log
 settings.json.corrupt-*
 secret.key
@@ -46,3 +42,9 @@ Thumbs.db
 
 # Downloaded public release assets
 /installers/
+
+# Generated verification output (product images and test fixtures remain visible).
+/test-results/
+/playwright-report/
+/benchmark-output/
+/verification-output/
