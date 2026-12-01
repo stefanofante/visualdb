@@ -113,7 +113,10 @@ def check_menu(app, page, expect):
 
 
 def check_connections(app, page, expect):
-    for name, value in [("second", "Second database row"), ("shop", "Ann")]:
+    for name, connection_id, value in [
+        ("second", app.ids["second"], "Second database row"),
+        ("shop", app.ids["first"], "Ann"),
+    ]:
         open_page(page, app.url + "/connections")
         assert page.get_by_text("PostgreSQL identity", exact=True).count() == 0
         card = (
@@ -128,7 +131,10 @@ def check_connections(app, page, expect):
             .first
         )
         expansion.get_by_role("button", name="View data", exact=True).click()
-        expect(page.locator(".ag-center-cols-container")).to_contain_text(value)
+        page.wait_for_url(
+            f"{app.url}/sheets/0?connection_id={connection_id}&table=employee"
+        )
+        expect(page.get_by_role("gridcell", name=value, exact=True)).to_be_visible()
         page.get_by_role("button", name="Back to Database", exact=True).click()
         expect(page.get_by_label("Open database", exact=True)).to_have_value(name)
 
