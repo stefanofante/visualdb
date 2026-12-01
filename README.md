@@ -251,6 +251,16 @@ PNG, SVG and CSV of the points drawn. **Export rows** writes the rows analysed
 as CSV, clipboard text, HTML or Excel; a file holds one result and says which
 scope, filters and unsaved edits it contains.
 
+### Sample database
+**Open sample database** on Connections copies `DBVisual_Demo.sqlite` into your
+data folder on first use, registers it and lists five ready-to-use examples,
+each with **Open** and **Show data**: measured T20 with replicate error bars,
+predicted reverberation time of a room with editable formulas (the numbers of a
+supplied workbook), optical transmittance and a calibration line, a fictional
+EUR portfolio valued at a date, and a notebook that screens third-octave
+spectra for candidate tonal components. It works offline; the copy is yours to
+edit and is kept.
+
 ### Notebooks (Python)
 **Notebook** in the menu, or **Open in notebook** on an analysis, opens a local
 Python notebook: ordered Python and Markdown cells with Run (Shift+Enter), Run

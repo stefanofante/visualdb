@@ -48,7 +48,7 @@ written under `dist/`.
 | Evidence | Where it runs | What it proves |
 | --- | --- | --- |
 | `pytest` | Source tests and both packaging runners | Services, database behaviour on SQLite and DuckDB, and every page with NiceGUI's simulated user (no browser). Tests against PostgreSQL, MySQL, SQL Server, Oracle and SQLCipher are skipped unless their connection is configured. |
-| `scripts/browser_acceptance.py` | Source tests, Windows and macOS, in Chromium | The application run from source in a real browser: grid filters and sorting, date and time pickers, the relationship diagram, chart image download, exported files compared with the grid. |
+| `scripts/browser_acceptance.py` | Source tests, Windows and macOS, in Chromium | The application run from source in a real browser: grid filters and sorting, date and time pickers, the relationship diagram, live analysis in two windows, exported files compared with the grid, a notebook with its kernel, the sample database and its examples. |
 | `scripts/smoke_desktop.py` | Packaging runners, Chromium on Windows and WebKit on macOS | The frozen executable in web mode: pages, menu, help and the web file picker. |
 | `dist/environment/` | Packaging runners | `requirements-*.txt` lists every bundled Python distribution at its resolved version, and `diagnostics-*.txt` is what the frozen application reports about itself. Both are uploaded as the `environment-*` artifact of the build. |
 | Installed-product acceptance | A person, on each installed package | The native window, the system Open dialog, the keychain, upgrades. None of the automated tests opens the native window. |
@@ -57,6 +57,15 @@ The same report is available to a user from **About → Diagnostics** and from
 `DBVisual --diagnostics`, which writes `diagnostics.txt` to the user data
 folder. Errors of the windowed desktop application go to `dbvisual.log` in
 that folder.
+
+## What a package must contain
+
+- `dbvisual/demo/assets/DBVisual_Demo.sqlite`, the sample database. The wheel
+  takes it from `package-data`; `scripts/build_desktop.py` adds it to the
+  frozen application and stops if it is missing. Rebuild it with
+  `python -m dbvisual.demo.build` after changing the example data.
+- The notebook kernel needs no extra file: a packaged application starts
+  itself with `--notebook-kernel`. No Jupyter package is bundled.
 
 ## Installed-product acceptance
 
@@ -75,7 +84,19 @@ that folder.
 7. In the native window: **New connection → Browse…** opens the system Open
    dialog; choose a file, cancel once, reopen and choose again. Open **Help** and
    return to the page.
-8. Open **About → Diagnostics** and compare it with the `diagnostics-*.txt` of
+8. **Connections → Open sample database** with the network disconnected: the
+   chooser lists five examples. Open **Room treatment**, then **Show data**,
+   change a coefficient and see the chart follow before saving. Quit, start
+   again, click the button again: the change is still there.
+9. Open the **Tonal component** notebook: no cell runs on opening. **Run all**,
+    then **Interrupt** a cell running `import time; time.sleep(60)`, then
+    **Restart kernel**. Close the notebook and check in the system process list
+    that no second DBVisual process remains. On macOS, note whether a second
+    Dock icon appears while a notebook runs.
+10. On an analysis choose **Open in another window**: a second native window
+    opens, can be moved to another monitor, follows edits made in the first
+    window and can be closed on its own.
+11. Open **About → Diagnostics** and compare it with the `diagnostics-*.txt` of
    the build: same versions, the ODBC drivers of this computer, a WebView2
    runtime on Windows and the system keychain backend. Save a connection with a
    password, quit, start again and browse its schema.

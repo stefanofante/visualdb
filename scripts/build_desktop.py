@@ -9,6 +9,7 @@ from pathlib import Path
 import nicegui
 
 ROOT = Path(__file__).resolve().parents[1]
+DEMO_ASSETS = ROOT / "dbvisual" / "demo" / "assets"
 
 
 def main() -> None:
@@ -26,6 +27,9 @@ def main() -> None:
         str(ROOT / "build"),
         "--add-data",
         f"{Path(nicegui.__file__).parent}{os.pathsep}nicegui",
+        # The sample database, at the path importlib.resources looks for it.
+        "--add-data",
+        f"{DEMO_ASSETS}{os.pathsep}{os.path.join('dbvisual', 'demo', 'assets')}",
     ]
     for dist in ("dbvisual", "nicegui", "duckdb-engine", "keyring"):
         args.extend(["--copy-metadata", dist])
@@ -58,6 +62,8 @@ def main() -> None:
                 "keyring.backends.macOS",
             ]
         )
+    if not (DEMO_ASSETS / "DBVisual_Demo.sqlite").is_file():
+        raise SystemExit("Run `python -m dbvisual.demo.build` first.")
     (ROOT / "build").mkdir(exist_ok=True)
     subprocess.run([*args, str(ROOT / "main.py")], cwd=ROOT, check=True)
 

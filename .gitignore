@@ -26,6 +26,8 @@ htmlcov/
 *.sqlite3
 *.duckdb
 *.duckdb.wal
+# ...except the sample database shipped with the application.
+!dbvisual/demo/assets/DBVisual_Demo.sqlite
 dbvisual.log
 settings.json.corrupt-*
 secret.key
