@@ -610,12 +610,20 @@ class AnalysisView:
     def _on_chart_click(self, event) -> None:
         """Clicking a bar, point or line opens that series' settings."""
         snapshot = self.session.snapshot
-        series_id = str(getattr(event, "series_id", "") or "").split(":")[0]
+        if snapshot is None:
+            return
+        # The event names the drawn series by position; the option built for
+        # that position carries the id of the analysis series it belongs to.
+        drawn = snapshot.plot.option.get("series", [])
+        position = getattr(event, "series_index", None)
+        if not isinstance(position, int) or not 0 <= position < len(drawn):
+            return
+        series_id = str(drawn[position].get("id", "")).split(":")[0]
         series = next(
             (s for s in self.analysis.chart.series if s.id == series_id), None
         )
-        if series is None or snapshot is None:
-            return
+        if series is None:
+            return  # a trend line or an error bar: not a data series
         name = getattr(event, "series_name", None)
         index = getattr(event, "data_index", None)
         points = [p for p in snapshot.plot.table if p.get("series") == name]

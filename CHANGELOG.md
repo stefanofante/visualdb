@@ -100,6 +100,12 @@ Use that entry as the GitHub release notes. Published changelogs contain version
 - A saved analysis keeps the search, column filters, sort order and selected
   rows, and shows them again when you choose it by name.
 - A chart names the categories it leaves out because they have no value.
+- Click a bar, point or line to open the settings of its series and keep a
+  label on that point.
+- On a large result, quick changes of filter lead to one recomputation with the
+  latest state instead of one per change. The report search box filters when
+  typing pauses.
+- **Back to data** closes the analysis panel at every window width.
 - A custom SQL report can declare the fields that identify a row, so selected
   rows and pinned labels work on it.
 - **Export rows** on an analysis writes the rows shown, in their order and

@@ -12,7 +12,10 @@ Generations
     only if that number is still the latest when it is ready. Rereads are
     numbered separately: a slow query can never replace the rows of a later
     one, while an edit made during a reread does not discard the rows that
-    reread brings. Requests do not pile up: a superseded one is simply dropped.
+    reread brings. Requests do not pile up: while one result is being
+    computed, any number of further requests lead to a single recomputation
+    with the state of the last of them, and a result that was superseded while
+    it was computed is not shown.
 
 Freshness
     * a change in the editor (edit, filter, sort, selection, discard) recomputes
@@ -106,6 +109,8 @@ class AnalysisSession:
         self.identity = identity
         self.generation = 0  # of the computed result (revision, plot, statistics)
         self.data_version = 0  # see Snapshot.version
+        self._wanted = 0  # counts the requests for a new result
+        self._computing: asyncio.Future | None = None  # the recomputation loop
         self._reads = 0  # of the committed rows: only the latest reread is kept
         self.committed: Rows | None = None
         self.snapshot: Snapshot | None = None
@@ -217,14 +222,36 @@ class AnalysisSession:
             if not self.loading:
                 await self.refresh()
             return  # the reread in progress recomputes when its rows arrive
-        self.generation += 1
-        generation = self.generation
-        draft, view = self.source.draft(), self._view_state()
-        if len(self.committed.rows) > _BUILD_IN_THREAD_ABOVE:
-            snapshot = await run.io_bound(self._build, generation, draft, view)
-        else:
-            snapshot = self._build(generation, draft, view)
-        if snapshot is not None and generation == self.generation and not self.ended:
+        self._wanted += 1
+        if self._computing is None or self._computing.done():
+            self._computing = asyncio.ensure_future(self._compute_latest())
+        # Every caller waits for the same loop, which ends only when the state
+        # of the last request has been computed. A caller that is cancelled
+        # does not cancel the others' result.
+        await asyncio.shield(self._computing)
+
+    async def _compute_latest(self) -> None:
+        """Compute results until the one for the latest request is shown.
+
+        One computation runs at a time. Requests that arrive meanwhile are not
+        queued one by one: the loop goes round once more with the editor's
+        state as it is then, so ten quick filter changes cost two computations,
+        not ten.
+        """
+        computed = -1
+        while not self.ended and computed != self._wanted and self.committed is not None:
+            computed = self._wanted
+            self.generation += 1
+            generation = self.generation
+            draft, view = self.source.draft(), self._view_state()
+            if len(self.committed.rows) > _BUILD_IN_THREAD_ABOVE:
+                snapshot = await run.io_bound(self._build, generation, draft, view)
+            else:
+                snapshot = self._build(generation, draft, view)
+            if snapshot is None or self.ended:
+                return  # the application is closing, or the session ended
+            if computed != self._wanted:
+                continue  # superseded while it was computed: not shown
             previous = self.snapshot
             if (
                 previous is None

@@ -5,7 +5,7 @@ three presentations of one live analysis (LA-01):
 
 * **beside the data** on a wide window - the panel shares the row with the grid;
 * **the available page** on a small window - the data is hidden while the panel
-  is open and **Back to data** returns to it;
+  is open. **Back to data** closes the panel in either layout;
 * **another window** - a native window in the desktop application, a browser tab
   in web mode. It is a different client subscribed to the same session.
 
@@ -44,11 +44,9 @@ _CSS = """
 .dbv-split > .dbv-data { flex: 1 1 52%; min-width: 0; }
 .dbv-split > .dbv-analysis { flex: 1 1 48%; min-width: 0; }
 .dbv-split:not(.analysing) > .dbv-analysis { display: none; }
-.dbv-split .dbv-back { display: none; }
-/* Small window: the analysis takes the page and offers the way back. */
+/* Small window: the analysis takes the page; Back to data returns to the grid. */
 @media (max-width: 1100px) {
   .dbv-split.analysing > .dbv-data { display: none; }
-  .dbv-split .dbv-back { display: inline-flex; }
 }
 """
 
