@@ -1,9 +1,8 @@
-"""AI assistant configuration (Task C).
+"""AI assistant configuration.
 
 Non-secret settings (enabled flag, provider, model) are persisted in the local
 settings file; the **API key is a secret** stored via :class:`SecretStore` under
-``ai:<provider>`` — reusing the Phase 7 generic secret mechanism, not a second
-secrets system. The feature is **off by default**.
+``ai:<provider>``. The feature is **off by default**.
 """
 
 from __future__ import annotations
@@ -30,6 +29,8 @@ def get_ai_config(data_dir: str | Path | None = None) -> AIConfig:
     """Return the persisted AI config (disabled by default)."""
     data = load_settings(data_dir)
     provider = str(data.get("ai_provider", "anthropic"))
+    if provider not in DEFAULT_MODELS:  # hand-edited or from another version
+        provider = "anthropic"
     return AIConfig(
         enabled=bool(data.get("ai_enabled", False)),
         provider=provider,

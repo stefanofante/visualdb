@@ -1,4 +1,4 @@
-"""AI assistant UI (Task C): settings dialog and NL→SQL generation dialog.
+"""AI assistant UI: settings dialog and natural-language to SQL dialog.
 
 Both are opt-in. The generation dialog shows the privacy notice, calls the chosen
 provider, validates the result with ``ensure_readonly`` and hands the SQL back for
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from nicegui import ui
+from nicegui import run, ui
 
 from dbvisual.app.ai.provider import (
     DEFAULT_MODELS,
@@ -101,23 +101,32 @@ def ai_generate_dialog(connection_id: int, on_sql: Callable[[str], None]) -> Non
         ).classes("w-full")
         preview = ui.label("").classes("text-xs text-red-600")
 
-        def generate() -> None:
+        async def generate() -> None:
             conn = state.store.get_connection(connection_id)
             if conn is None:
                 preview.set_text("Connection not found.")
                 return
 
-            try:
+            def ask() -> tuple[str, str]:
+                """Reflect the schema and call the provider (worker thread)."""
                 engine, metadata = resolve_saved_engine(conn, state.secrets)
                 schema = {
                     t: [c.name for c in get_columns(metadata, t)]
                     for t in list_tables(metadata)
                 }
                 provider = get_provider(cfg.provider, key, cfg.model)
-                sql = provider.generate_sql(prompt.value or "", schema)
-                ensure_readonly(
-                    sql, engine.dialect.name
-                )  # reject any non-SELECT before review
+                return provider.generate_sql(prompt.value or "", schema), (
+                    engine.dialect.name
+                )
+
+            preview.set_text("Waiting for the provider…")
+            try:
+                answer = await run.io_bound(ask)
+                if answer is None:  # application shutting down
+                    return
+                sql, dialect = answer
+                # Reject anything but a single SELECT before it is shown.
+                ensure_readonly(sql, dialect)
             except Exception as exc:
                 preview.set_text(f"Error: {exc}")
                 return

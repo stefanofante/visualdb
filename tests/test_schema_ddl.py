@@ -1,4 +1,4 @@
-"""Phase 9 tests: DDL composition/execution on SQLite and DuckDB."""
+"""DDL composition and execution on SQLite and DuckDB."""
 
 from __future__ import annotations
 
