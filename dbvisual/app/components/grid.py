@@ -97,6 +97,17 @@ class SheetGrid:
         self._load(rows)
         self._build()
 
+    def _refresh(self) -> None:
+        """Send the rows as they are now to the browser grid.
+
+        The grid element keeps its own copy of the options it was given, so a
+        value changed in ``self.rows`` is not in that copy. Pushing the options
+        without the current rows would put the loaded values back on screen
+        and make an edit look lost, although it is kept here and saved.
+        """
+        self.grid.options["rowData"] = self.rows
+        self.grid.update()
+
     # -- view state shared with live analysis ---------------------------------
 
     def on_change(self, callback) -> None:
@@ -246,7 +257,7 @@ class SheetGrid:
             errs = self._validate_row(row)
             if errs:
                 all_errs[row[self._ID]] = errs
-        self.grid.update()
+        self._refresh()
         return all_errs
 
     def has_errors(self) -> bool:
@@ -431,13 +442,13 @@ class SheetGrid:
         if rid in self._existing_ids:
             self._dirty_ids.add(rid)
         self._recompute_totals()
-        self.grid.update()
+        self._refresh()
 
     def add_row(self) -> None:
         """Append a blank editable row (persisted as an insert on save)."""
         self._new_row({c.field: None for c in self.view.columns})
         self._recompute_totals()
-        self.grid.update()
+        self._refresh()
 
     async def delete_selected(self) -> None:
         """Remove the selected rows; existing rows are queued for deletion."""
@@ -452,9 +463,8 @@ class SheetGrid:
             self._dirty_ids.discard(rid)
         self.rows = [r for r in self.rows if r.get(self._ID) not in ids]
         self._by_id = {r[self._ID]: r for r in self.rows}
-        self.grid.options["rowData"] = self.rows
         self._recompute_totals()
-        self.grid.update()
+        self._refresh()
 
     # -- attachments --------------------------------------------------------
 
@@ -526,7 +536,7 @@ class SheetGrid:
                 )
                 if row[self._ID] in self._existing_ids:
                     self._dirty_ids.add(row[self._ID])
-                self.grid.update()
+                self._refresh()
                 render()
 
             async def _on_upload(event: Any) -> None:
@@ -537,7 +547,7 @@ class SheetGrid:
                 row[field] = dump_metadata([*load_metadata(row.get(field)), item])
                 if row[self._ID] in self._existing_ids:
                     self._dirty_ids.add(row[self._ID])
-                self.grid.update()
+                self._refresh()
                 render()
 
             render()
@@ -574,9 +584,8 @@ class SheetGrid:
     def reload(self, rows: list[dict[str, Any]]) -> None:
         """Replace all data with freshly loaded rows and reset edit tracking."""
         self._load(rows)
-        self.grid.options["rowData"] = self.rows
         self._recompute_totals()
-        self.grid.update()
+        self._refresh()
 
     # -- totals -------------------------------------------------------------
 
@@ -618,7 +627,7 @@ class SheetGrid:
                 pinned[f] = "Σ"
                 label_placed = True
         self.grid.options["pinnedBottomRowData"] = [pinned]
-        self.grid.update()
+        self._refresh()
 
     # -- grid actions -------------------------------------------------------
 
@@ -729,7 +738,7 @@ class SheetGrid:
             added += 1
         if added:
             self._recompute_totals()
-            self.grid.update()
+            self._refresh()
         return added
 
     def _paste_dialog(self) -> None:

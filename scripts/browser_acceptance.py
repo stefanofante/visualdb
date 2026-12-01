@@ -1198,6 +1198,8 @@ def check_live_data_through_edit_discard_save_conflict_and_outage(
         page.keyboard.press("ControlOrMeta+A")
         page.keyboard.type(text)
         page.keyboard.press("Enter")
+        # The cell shows what was typed: an edit must not look lost.
+        expect(grid_cell(row, column)).to_have_text(text)
 
     def discard() -> None:
         page.get_by_role("button", name="Discard edits").click()
