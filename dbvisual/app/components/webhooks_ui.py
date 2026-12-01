@@ -1,18 +1,28 @@
-"""Webhook management dialog (Phase 7), used from the sheet/form design panels.
+"""Webhook management dialog, opened from a sheet or form.
 
 Lists, creates, edits, tests and deletes the webhooks of a definition. The URL
-is stored as a secret (never in the metadata DB).
+is stored as a secret (never in the metadata DB). A webhook's row and its URL
+live in two stores: the row is written first and taken back if the URL cannot be
+stored, and on deletion the row goes first.
 """
 
 from __future__ import annotations
 
-import threading
+import logging
 from typing import Any
 
-from nicegui import ui
+from nicegui import run, ui
 
+from dbvisual.app.components.common import confirm, icon_button
 from dbvisual.app.state import get_state
-from dbvisual.app.webhooks import http_post, render_body, webhook_secret_key
+from dbvisual.app.webhooks import (
+    check_webhook_url,
+    render_body,
+    send_test,
+    webhook_secret_key,
+)
+
+logger = logging.getLogger("dbvisual.webhooks")
 
 _EVENTS = ["created", "updated", "deleted"]
 
@@ -41,16 +51,31 @@ def open_webhooks_dialog(definition_id: int, table_name: str) -> None:
                             "text-sm"
                         )
                         with ui.row().classes("gap-1"):
-                            ui.button(
-                                icon="edit", on_click=lambda wh=wh: _edit(wh)
-                            ).props("flat dense size=sm")
-                            ui.button(
-                                icon="delete", on_click=lambda wh=wh: _delete(wh)
-                            ).props("flat dense color=negative size=sm")
+                            icon_button(
+                                "edit",
+                                f"Edit webhook {wh['name']}",
+                                lambda wh=wh: _edit(wh),
+                                "flat dense size=sm",
+                            )
+                            icon_button(
+                                "delete",
+                                f"Delete webhook {wh['name']}",
+                                lambda wh=wh: _delete(wh),
+                                "flat dense color=negative size=sm",
+                            )
 
-        def _delete(wh: dict[str, Any]) -> None:
-            state.secrets.delete_secret(webhook_secret_key(wh["id"]))
+        async def _delete(wh: dict[str, Any]) -> None:
+            if not await confirm(
+                f"Delete webhook “{wh['name']}”?",
+                "Its notifications stop and its stored URL is removed.",
+                "Delete",
+            ):
+                return
             state.store.delete_webhook(wh["id"])
+            try:
+                state.secrets.delete_secret(webhook_secret_key(wh["id"]))
+            except Exception:
+                logger.exception("Could not remove the stored URL of a deleted webhook")
             refresh()
 
         def _edit(wh: dict[str, Any] | None) -> None:
@@ -95,23 +120,37 @@ def _editor(
         def _events() -> list[str]:
             return [e for e, b in boxes.items() if b.value]
 
-        def test() -> None:
+        async def test() -> None:
+            """Send one sample body now and report what the endpoint answered."""
             sample = {"id": 1, "example": "value", table_name: "example"}
             body = render_body(sample, mode.value, template.value or None)
             if not url.value:
                 ui.notify("Enter a URL to test.", type="warning")
                 return
-            threading.Thread(
-                target=lambda: _safe_post(url.value, body), daemon=True
-            ).start()
-            ui.notify("Test send started.", type="info")
+            test_button.disable()
+            try:
+                problem = await run.io_bound(send_test, url.value, body)
+            finally:
+                test_button.enable()
+            if problem is None:
+                ui.notify("The endpoint accepted the test request.", type="positive")
+            else:
+                ui.notify(f"Test failed. {problem}", type="negative")
 
         def save() -> None:
             if not name.value or not _events():
                 ui.notify("Name and at least one event are required.", type="negative")
                 return
+            if not url.value:
+                ui.notify("Enter the URL to notify.", type="negative")
+                return
+            try:
+                check_webhook_url(url.value)
+            except ValueError as exc:
+                ui.notify(str(exc), type="negative")
+                return
             if wh is None:
-                new_id = state.store.create_webhook(
+                webhook_id = state.store.create_webhook(
                     definition_id,
                     table_name,
                     name.value,
@@ -119,30 +158,33 @@ def _editor(
                     mode.value,
                     template.value or None,
                 )
-                if url.value:
-                    state.secrets.set_secret(webhook_secret_key(new_id), url.value)
             else:
+                webhook_id = wh["id"]
                 state.store.update_webhook(
-                    wh["id"],
+                    webhook_id,
                     name=name.value,
                     events=_events(),
                     body_mode=mode.value,
                     body_template=template.value or None,
                 )
-                if url.value:
-                    state.secrets.set_secret(webhook_secret_key(wh["id"]), url.value)
+            try:
+                state.secrets.set_secret(webhook_secret_key(webhook_id), url.value)
+            except Exception as exc:
+                logger.exception("Could not store a webhook URL")
+                if wh is None:
+                    # Without its URL the new webhook could never fire.
+                    state.store.delete_webhook(webhook_id)
+                ui.notify(
+                    "The URL could not be stored in the system keychain "
+                    f"({type(exc).__name__}); the webhook was not saved.",
+                    type="negative",
+                )
+                return
             dlg.close()
             on_saved()
 
         with ui.row().classes("w-full justify-end gap-2"):
-            ui.button("Test", on_click=test).props("outline")
-            ui.button("Save", on_click=save).props("color=primary")
+            test_button = ui.button("Test", on_click=test).props("outline")
             ui.button("Cancel", on_click=dlg.close).props("flat")
+            ui.button("Save", on_click=save).props("color=primary")
     dlg.open()
-
-
-def _safe_post(url: str, body: str) -> None:
-    try:
-        http_post(url, body)
-    except Exception:
-        pass  # test send failures are non-fatal

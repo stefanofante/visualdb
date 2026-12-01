@@ -1,10 +1,11 @@
-"""Saved-views dialog — save/load/delete named view configs for a definition.
+"""Saved-views dialog: save, load, lock and delete named views of a definition.
 
-A *view* is a JSON config blob (filters, grouping, columns, search, ...) bound to
-a ``definition_id``. Views are ``private`` (visible only to the current identity)
-or ``shared`` (visible to everyone), and may be ``locked`` (immutable). The dialog
-is generic: the caller supplies a ``capture`` callback (returns the current config)
-and an ``apply_config`` callback (applies a chosen config).
+A *view* stores what the page's ``capture`` callback returns: the search text
+and the grouping settings (column filters set in the grid are not part of it).
+Views are ``private`` (listed only for the identity that saved them) or
+``shared`` (listed for everyone), and may be ``locked``: a locked view cannot be
+deleted or overwritten until it is unlocked. The identity is the self-declared
+local email, so private views are a convenience, not a protection.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from typing import Any
 
 from nicegui import ui
 
+from dbvisual.app.components.common import icon_button
 from dbvisual.app.identity import get_identity
 from dbvisual.app.state import get_state
 
@@ -32,8 +34,9 @@ def open_views_dialog(
     with ui.dialog() as dialog, ui.card().classes("w-[620px] gap-3"):
         ui.label("Saved views").classes("text-lg font-semibold")
         ui.label(
-            "Private views are visible only to the current identity; shared views to "
-            "everyone. A locked view cannot be modified."
+            "A view keeps the search text and the grouping. Private views are "
+            "listed only for the current identity; shared views for everyone. "
+            "Unlock a locked view before deleting it."
         ).classes("text-xs text-gray-500")
         listing = ui.column().classes("w-full gap-2")
 
@@ -53,9 +56,20 @@ def open_views_dialog(
                                 icon="open_in_new",
                                 on_click=lambda v=v: _load(v),
                             ).props("flat dense size=sm")
-                            ui.button(
-                                icon="delete", on_click=lambda v=v: _delete(v)
-                            ).props("flat dense color=negative size=sm")
+                            icon_button(
+                                "lock_open" if v["locked"] else "lock",
+                                f"{'Unlock' if v['locked'] else 'Lock'} view {v['name']}",
+                                lambda v=v: _set_locked(v, not v["locked"]),
+                                "flat dense size=sm",
+                            )
+                            remove = icon_button(
+                                "delete",
+                                f"Delete view {v['name']}",
+                                lambda v=v: _delete(v),
+                                "flat dense color=negative size=sm",
+                            )
+                            if v["locked"]:
+                                remove.disable()
 
         def _load(v: dict[str, Any]) -> None:
             apply_config(v["config"])
@@ -63,7 +77,13 @@ def open_views_dialog(
             ui.notify(f"View '{v['name']}' loaded.", type="positive")
 
         def _delete(v: dict[str, Any]) -> None:
-            state.store.delete_view(v["id"])
+            if not state.store.delete_view(v["id"]):
+                # Locked meanwhile from another window, or already gone.
+                ui.notify("This view is locked or no longer exists.", type="warning")
+            refresh()
+
+        def _set_locked(v: dict[str, Any], locked: bool) -> None:
+            state.store.update_view(v["id"], locked=locked)
             refresh()
 
         ui.separator()

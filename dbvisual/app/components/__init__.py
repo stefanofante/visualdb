@@ -1,1 +1,1 @@
-"""Reusable UI components (populated in later phases)."""
+"""Reusable NiceGUI components shared by the pages."""

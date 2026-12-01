@@ -10,14 +10,31 @@ from dbvisual.core.queryspec import Column, Filter, Param
 
 
 class EditorPager:
-    def __init__(self, engine, metadata, definition, model, dirty, show):
+    """Filter prompts, page navigation and query settings of a sheet or form.
+
+    ``dirty()`` tells whether the editor holds unsaved edits; while it does,
+    every action that would replace the loaded rows is refused. ``show(rows)``
+    displays a freshly loaded page. ``blocked()`` (optional) returns ``True``,
+    after telling the user why, when the editor must not query at all.
+
+    Pages hold at most 500 rows and are ordered by the complete primary key, so
+    paging is stable. A table without a primary key shows one bounded preview.
+    """
+
+    def __init__(
+        self, engine, metadata, definition, model, dirty, show, *, blocked=None
+    ):
         self.engine, self.metadata, self.spec = engine, metadata, model.spec
         self.dirty, self.show = dirty, show
+        self.blocked = blocked or (lambda: False)
         self.values = {p.name: p.default for p in self.spec.params}
         self.page = QueryPage([])
         self.size = 50
         self.ready = False
         self.inputs = {}
+        # Created first because loading dropdown choices can already report an
+        # error; moved below the controls once they exist.
+        self.status = ui.label("").props('role="status"').classes("text-sm")
         with ui.row().classes("items-end gap-2 flex-wrap"):
             for prompt in sorted(self.spec.params, key=lambda p: p.order):
                 label = (prompt.label or prompt.name) + (
@@ -45,12 +62,22 @@ class EditorPager:
                         )
             ui.button("Apply filters", on_click=lambda: self.load(0, apply=True))
             ui.button("Discard edits", on_click=self.discard).props("flat")
-            self.previous = ui.button(
-                icon="chevron_left", on_click=lambda: self.load(self.page.index - 1)
-            ).tooltip("Previous page")
-            self.next = ui.button(
-                icon="chevron_right", on_click=lambda: self.load(self.page.index + 1)
-            ).tooltip("Next page")
+            self.previous = (
+                ui.button(
+                    icon="chevron_left",
+                    on_click=lambda: self.load(self.page.index - 1),
+                )
+                .props('aria-label="Previous page"')
+                .tooltip("Previous page")
+            )
+            self.next = (
+                ui.button(
+                    icon="chevron_right",
+                    on_click=lambda: self.load(self.page.index + 1),
+                )
+                .props('aria-label="Next page"')
+                .tooltip("Next page")
+            )
             self.limit = ui.select(
                 [25, 50, 100, 250], value=self.size, label="Rows per page"
             )
@@ -59,7 +86,7 @@ class EditorPager:
                 icon="tune",
                 on_click=lambda: self.configure(definition, model),
             ).props("flat")
-        self.status = ui.label("").classes("text-sm")
+        self.status.move()
         self.previous.disable()
         self.next.disable()
 
@@ -77,15 +104,23 @@ class EditorPager:
             self.refresh()
 
     def options(self, prompt):
+        """(Re)load the choices of a dropdown prompt, e.g. after its parent changed."""
         values = {name: w.value for name, w in self.inputs.items()}
         widget = self.inputs[prompt.name]
-        opts = resolve_param_options(
-            self.engine,
-            self.metadata,
-            prompt,
-            main_table=self.spec.main_table,
-            parent_values=values,
-        )
+        try:
+            opts = resolve_param_options(
+                self.engine,
+                self.metadata,
+                prompt,
+                main_table=self.spec.main_table,
+                parent_values=values,
+            )
+        except Exception as exc:
+            # Same place as page-load errors, so a broken lookup query is visible.
+            opts = []
+            self.status.set_text(
+                f"Choices for {prompt.label or prompt.name} could not be loaded: {exc}"
+            )
         widget.set_options(
             {o["value"]: o["label"] for o in opts}, value=[] if prompt.multi else None
         )
@@ -100,7 +135,12 @@ class EditorPager:
         return True
 
     def load(self, index=0, *, apply=False, force=False):
-        if not force and not self.allow_navigation():
+        """Fetch page ``index``; ``apply`` takes filters and page size from the inputs.
+
+        ``force`` skips the unsaved-edits check (first load, and reloads after a
+        save or an explicit discard).
+        """
+        if self.blocked() or (not force and not self.allow_navigation()):
             return
         values = {n: w.value for n, w in self.inputs.items()} if apply else self.values
         size = self.limit.value if apply else self.size
@@ -128,6 +168,7 @@ class EditorPager:
         self.load(self.page.index, force=True)
 
     def configure(self, definition, model):
+        """Edit the definition's filters; saving reloads the page."""
         if not self.allow_navigation():
             return
         with ui.dialog() as dlg, ui.card().classes("w-[750px] max-w-full"):
@@ -145,7 +186,9 @@ class EditorPager:
                             )
                             ui.button(
                                 icon="delete", on_click=lambda f=flt: remove(f)
-                            ).props("flat dense")
+                            ).props('flat dense aria-label="Remove filter"').tooltip(
+                                "Remove filter"
+                            )
 
             def remove(flt):
                 draft.spec.filters.remove(flt)
