@@ -4,7 +4,6 @@ earlier releases stay readable.
 
 from __future__ import annotations
 
-
 import pytest
 
 from dbvisual.app.sheet_attachments import record_key
