@@ -13,7 +13,7 @@ the picker popups only write into that text, so a value can always be typed.
 from __future__ import annotations
 
 import re
-from datetime import date, time
+from datetime import date, datetime, time
 from typing import Any, Callable
 
 from nicegui import ui
@@ -240,6 +240,15 @@ class FormField:
     def validate(self) -> list[str]:
         """Validate the current value; mark the field and return error messages."""
         msgs = validate_field(self.config.rule, self.value)
+        if self._kind in _MASKS and isinstance(self.value, str) and self.value:
+            parse = {"date": date, "time": time}.get(self._kind, datetime)
+            try:
+                parse.fromisoformat(self.value)
+            except ValueError:
+                example = {"date": "2026-03-01", "time": "14:30:00"}.get(
+                    self._kind, "2026-03-01T14:30:00"
+                )
+                msgs = [*msgs, f"Use the format {example}."]
         self._error.set_text("; ".join(msgs))
         if self._widget is not None:
             if msgs:

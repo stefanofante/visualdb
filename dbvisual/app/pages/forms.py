@@ -301,6 +301,9 @@ def form_editor(definition_id: int) -> None:
         async def save() -> None:
             if stale_identity():
                 return
+            if not st["is_new"] and not dirty():
+                ui.notify("No changes to save.", type="info")
+                return
             record = gather()
             errs = [m for fw in fields.values() for m in fw.validate()]
             if errs:
@@ -311,14 +314,18 @@ def form_editor(definition_id: int) -> None:
                 ui.notify("; ".join(violations), type="negative")
                 return
             original = st["original"]
-            ops = build_operations(
-                view,
-                table,
-                inserts=[record] if st["is_new"] else [],
-                updates=[] if st["is_new"] else [record],
-                deletes=[],
-                update_originals=[] if st["is_new"] else [original],
-            )
+            try:
+                ops = build_operations(
+                    view,
+                    table,
+                    inserts=[record] if st["is_new"] else [],
+                    updates=[] if st["is_new"] else [record],
+                    deletes=[],
+                    update_originals=[] if st["is_new"] else [original],
+                )
+            except ValueError as exc:
+                ui.notify(f"A date or time field is not valid: {exc}", type="negative")
+                return
             await review(ops)
 
         async def review(ops):

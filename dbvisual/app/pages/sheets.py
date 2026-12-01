@@ -221,14 +221,18 @@ def sheet_editor(definition_id: int) -> None:
                 return
             inserts, updates, deletes, originals = grid.collect_changes_with_originals()
             table = get_table(metadata, sheet_spec.spec.main_table)
-            ops = build_operations(
-                view,
-                table,
-                inserts=inserts,
-                updates=updates,
-                deletes=deletes,
-                update_originals=originals,
-            )
+            try:
+                ops = build_operations(
+                    view,
+                    table,
+                    inserts=inserts,
+                    updates=updates,
+                    deletes=deletes,
+                    update_originals=originals,
+                )
+            except ValueError as exc:
+                ui.notify(f"A date or time cell is not valid: {exc}", type="negative")
+                return
             if not ops:
                 ui.notify("No changes to save.", type="info")
                 return
