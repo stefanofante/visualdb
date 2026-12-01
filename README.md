@@ -330,6 +330,10 @@ installers, push the commit to `release` or select `release` when running the
 ## Full specification
 
 The authoritative specification lives in [docs/spec.md](docs/spec.md).
+The [next-release requirements](docs/live-analysis.md) and
+[implementation plan](docs/plans/live-analysis.md) cover live charts, SQLite
+formulas and local Python notebooks. The plan includes the implementation prompt
+and acceptance checks.
 
 ---
 
