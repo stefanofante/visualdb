@@ -1,0 +1,231 @@
+# Live analysis for sheets and reports
+
+Product requirements for the next desktop and local web release. All requirements
+below belong to that release. They extend the [product specification](spec.md).
+The examples use the English control names of the application.
+
+## LA-01 • Open and use an analysis
+
+A visible **Analyze** button on every open Sheet and Report opens three tabs:
+**Charts**, **Statistics**, **Formulas**. On a wide screen the panel sits beside the
+data. On a small screen it uses the available page with **Back to data**. On Windows
+x64 and macOS ARM64, **Open in another window** creates an independent native window
+that can be moved to another monitor. Web mode opens a separate browser tab. All
+presentations follow the same live analysis. Opening, returning and closing a chart
+preserve the editor's draft, selection and filters. A detached window remains usable
+while the source editor is open. If the editor closes, show that the live link ended
+and let the user reopen the saved analysis. Release its subscriptions and timers.
+
+## LA-02 • Which records are being analyzed
+
+Default to **All filtered rows** across database pages. Also offer **Current page**
+and **Selected rows**. Show the scope and number of included detail rows beside the
+chart. Define one result for query parameters, typed predicates, sheet/report search,
+per-column grid filters, sort and group settings. Formulas usable as filters are
+evaluated before their filters. Filter first, then apply the scope, then compute group
+statistics. Page scope uses the page displayed from that filtered order. Selection is
+the intersection of selected keys and matching rows. Group headers and subtotal rows
+are presentation only. Sorting sets display order for categories where meaningful.
+Numeric/time axes and trailing moving averages use their declared X order.
+
+The table displays a page of that result. Charts, totals, statistics, clipboard and
+exports use the scope shown on the action. Carry typed keys through sorting, joins
+and pagination. A result without a persistent unique key still supports whole-result
+analysis. Point pins and selections that must survive a requery require a declared,
+validated unique key or an unambiguous series/group key. Explain that choice in the UI.
+
+## LA-03 • Live updates and concurrent work
+
+Update on a confirmed cell edit, insert, deletion, discard, save, parameter/filter
+change, sort, selection, formula or chart setting. No Generate/Reload step. Recompute
+group membership when an edit moves a row across a filter or group. A linked chart
+shows the initiating editor's unsaved values and a **Preview** indicator. A successful
+commit replaces the draft once. Discard restores the committed result under the
+current filters. Failed or conflicting saves retain the draft and conflict state.
+Other users' analysis windows receive committed changes only.
+
+Another DBVisual session or an external SQL client can insert, update or delete
+records. Refresh automatically after commit, including changes to joined tables.
+Use native notifications where available and configured, and timed rereads on every
+supported database otherwise. Provide a configurable interval and last successful
+refresh time. While fetching, keep input responsive. Publish the newest requested
+revision only. Mark a failed/disconnected view stale and retry on recovery. A changed
+external record with a local draft follows the existing conflict workflow. Never
+silently overwrite that draft. Session, connection and effective identity scope every
+read and subscription, including detached windows and exports.
+
+## LA-04 • Chart types, axes and controls
+
+Provide vertical columns, horizontal bars, pie, line/time series, histogram and XY
+scatter. Support raw observations and aggregated series. Preserve zoom, series legend
+and pivot/group controls. Numeric X uses its actual spacing, dates use real elapsed time,
+and frequency plots support logarithmic axes, unit labels and clearly identified
+nonpositive values. Histogram bins show bounds and counts and total the valid inputs.
+A pie requires a single chosen, nonnegative series with a positive total. If several
+series are available, offer a selector. A zero total gives an empty chart with a reason.
+
+Place a labelled **Chart elements** button next to the plot in every layout. Switch
+titles, axis titles/units, legend, gridlines, labels, trend and error bars on or off
+with immediate feedback. Clicking a series, line, label or bar opens its settings.
+Use the same panel and controls with the keyboard. Offer choices applicable to the
+selected chart and data type. Keep focus and zoom during ordinary live updates.
+
+## LA-05 • Statistics
+
+For the full scope and per group, report row count, valid count, missing count, sum,
+min, max, mean, median, sample standard deviation and user-selected percentiles.
+Use linear interpolation at position (n−1)p for a quantile p between zero and one.
+Exclude missing values from numerical aggregates. Distinguish invalid inputs and
+empty groups from measured zero. Sample deviation requires at least two valid values.
+Preserve decimal precision for currency sums and differences. Round only for display.
+Show the unit and number of valid observations used.
+
+## LA-06 • Derived fields and sensitivity
+
+**Add calculated column** in Sheets and Reports offers field selection, a typed
+expression, name, optional unit and an immediate preview. Resolve fields independently
+of aliases and translated/display labels. Permit formulas to depend on other derived
+fields. Validate dependencies and reject cycles. Explain invalid values at the row
+and expression, including division by zero. A missing input propagates as missing
+unless a function explicitly handles it. Reuse the restricted expression evaluator
+and enforce bounded evaluation. Formula fields can drive filters, axes, statistics
+and exports. Saving an analysis stores the expression in metadata.
+
+**Vary an input** takes one numeric formula input, a baseline record, bounds and a
+step or point count. Hold the remaining inputs at their displayed baseline values.
+Draw the recalculated output against that input and show the units, baseline and
+invalid points. This is a deterministic sensitivity analysis. Assign a statistical
+interval only when an uncertainty method and its inputs are specified.
+
+## LA-07 • Trends
+
+Enable per-series linear, logarithmic, exponential, power and polynomial regression,
+plus a trailing moving average with a selectable period. Choose the polynomial degree.
+Use actual numeric X or elapsed time with a displayed origin/unit. Offer equation and
+R² for applicable fitted models. Report valid sample count, insufficient distinct X
+values, incompatible domains, rank deficiency and undefined R². Show the domain
+and observation count for any excluded values. A moving average requires an ordered
+series and starts at the first full window. Name the unit for the period (observations).
+Fit the points shown for that series and label whether they represent raw or grouped
+observations. Refresh on each result revision.
+
+## LA-08 • Uncertainty and precision
+
+Accept fixed ± amounts, percentages of the magnitude, symmetric/asymmetric uncertainty
+columns and explicit lower/upper endpoints. Label the chosen interpretation and units.
+Validate endpoints and magnitudes. XY plots support X and Y uncertainty independently.
+For line series, offer an uncertainty band as well as error bars. Do not infer uncertainty
+from decimal places or silently treat an absent uncertainty as zero.
+
+For replicate observations grouped by the requested keys, offer sample standard
+deviation, standard error of the mean and a two-sided confidence interval for the
+mean (95% by default, configurable). Show the method, level where relevant, and
+valid replicate count. Use Student's t for the stated independent-replicate model.
+For a single replicate keep the point, omit the unavailable statistical interval and
+explain why. A supplied instrument tolerance is separate from replicate dispersion.
+Preserve user-supplied bounds and methods through live refresh and export.
+
+## LA-09 • Data labels
+
+Enable labels per series or per point. Offer all points, last point, extrema and
+manually chosen points. For a pie support percentage of the displayed total.
+Contents can use value, category, percentage or a database field, with unit and
+number format. Avoid overlaps automatically and allow an individual label to be
+repositioned. Store pins and manual offsets against the data key. A filtered-out
+point loses its visible label and regains it on return. Reordering cannot transfer a
+label to a different record. Preserve the same labels in the detached view and image.
+
+## LA-10 • Save, reopen and export
+
+A named analysis belongs to its source Sheet or Report. Save scope, filters, sort,
+grouping, formula definitions, series, axes, units, statistics, trends, uncertainty,
+sensitivity settings and labels. Save durable selections only when a stable key is
+available. Reopen on current data. Keep old definitions and saved views readable.
+Persist settings without writing target business data or exposing credentials.
+
+Copy/export the chart as PNG and export SVG. CSV, HTML and Excel snapshots and chart
+images capture a single revision, including the selected scope, active filters, sort
+and calculated fields where the format supports them. Show scope, observation count
+and preview status before exporting. Include them in snapshots. Group totals use the
+same rows. Subsequent refreshes cannot alter the file already exported.
+
+## LA-11 • One-click SQLite demo
+
+Ship one offline example database named **DBVisual_Demo.sqlite**. Label synthetic
+datasets and the workbook-derived numerical case separately. **Open sample
+database** on Connections makes a writable personal copy on first use, registers
+the connection and opens a chooser for the ready-to-use examples. Later invocations reopen
+that copy, preserving edits. Each example has **Show data**. Give tables real primary
+and foreign keys, units, meaningful names and enough rows for paging and group filters.
+Include a previewable sheet and report for each domain.
+
+| Domain | Data and required examples |
+| --- | --- |
+| Acoustics | Rooms, positions, before/after treatments, third-octave centre frequencies and replicate T20 values in seconds. Show mean T20 by band, log-frequency axis and replicate error bars. |
+| Optics | Filters, samples, wavelengths and incident/transmitted power in the same unit. Compute percent transmittance and overlay spectra. Include calibration points for a linear fit, axis uncertainties and a pinned sample label. Demonstrate varying incident power in the formula. |
+| Finance | Fictional EUR instruments, dated holdings and price history. Show holdings × price at a selected valuation date as allocation by pie or bars. Also show price history with a moving average and last-value label. Define the as-of price rule and identify missing prices. |
+| Room treatment (SQLite formulas) | Reproduce the [supplied numerical case](examples/reverberation-room.md) from its [input and reference values](examples/reverberation-room.json) with editable SQLite data, calculated fields, grouped results and charts. This exercise runs completely through the Sheet and Report interfaces. |
+| Tonal component (Python notebook) | Read third-octave spectra from the same database and identify candidate bands by comparing neighbouring levels. LA-14 defines the signals, reference cases and outputs. |
+
+## LA-12 • Delivery and verification
+
+Ship all controls, data and help together from the same source revision on Windows
+x64 and macOS ARM64. Web mode has feature parity with the separate-tab presentation.
+Update the README, in-app Help, packaging notes and dated versioned changelog when
+the functionality is implemented. Both builds include the offline fixture and its
+saved analyses. Run source, browser and frozen-app smoke tests. Stefano performs
+the final installed-product checks. Track source, candidate and installed results
+separately so each pass identifies its platform and revision.
+
+## LA-13 • Local Python notebook
+
+Provide a notebook workspace accessible from the menu and from a Sheet or Report
+via **Open in notebook**. Support ordered Python and Markdown cells, create/move/delete
+cell, Run cell (Shift+Enter), Run all, Interrupt, Restart kernel and Clear outputs.
+Show busy/idle, execution count, text, tracebacks, tables and plots inline. Reuse
+variables across cells until restart. Keep source, order and allowed output types
+through save/reopen and standard Jupyter notebook v4 import/export. Opening, importing
+or displaying a notebook runs zero cells. Leave errors visible and the UI responsive.
+
+Execute user-authored Python in a separate local process with the user's OS privileges.
+Ship the runtime and supported analysis packages with both installers. No cloud
+service, manual Python setup or external notebook server is required for the examples.
+Treat arbitrary Python as trusted user code. Process separation enables interruption
+and recovery, and grants no filesystem sandbox guarantee. Display Markdown and saved
+outputs as inert content. Protect kernel channels from unrelated sessions, dispose of
+them on close and avoid passing stored passwords or bearer tokens to the kernel.
+
+Document a small data interface: discover available fields and units, read typed
+records from the active analysis, and publish a derived table or series for charting.
+An input carries the scope, filter revision, row keys and preview state. Readers inherit
+the source connection/identity. By default transformations affect the notebook result.
+Provide an explicit action to persist chosen outputs with a destination, key mapping,
+preview and transaction. Reuse existing writable-field checks and conflict handling.
+The source revision changing marks cell outputs stale. Allow the author to opt into
+reactive recalculation for selected trusted calculations. Commit to a target database
+only by explicit action through this interface. A saved chart bound to a published
+result updates when a fresh execution publishes it. Reject late outputs from older runs.
+
+## LA-14 • Detect a candidate tonal component in a notebook
+
+Supply a notebook that reads synthetic spectra from SQLite, selects a measurement,
+orders nominal third-octave bands by numeric centre frequency and plots minimum
+band levels in dB. Store measurement ID, band ID, band order, frequency, level
+metric and time weighting. For each interior band compare its minimum level to
+**each** immediately adjacent nominal band. Display both differences and highlight
+candidates reaching at least 5 dB on each side. Missing neighbours and spectrum
+endpoints are unevaluable. Preserve the band catalogue when filtering a view.
+Use steady-source, linear (unweighted-frequency), slow-time-weighted minimum band
+levels for the example. Expose candidate, no candidate and insufficient-data cases.
+
+Present this as a screening example. The additional equal-loudness comparison and
+conditions for a regulatory correction require separate evidence. Do not assign an
+automatic penalty. The example uses its own spectral data, independently of the
+octave-band room-treatment calculation. [Italian Ministry of the Environment, decree
+of 16 March 1998, Annex B §10](https://www.gazzettaufficiale.it/eli/id/1998/04/01/098A2679/sg).
+
+### Design and numerical references
+
+- [Microsoft Excel chart labels](https://support.microsoft.com/en-us/office/edit-titles-or-data-labels-in-a-chart) and [error bars](https://support.microsoft.com/en-us/office/add-change-or-remove-error-bars-in-a-chart).
+- [NIST confidence limits for the mean](https://www.itl.nist.gov/div898/handbook/eda/section3/eda352.htm) and [measurement uncertainty and sensitivity coefficients](https://www.nist.gov/pml/nist-technical-note-1297/nist-tn-1297-5-combined-standard-uncertainty).
+- [Jupyter notebook format](https://nbformat.readthedocs.io/en/latest/format_description.html) and [Jupyter's notebook trust model](https://jupyter-server.readthedocs.io/en/stable/operators/security.html).

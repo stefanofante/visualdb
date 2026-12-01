@@ -14,8 +14,13 @@ runs on the user's machine. No cloud, no remote account, no multi-tenancy.
 - **Open, multi-DB architecture**: PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, SQLite, DuckDB.
 - Central concept: everything is generated from a **query-spec** (JSON). Form/Sheet/Report are
   just different *renders* of the same spec.
-- **Modern layout**: clean interface, **Excel-like** grids, **embedded charts**, and
-  copy/paste of tables, charts and queries (see section 6).
+- Provide Excel-like grids and live analysis of sheet and report data, with an embedded
+  panel, a full-page view and a linked second window. The
+  [live analysis specification](live-analysis.md) defines the next release requirements.
+- A local Python notebook can operate on scoped database records and publish
+  analytical results. Its worked example screens for tonal components. The
+  [room-treatment case](examples/reverberation-room.md) uses SQLite data, Sheet
+  formulas and a Report and is accessible through the graphical editor.
 
 ## 2. Non-goals (explicit)
 
@@ -37,12 +42,15 @@ There are no distinct "form" and "report" data entities. There is a **query-spec
 - `filters[]` - parametrized conditions
 - `params[]` - parameters (with multi-value and cascade support)
 
-A **single compiler** turns the query-spec into `sqlalchemy.select()`. Everything else is UI.
+A single compiler turns structured query specifications into `sqlalchemy.select()`.
+Reports also support validated read-only custom SQL. A saved analysis belongs to a
+sheet or report and describes how to filter, calculate and display its results.
 
 ## 4. Architecture & modules
 
-**Monolithic application**: a single Python codebase, a single process, a single executable.
-No frontend/backend separation, no JS build, no HTTP API to maintain. The UI is written in
+The application ships one desktop entry point. The UI and database services share
+the main application. User-authored notebook code runs in a separate local kernel.
+The application includes a [local REST API for definitions](rest-api.md). The UI is written in
 **NiceGUI** (pure Python) and the same code runs both as a **native desktop window**
 (`ui.run(native=True)`) and as a local **web app** (`ui.run()`, bound to `127.0.0.1`).
 
@@ -110,10 +118,12 @@ Modern layout, designed for daily use by non-technical users.
 - Conditional styling (color the cell based on the value).
 - Batch save of changes in a transaction.
 
-**Embedded charts (Report)** - `ui.echart`
-- Charts embedded directly in the report page (not separate windows).
-- Types: column/bar, pie/donut, treemap, scatter/bubble, line, choropleth, time-series.
-- Interaction: filter, pivot, zoom; time-series with a sliding time window.
+**Live analysis (Sheet and Report)** uses `ui.echart` for chart rendering.
+- Open Analysis beside the grid, switch to a full-page view, or open a linked native
+  window on the desktop and a linked tab in web mode. Keep the editor draft in place.
+- The [release requirements](live-analysis.md) define the required chart types,
+  numerical methods, filter and draft semantics, demo data and exports.
+- Retain pivot charts, zoom and the sliding time window on time series.
 
 **Copy / paste (interoperability)**
 - **Tables**: copy a grid selection to Excel/spreadsheet (TSV format) and paste tabular data
@@ -234,7 +244,8 @@ Modern layout, designed for daily use by non-technical users.
 - **Column totals** (sum/avg/count) in a **fixed row**, updated instantly on each change and
   consistent with the active search/filter.
 - **Limited and safe** formula engine (no arbitrary `eval`).
-- Computed columns are **display-only** if not mapped to a real column.
+- Analysis formulas are derived fields. Their values may be filtered, charted and
+  exported. They never enter a target-table insert or update.
 
 ### Phase 3 - Sheet: backlog (documented, NOT in this phase)
 - **Private / shared / locked** views (per-user vs global sort/filter/group).
@@ -302,6 +313,8 @@ Modern layout, designed for daily use by non-technical users.
   interpretation ambiguity.
 
 **Charts**
+- For the next release, sheets and reports share the [live analysis contract](live-analysis.md).
+  It applies to raw observations, grouped summaries and the separately opened chart.
 - **Summary / pivot chart**: charts that **aggregate** the data and plot the aggregates (e.g.
   sales by Product on the category axis and Region on the series), distinct from "raw" per-row
   charts.
@@ -467,9 +480,12 @@ Modern layout, designed for daily use by non-technical users.
 - `app/snapshot_service.py` freezes the current rows into portable artifacts under the
   `snapshots/` folder in the user data dir:
   - **HTML** - a single self-contained file (inline style and data, no external assets, no DB),
-    reflecting exactly what is on screen including group subtotals;
+    using the chosen scope, all active filters and sort order, including group subtotals;
   - **Excel** - an `.xlsx` workbook (openpyxl) with detail rows and, when grouping is active,
     group header and subtotal rows.
+
+Analysis exports capture one displayed revision, including its scope and preview
+status. A saved analysis reopens on current data. See [live analysis](live-analysis.md).
 
 ### Multi-dialect integration tests (gated)
 
