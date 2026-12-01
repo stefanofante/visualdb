@@ -1,20 +1,31 @@
-"""Webhook service (Phase 7): render bodies and POST on CRUD events.
+"""Webhook service: render bodies and POST them after committed record changes.
 
-Listens to core CRUD events, finds the webhooks configured for the affected
-table and POSTs a JSON body to each configured URL. Sending is non-blocking and
-resilient: a failing webhook never breaks the record save (the error is logged).
-URLs are treated as secrets (stored in :class:`SecretStore`, never in the DB).
+Listens to core CRUD events, finds the webhooks configured for the originating
+definition and POSTs a JSON body to each configured URL. URLs are treated as
+secrets (stored in :class:`SecretStore`, never in the DB or the log).
+
+Delivery model
+    Notifications are queued and sent by one background thread, in the order
+    the changes were committed, so a save never waits for the network and a
+    bulk edit cannot start hundreds of threads. The queue is bounded: when it
+    is full the notification is dropped and logged. Delivery is best effort:
+    a failed POST is retried ``retries`` times and then given up, and whatever
+    is still queued when the process is killed is lost. :meth:`WebhookService.close`
+    gives pending notifications a few seconds at normal shutdown.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import queue
 import re
 import threading
 import time
+import urllib.error
 import urllib.request
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
 from dbvisual.core.events import CrudEvent
 from dbvisual.meta.secrets import SecretStore
@@ -84,23 +95,54 @@ def render_body(
 # -- HTTP posting -----------------------------------------------------------
 
 
+def check_webhook_url(url: str) -> None:
+    """Raise ``ValueError`` unless ``url`` is an absolute http(s) address.
+
+    ``urllib`` would otherwise also open ``file:`` and ``ftp:`` URLs.
+    """
+    parts = urlsplit(url.strip())
+    if parts.scheme not in {"http", "https"} or not parts.netloc:
+        raise ValueError("A webhook URL must start with http:// or https://.")
+
+
 def http_post(url: str, body: str, timeout: float = 10.0) -> None:
     """POST ``body`` as JSON to ``url`` (used as the default poster)."""
+    check_webhook_url(url)
     request = urllib.request.Request(
-        url,
+        url.strip(),
         data=body.encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=timeout):  # noqa: S310 (local app)
+    # The scheme was restricted to http/https above (bandit S310).
+    with urllib.request.urlopen(request, timeout=timeout):  # noqa: S310
         pass
+
+
+def send_test(url: str, body: str, poster: Poster = http_post) -> str | None:
+    """POST once and return ``None`` on success, else a reason without the URL."""
+    try:
+        poster(url, body)
+    except ValueError as exc:
+        return str(exc)
+    except urllib.error.HTTPError as exc:
+        return f"The endpoint answered HTTP {exc.code}."
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return "The endpoint could not be reached."
+    except Exception as exc:
+        return f"The request failed ({type(exc).__name__})."
+    return None
 
 
 # -- service ----------------------------------------------------------------
 
 
 class WebhookService:
-    """Dispatches CRUD events to configured webhooks (non-blocking)."""
+    """Dispatches CRUD events to configured webhooks without blocking the save.
+
+    ``threaded=False`` sends inline (used by tests). ``max_pending`` bounds the
+    number of notifications waiting for the background sender.
+    """
 
     def __init__(
         self,
@@ -111,6 +153,7 @@ class WebhookService:
         threaded: bool = True,
         retries: int = 1,
         backoff: float = 0.5,
+        max_pending: int = 1000,
     ) -> None:
         self._store = store
         self._secrets = secrets
@@ -118,6 +161,9 @@ class WebhookService:
         self._threaded = threaded
         self._retries = max(1, retries)
         self._backoff = backoff
+        self._pending: queue.Queue[tuple[str, str] | None] = queue.Queue(max_pending)
+        self._worker: threading.Thread | None = None
+        self._worker_lock = threading.Lock()
 
     def handle_event(self, event: CrudEvent) -> None:
         """Find matching webhooks for ``event`` and dispatch each (never raises)."""
@@ -140,12 +186,54 @@ class WebhookService:
             self._send(url, body)
 
     def _send(self, url: str, body: str) -> None:
-        if self._threaded:
-            threading.Thread(
-                target=self._send_now, args=(url, body), daemon=True
-            ).start()
-        else:
+        if not self._threaded:
             self._send_now(url, body)
+            return
+        self._ensure_worker()
+        try:
+            self._pending.put_nowait((url, body))
+        except queue.Full:
+            logger.error(
+                "Webhook queue is full (%d pending); a notification was dropped",
+                self._pending.maxsize,
+            )
+
+    def _ensure_worker(self) -> None:
+        with self._worker_lock:
+            if self._worker is None or not self._worker.is_alive():
+                self._worker = threading.Thread(
+                    target=self._drain, name="dbvisual-webhooks", daemon=True
+                )
+                self._worker.start()
+
+    def _drain(self) -> None:
+        """Send queued notifications one at a time until ``None`` arrives."""
+        while True:
+            item = self._pending.get()
+            try:
+                if item is None:
+                    return
+                self._send_now(*item)
+            finally:
+                self._pending.task_done()
+
+    def close(self, timeout: float = 5.0) -> None:
+        """Stop the sender after the queued notifications, waiting ``timeout`` s.
+
+        Anything not delivered within the timeout is abandoned with the process.
+        """
+        with self._worker_lock:
+            worker = self._worker
+        if worker is None or not worker.is_alive():
+            return
+        try:
+            self._pending.put(None, timeout=timeout)
+        except queue.Full:
+            logger.error("Webhook queue still full at shutdown; pending sends lost")
+            return
+        worker.join(timeout)
+        if worker.is_alive():
+            logger.error("Webhook sender did not finish within %.0f s", timeout)
 
     def _send_now(self, url: str, body: str) -> None:
         for attempt in range(1, self._retries + 1):

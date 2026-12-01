@@ -32,8 +32,9 @@ app.include_router(router)
 
 Mode = Literal["desktop", "web"]
 
-# NiceGUI 3.x pinned in pyproject: ui.echart renders correctly in native mode
-# with this line; see README note if a blank page appears after an upgrade.
+# NiceGUI is limited to the 3.x series in pyproject.toml: with it ui.echart and
+# ui.aggrid also render in the native window. See the README note if a blank
+# page appears after an upgrade.
 
 
 def bootstrap(
@@ -44,6 +45,13 @@ def bootstrap(
 ) -> None:
     """Initialise the shared app state (metadata store + secrets)."""
     app_state.init_state(db_path, use_keyring=use_keyring, data_dir=data_dir)
+
+
+def _flush_webhooks() -> None:
+    """Give queued webhook notifications a moment to go out before exiting."""
+    state = app_state.get_state()
+    if state.webhooks is not None:
+        state.webhooks.close()
 
 
 def run(
@@ -60,6 +68,7 @@ def run(
     if mode == "web" and host != "localhost" and not ip_address(host).is_loopback:
         raise ValueError("DBVisual web mode requires a loopback address.")
     bootstrap()
+    app.on_shutdown(_flush_webhooks)
     common = {
         "title": "dbvisual",
         "reload": reload,
