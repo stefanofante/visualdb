@@ -1,0 +1,690 @@
+"""One open notebook: its cells, its kernel and its link to the data (LA-13).
+
+A :class:`NotebookRuntime` belongs to one open notebook page. It
+
+* queues cells and feeds them to the kernel one at a time;
+* turns what the kernel sends into the outputs of the cell that is running, and
+  drops whatever arrives from a run that was interrupted, restarted or replaced;
+* answers the bridge calls of a cell (``dbv.fields``, ``read``, ``publish``,
+  ``apply``) with the application's own connection, so the kernel never holds
+  one;
+* knows which cells read the input and marks them stale when the input changes.
+
+Nothing runs by itself: a kernel is started by the first **Run**, and opening a
+notebook only builds this object. The exception the author can choose is a cell
+marked *Rerun when data changes*, and even that only after the author ran it in
+the current kernel.
+
+Threads
+    The kernel client calls back on its reader thread. Messages are handed to
+    the application's event loop, where all state lives; a bridge call waits
+    there for its answer.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import secrets
+from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from nicegui import core, run
+
+from dbvisual.app.analysis.charts import Plot, build_plot
+from dbvisual.app.analysis.dataset import build_revision
+from dbvisual.app.analysis.model import AnalysisSpec, Chart, FieldRef, Series
+from dbvisual.app.analysis.session import AnalysisSession
+from dbvisual.app.analysis.sources import ReportSource, SavedSheetSource
+from dbvisual.app.app_settings import data_dir
+from dbvisual.app.identity import get_identity
+from dbvisual.app.notebook_store import notebooks_dir, save_notebook
+from dbvisual.app.notebook_write import Proposal, WriteError, commit, prepare
+from dbvisual.app.report_service import ReportSpec
+from dbvisual.app.rls import open_identity
+from dbvisual.app.sheet_service import SheetSpec, resolve_saved_engine
+from dbvisual.app.state import AppState
+from dbvisual.notebook import wire
+from dbvisual.notebook.client import KernelClient, KernelError
+from dbvisual.notebook.document import (
+    MAX_STORED_ROWS,
+    PUBLISHED_MIME,
+    Cell,
+    Notebook,
+    append_output,
+)
+
+logger = logging.getLogger("dbvisual.notebook")
+
+#: Seconds a cell may wait for the application to answer a bridge call.
+CALL_TIMEOUT = 300.0
+
+
+@dataclass
+class _Run:
+    id: str
+    cell_id: str
+
+
+def open_saved_source(state: AppState, binding: dict[str, Any] | None):
+    """The saved sheet or report a notebook is bound to, as an analysis source.
+
+    Read with the connection of that definition and the current identity.
+    Raises ``LookupError`` with the reason when it cannot be opened.
+    """
+    if not binding:
+        raise LookupError(
+            "This notebook has no input yet. Open it from a sheet or a report "
+            "with Open in notebook."
+        )
+    definition = state.store.get_definition(binding["definition_id"])
+    if definition is None or definition["kind"] != binding["kind"]:
+        raise LookupError(
+            f"The {binding['kind']} this notebook reads no longer exists."
+        )
+    try:
+        if definition["kind"] == "report":
+            report = ReportSpec.from_json(definition["queryspec_json"])
+            connection = state.store.get_connection(report.connection_id)
+            if connection is None:
+                raise LookupError("The connection of the report is not available.")
+            engine, metadata = resolve_saved_engine(connection, state.secrets)
+            return ReportSource(definition, engine, metadata, report)
+        sheet = SheetSpec.from_json(definition["queryspec_json"])
+        connection = state.store.get_connection(sheet.connection_id)
+        if connection is None:
+            raise LookupError("The connection of the sheet is not available.")
+        _identity, settings = open_identity(connection, sheet.rls)
+        engine, metadata = resolve_saved_engine(
+            connection, state.secrets, session_settings=settings
+        )
+        engine = engine.execution_options(dbvisual_definition_id=definition["id"])
+        return SavedSheetSource(definition, engine, metadata, sheet)
+    except LookupError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - unreachable database, bad definition
+        raise LookupError(f"The input could not be opened: {exc}") from exc
+
+
+def published_plot(payload: dict[str, Any]) -> Plot | None:
+    """The chart of a published result, drawn from its rows by DBVisual.
+
+    ``payload`` is the stored, checked form (see ``document._clean_published``):
+    data and field names only. ``None`` when no chart was asked for.
+    """
+    fields, x, series = payload["fields"], payload.get("x"), payload.get("y") or []
+    kind = payload.get("kind", "line")
+    if not series or (x is None and kind not in ("histogram", "pie")):
+        return None
+    rows = wire.decode_rows(fields, payload["rows"])
+    analysis = AnalysisSpec(
+        name=payload["name"],
+        chart=Chart(
+            type=kind,
+            title=payload.get("title") or payload["name"],
+            x=FieldRef.source(x) if x else None,
+            series=[Series(y=FieldRef.source(name)) for name in series],
+        ),
+    )
+    revision = build_revision(rows, fields, key_fields=[], units=payload.get("units"))
+    return build_plot(revision, analysis)
+
+
+class NotebookRuntime:
+    """The running state of one open notebook."""
+
+    def __init__(
+        self,
+        state: AppState,
+        name: str,
+        notebook: Notebook,
+        session: AnalysisSession | None = None,
+    ) -> None:
+        self.app_state = state
+        self.name = name
+        self.notebook = notebook
+        self.identity = get_identity()
+        self.state = "stopped"  # stopped, starting, idle, busy, dead
+        self.dirty = False  # the notebook differs from the saved file
+        self.problem = ""  # why the kernel is not available
+        self.proposals: list[Proposal] = []
+        self.listeners: list[Callable[[str, str | None], None]] = []
+        self.closed = False
+        self._client: KernelClient | None = None
+        self._queue: deque[str] = deque()
+        self._current: _Run | None = None
+        self._ran: set[str] = set()  # cells run in the current kernel
+        self._read_version: dict[str, int] = {}  # cell -> data version it read
+        self._session: AnalysisSession | None = None
+        self._owns_session = False
+        self._unsubscribe: Callable[[], None] | None = None
+        self._seen_version: int | None = None
+        self._loop = core.loop
+        if session is not None and not session.ended:
+            self._attach(session, owned=False)
+            if notebook.source is None:
+                # Remember the input, so the notebook reopens on the saved data.
+                notebook.source = {
+                    "kind": session.source.kind,
+                    "definition_id": session.source.definition_id,
+                }
+                self.dirty = True
+
+    # -- notifications ---------------------------------------------------------
+
+    def _emit(self, what: str, cell_id: str | None = None) -> None:
+        for listener in list(self.listeners):
+            try:
+                listener(what, cell_id)
+            except Exception:  # a page that is gone must not stop the others
+                logger.exception("A notebook view failed to update")
+
+    def touch(self) -> None:
+        """The author changed the notebook: it now differs from the saved file."""
+        self.dirty = True
+
+    def save(self) -> None:
+        save_notebook(self.name, self.notebook)
+        self.dirty = False
+
+    # -- input -------------------------------------------------------------------
+
+    def _attach(self, session: AnalysisSession, owned: bool) -> None:
+        self._detach()
+        self._session, self._owns_session = session, owned
+        self._unsubscribe = session.subscribe(self._on_input)
+
+    def _detach(self) -> None:
+        if self._unsubscribe is not None:
+            self._unsubscribe()
+            self._unsubscribe = None
+        if self._session is not None and self._owns_session:
+            self._session.end("The notebook was closed.")
+        self._session = None
+
+    async def _input(self) -> AnalysisSession:
+        """The session the notebook reads, opened and loaded if necessary."""
+        if self._session is None or self._session.ended:
+            source = await run.io_bound(
+                open_saved_source, self.app_state, self.notebook.source
+            )
+            if source is None:
+                raise LookupError("DBVisual is closing.")
+            session = AnalysisSession(
+                source, AnalysisSpec(name=self.name), get_identity()
+            )
+            self._attach(session, owned=True)
+        session = self._session
+        if session.snapshot is None:
+            await session.refresh()
+        if session.snapshot is None:
+            raise LookupError(session.stale_reason or "The data could not be read.")
+        return session
+
+    @property
+    def input_text(self) -> str:
+        """One line that says what ``dbv.read()`` returns now."""
+        session = self._session
+        if session is not None and not session.ended:
+            what = f"{session.source.kind.capitalize()} “{session.source.title}”"
+            live = "" if self._owns_session else " (live analysis)"
+            if session.snapshot is not None:
+                return f"{what}{live} · {session.snapshot.revision.describe()}"
+            return f"{what}{live}"
+        binding = self.notebook.source
+        if not binding:
+            return "No input: open this notebook from a sheet or report."
+        definition = self.app_state.store.get_definition(binding["definition_id"])
+        if definition is None:
+            return f"The {binding['kind']} this notebook reads no longer exists."
+        return f"{binding['kind'].capitalize()} “{definition['name']}” (read when a cell asks)"
+
+    def _on_input(self, session: AnalysisSession) -> None:
+        """The input session published a result, or ended."""
+        if self.closed or session is not self._session:
+            return
+        if session.ended:
+            # The editor closed: later reads use the saved sheet or report.
+            self._unsubscribe = None
+            self._session = None
+            self._emit("input")
+            return
+        version = session.snapshot.version if session.snapshot else None
+        if version == self._seen_version:
+            return
+        self._seen_version = version
+        self._emit("input")
+        stale = [
+            cell.id
+            for cell in self.notebook.cells
+            if cell.reactive and cell.id in self._ran and self.is_stale(cell.id)
+        ]
+        if stale and self.state == "idle":
+            self.request_run(stale)
+
+    def is_stale(self, cell_id: str) -> bool:
+        """True when the cell read the input and the input changed afterwards."""
+        read = self._read_version.get(cell_id)
+        session = self._session
+        if read is None:
+            return False
+        if session is None or session.snapshot is None:
+            return True
+        return session.snapshot.version != read
+
+    # -- kernel --------------------------------------------------------------------
+
+    @property
+    def running_cell(self) -> str | None:
+        return self._current.cell_id if self._current else None
+
+    def is_queued(self, cell_id: str) -> bool:
+        return cell_id in self._queue
+
+    def _set_state(self, state: str, problem: str = "") -> None:
+        self.state, self.problem = state, problem
+        self._emit("state")
+
+    async def _start(self) -> bool:
+        if self._client is not None and self._client.alive:
+            return True
+        self._set_state("starting")
+        client = KernelClient(
+            self._from_kernel,
+            self._call_from_kernel,
+            working_folder=notebooks_dir(),
+            log_path=data_dir() / "notebook-kernel.log",
+        )
+        try:
+            await run.io_bound(client.start)
+        except KernelError as exc:
+            self._set_state("dead", str(exc))
+            return False
+        if self.closed:
+            client.kill()
+            return False
+        self._client = client
+        self._ran.clear()
+        self._read_version.clear()
+        self._set_state("idle")
+        return True
+
+    def request_run(self, cell_ids: list[str]) -> None:
+        """Queue cells from synchronous code."""
+        from nicegui import background_tasks
+
+        background_tasks.create(self.run_cells(cell_ids), name="notebook-run")
+
+    async def run_cells(self, cell_ids: list[str]) -> None:
+        """Queue the given cells, in order, and start the first if idle."""
+        for cell_id in cell_ids:
+            cell = self.notebook.cell(cell_id)
+            if cell is None or cell.kind != "code" or not cell.source.strip():
+                continue
+            if cell_id not in self._queue and cell_id != self.running_cell:
+                self._queue.append(cell_id)
+                self._emit("cell", cell_id)
+        await self._pump()
+
+    async def _pump(self) -> None:
+        if self.closed or self._current is not None or not self._queue:
+            return
+        if self.state == "starting":
+            return  # the start in progress pumps when it is ready
+        if not await self._start():
+            waiting = list(self._queue)
+            self._queue.clear()
+            for cell_id in waiting:
+                self._emit("cell", cell_id)
+            return
+        while self._queue and self._current is None:
+            cell = self.notebook.cell(self._queue.popleft())
+            if cell is None:
+                continue
+            self._current = _Run(secrets.token_hex(8), cell.id)
+            cell.outputs, cell.execution_count = [], None
+            self._read_version.pop(cell.id, None)
+            self.touch()
+            self._set_state("busy")
+            self._emit("cell", cell.id)
+            if not self._client.execute(self._current.id, cell.source):
+                self._kernel_died(None)
+
+    def interrupt(self) -> None:
+        """Stop the running cell and forget the cells waiting behind it."""
+        waiting = list(self._queue)
+        self._queue.clear()
+        for cell_id in waiting:
+            self._emit("cell", cell_id)
+        if self._client is not None and self._current is not None:
+            self._client.interrupt()
+
+    async def restart(self) -> None:
+        """End the kernel process and start a clean one; variables are lost."""
+        self._drop_kernel()
+        self._set_state("stopped")
+        await self._start()
+
+    def _drop_kernel(self) -> None:
+        client, self._client = self._client, None
+        running, self._current = self._current, None
+        waiting = list(self._queue)
+        self._queue.clear()
+        self._ran.clear()
+        self.proposals.clear()
+        if client is not None:
+            client.kill()
+        if running is not None:
+            waiting.insert(0, running.cell_id)
+        for cell_id in waiting:
+            self._emit("cell", cell_id)
+        self._emit("proposals")
+
+    def stop(self, reason: str) -> None:
+        """End the kernel for a reason the page must show (identity change)."""
+        if not self.closed:
+            self._drop_kernel()
+            self._set_state("dead", reason)
+
+    def clear_outputs(self) -> None:
+        for cell in self.notebook.cells:
+            if cell.kind == "code" and (cell.outputs or cell.execution_count):
+                cell.outputs, cell.execution_count = [], None
+                self._read_version.pop(cell.id, None)
+                self._emit("cell", cell.id)
+        self.touch()
+
+    def close(self) -> None:
+        """The notebook page is gone: end the kernel and the input link."""
+        if self.closed:
+            return
+        self.closed = True
+        self.listeners.clear()
+        self._drop_kernel()
+        self._detach()
+        _runtimes.discard(self)
+
+    # -- messages from the kernel (reader thread -> event loop) ----------------------
+
+    def _from_kernel(self, message: dict[str, Any]) -> None:
+        loop = self._loop
+        if loop is not None and not loop.is_closed():
+            loop.call_soon_threadsafe(self._handle, message)
+
+    def _handle(self, message: dict[str, Any]) -> None:
+        if self.closed:
+            return
+        op = message.get("op")
+        if op == "dead":
+            # Only the death of the kernel in use matters; an old one was dropped.
+            if self._client is not None and not self._client.alive:
+                self._kernel_died(message.get("code"))
+            return
+        current = self._current
+        if current is None or message.get("run") != current.id:
+            return  # late output of a run that is no longer current
+        cell = self.notebook.cell(current.cell_id)
+        if cell is None:
+            return
+        if op == "started":
+            cell.execution_count = message.get("count")
+        elif op == "stream":
+            append_output(
+                cell.outputs,
+                {
+                    "output_type": "stream",
+                    "name": message.get("name"),
+                    "text": message.get("text", ""),
+                },
+            )
+        elif op in ("display", "result"):
+            append_output(
+                cell.outputs,
+                {
+                    "output_type": "execute_result"
+                    if op == "result"
+                    else "display_data",
+                    "data": message.get("data") or {},
+                    "execution_count": message.get("count"),
+                },
+            )
+        elif op == "error":
+            append_output(cell.outputs, {"output_type": "error", **message})
+            waiting = list(self._queue)
+            self._queue.clear()  # Run all stops at the first error
+            for cell_id in waiting:
+                self._emit("cell", cell_id)
+        elif op == "done":
+            self._current = None
+            self._ran.add(cell.id)
+            self._emit("cell", cell.id)
+            if self._queue:
+                self.request_run([])
+            else:
+                self._set_state("idle")
+            return
+        self._emit("cell", cell.id)
+
+    def _kernel_died(self, code: Any) -> None:
+        running = self._current
+        self._client, self._current = None, None
+        waiting = list(self._queue)
+        self._queue.clear()
+        self._ran.clear()
+        reason = "The kernel stopped" + (
+            f" (exit code {code})" if code is not None else ""
+        )
+        if running is not None:
+            cell = self.notebook.cell(running.cell_id)
+            if cell is not None:
+                append_output(
+                    cell.outputs,
+                    {
+                        "output_type": "error",
+                        "ename": "KernelStopped",
+                        "evalue": reason,
+                        "traceback": [
+                            f"{reason} while this cell was running. Its variables "
+                            "are lost. Choose Restart kernel to continue."
+                        ],
+                    },
+                )
+            self._emit("cell", running.cell_id)
+        for cell_id in waiting:
+            self._emit("cell", cell_id)
+        self._set_state("dead", f"{reason}. Choose Restart kernel to continue.")
+
+    # -- bridge calls (reader thread waits; the answer is made on the event loop) ----
+
+    def _call_from_kernel(self, name: str, args: dict[str, Any]) -> Any:
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            raise RuntimeError("DBVisual is closing.")
+        future = asyncio.run_coroutine_threadsafe(self._bridge(name, args), loop)
+        try:
+            return future.result(timeout=CALL_TIMEOUT)
+        except TimeoutError:
+            future.cancel()
+            raise RuntimeError("DBVisual did not answer in time.") from None
+
+    async def _bridge(self, name: str, args: dict[str, Any]) -> Any:
+        current = self._current
+        if self.closed or current is None or args.get("_run") != current.id:
+            raise RuntimeError(
+                "This run was interrupted or replaced, so its request is ignored."
+            )
+        if get_identity() != self.identity:
+            raise RuntimeError(
+                "The local identity changed after this notebook was opened. "
+                "Reopen the notebook."
+            )
+        try:
+            if name == "fields":
+                return await self._fields()
+            if name == "read":
+                return await self._read(current, args.get("scope"))
+            if name == "publish":
+                return self._publish(current, args)
+            if name == "apply":
+                return await self._apply(args)
+        except (LookupError, WriteError) as exc:
+            raise RuntimeError(str(exc)) from exc
+        raise RuntimeError(f"Unknown request: {name}")
+
+    async def _fields(self) -> list[dict[str, Any]]:
+        session = await self._input()
+        revision = session.revision_for()
+        calculated = {f.name for f in session.analysis.formulas}
+        keys = set(session.source.key_fields)
+        return [
+            {
+                "name": name,
+                "type": wire.type_name(row.get(name) for row in revision.rows),
+                "unit": revision.units.get(name, ""),
+                "key": name in keys,
+                "calculated": name in calculated,
+            }
+            for name in revision.fields
+        ]
+
+    async def _read(self, current: _Run, scope: str | None) -> dict[str, Any]:
+        session = await self._input()
+        revision = session.revision_for(scope)
+        fields = list(revision.fields)
+        rows = await run.io_bound(wire.encode_rows, fields, revision.rows)
+        if rows is None:
+            raise LookupError("DBVisual is closing.")
+        self._read_version[current.cell_id] = session.snapshot.version
+        self._seen_version = session.snapshot.version
+        self._emit("input")
+        return {
+            "fields": fields,
+            "rows": rows,
+            "keys": list(revision.keys),
+            "units": dict(revision.units),
+            "key_fields": list(session.source.key_fields),
+            "scope": revision.scope,
+            "revision": session.snapshot.version,
+            "preview": revision.preview,
+            "truncated": revision.truncated,
+            "description": revision.describe(),
+        }
+
+    def _publish(self, current: _Run, args: dict[str, Any]) -> None:
+        cell = self.notebook.cell(current.cell_id)
+        if cell is None:
+            return
+        rows = args.get("rows") or []
+        payload = {
+            "name": args.get("name"),
+            "title": args.get("title"),
+            "fields": args.get("fields"),
+            "units": args.get("units"),
+            "rows": rows[:MAX_STORED_ROWS],
+            "total": len(rows),
+            "x": args.get("x"),
+            "y": args.get("y"),
+            "kind": args.get("kind"),
+        }
+        # A fresh result with the same name replaces the earlier one of this cell.
+        cell.outputs[:] = [
+            output
+            for output in cell.outputs
+            if (output.get("data") or {}).get(PUBLISHED_MIME, {}).get("name")
+            != payload["name"]
+        ]
+        append_output(
+            cell.outputs,
+            {
+                "output_type": "display_data",
+                "data": {
+                    PUBLISHED_MIME: payload,
+                    "text/plain": f"Published “{payload['name']}”: {len(rows):,} rows",
+                },
+            },
+        )
+        self._emit("cell", cell.id)
+
+    async def _apply(self, args: dict[str, Any]) -> str:
+        session = await self._input()
+        source = session.source
+        fields = [str(name) for name in args.get("fields") or []]
+        rows = wire.decode_rows(fields, args.get("rows") or [])
+        proposal = await run.io_bound(
+            prepare,
+            source.engine,
+            source.metadata,
+            str(args.get("table", "")),
+            [str(name) for name in args.get("key") or []],
+            fields,
+            rows,
+        )
+        if proposal is None:
+            raise LookupError("DBVisual is closing.")
+        if not proposal.operations:
+            return (
+                f"Nothing to write to “{proposal.table}”: all "
+                f"{proposal.unchanged:,} rows are already stored."
+            )
+        self.proposals.append(proposal)
+        self._emit("proposals")
+        return (
+            f"Waiting for your review in DBVisual: {proposal.summary} "
+            f"in “{proposal.table}”. Nothing is written until you confirm."
+        )
+
+    # -- the reviewed write -------------------------------------------------------------
+
+    def discard(self, proposal_id: str) -> None:
+        self.proposals[:] = [p for p in self.proposals if p.id != proposal_id]
+        self._emit("proposals")
+
+    async def write(self, proposal_id: str) -> str | None:
+        """Write a reviewed proposal; return an error text, or ``None`` when saved."""
+        proposal = next((p for p in self.proposals if p.id == proposal_id), None)
+        if proposal is None:
+            return "This proposal is no longer available. Run the cell again."
+        if get_identity() != self.identity:
+            return "The local identity changed. Reopen the notebook."
+        try:
+            session = await self._input()
+            await run.io_bound(commit, session.source.engine, proposal)
+        except (LookupError, WriteError) as exc:
+            # Whatever the reason, the reviewed values are no longer the basis.
+            self.discard(proposal_id)
+            return str(exc)
+        self.discard(proposal_id)
+        return None
+
+
+_runtimes: set[NotebookRuntime] = set()
+
+
+def open_runtime(
+    state: AppState,
+    name: str,
+    notebook: Notebook,
+    session: AnalysisSession | None = None,
+) -> NotebookRuntime:
+    """Create the runtime of a notebook page and remember it for shutdown."""
+    runtime = NotebookRuntime(state, name, notebook, session)
+    _runtimes.add(runtime)
+    return runtime
+
+
+def close_all() -> None:
+    """End every kernel: the application is closing."""
+    for runtime in list(_runtimes):
+        runtime.close()
+
+
+def stop_all(reason: str) -> None:
+    """End every kernel but keep the pages, which show ``reason``."""
+    for runtime in list(_runtimes):
+        runtime.stop(reason)
+
+
+def new_cell(kind: str = "code") -> Cell:
+    return Cell(kind="markdown" if kind == "markdown" else "code")

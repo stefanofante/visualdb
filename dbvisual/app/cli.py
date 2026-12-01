@@ -8,13 +8,24 @@ from __future__ import annotations
 
 import argparse
 import multiprocessing
+import sys
 
 from dbvisual.app.app_settings import get_startup_mode
+
+# Kept in step with dbvisual.notebook.client.KERNEL_FLAG (not imported here so
+# that a kernel starts without loading the notebook client).
+_KERNEL_FLAG = "--notebook-kernel"
 
 
 def main() -> None:
     """Parse CLI arguments and launch the app."""
     multiprocessing.freeze_support()
+    if len(sys.argv) > 1 and sys.argv[1] == _KERNEL_FLAG:
+        # A packaged build starts itself to run notebook cells: become the
+        # kernel instead of opening a second application.
+        from dbvisual.notebook.kernel import main as kernel_main
+
+        raise SystemExit(kernel_main(sys.argv[2:]))
     from dbvisual.app.main import run
 
     parser = argparse.ArgumentParser(

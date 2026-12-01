@@ -309,6 +309,82 @@ where stated limit, what the requirements leave open.
   the analysis. A report's own snapshots record how many loaded rows are shown,
   the search text and whether column filters or the row limit applied.
 
+### Notebook (LA-13)
+
+**Kernel.** DBVisual runs notebook cells in its own small kernel: a second
+process started from the same executable (`--notebook-kernel` in a packaged
+build, `python -m dbvisual.notebook.kernel` from source), so a packaged relaunch
+enters kernel mode and never starts a second application. ipykernel with
+jupyter_client was evaluated and not adopted: installed for Python 3.14 on
+Windows x64 it adds 35 distributions and 107 MB (pyzmq, tornado, IPython, jedi,
+debugpy and others) and talks over local TCP ports. The footprint on macOS was
+not measured. The interchange format is unaffected by this choice.
+
+- The application and the kernel talk over one private channel: a named pipe on
+  Windows, a Unix socket in a private folder on macOS and Linux. The kernel
+  must answer a challenge with a random key created for that kernel. The key is
+  handed over in the kernel's environment and removed from it before any cell
+  runs. No TCP port is opened.
+- The kernel process receives no connection settings, password, bearer token or
+  engine. Data reaches it only through the bridge below, read by the
+  application with the source's connection and identity.
+- **Interrupt** raises `KeyboardInterrupt` in the running cell. A cell blocked
+  inside native code that ignores it is stopped with **Restart kernel**, which
+  ends the process and starts a clean one. Closing the notebook, changing the
+  local identity or closing DBVisual ends the kernel.
+- Results of a run that was interrupted, restarted or superseded are discarded
+  when they arrive late.
+- Cell code is trusted user code and runs with the user's rights. Process
+  separation gives interruption and recovery, not a sandbox.
+
+**Packages.** The packaged runtime offers the Python standard library and the
+bridge. The examples need nothing else. A notebook run from a source install
+may import whatever that environment has; a matplotlib figure or a pandas
+DataFrame is then shown inline. Adding numpy, pandas or matplotlib to the
+installers is a size decision left open.
+
+**Documents.** A notebook is a Jupyter notebook v4 file (`.ipynb`) in the
+`notebooks` folder of the user data folder. Import accepts format 4.x and
+refuses older formats with the reason. Opening, importing or displaying a
+notebook runs no cell.
+
+- Kept through save, reopen, import and export: cell order, type, source,
+  execution count and these outputs: text streams, errors with traceback,
+  `text/plain`, `image/png`, DBVisual's tables and published results.
+  `text/html`, JavaScript and other rich outputs of an imported notebook are
+  not displayed and not kept; their `text/plain` form is.
+- A published result is stored as its rows (at most 5,000) and the names of its
+  chart fields. Its chart is drawn again from them; chart options are never
+  read from a file.
+- Decimal arithmetic in a cell keeps 76 significant digits (Python's default is
+  28), so sums and products of `NUMERIC(38)` values stay exact.
+- Markdown is displayed sanitised. Saved outputs are displayed as inert text,
+  images and tables.
+- Output per cell is bounded: 1 MB of text, 200 displayed table rows (the full
+  row count is stated), 5 MB per image.
+
+**Data bridge.** Every notebook has an object named `dbv`:
+
+| Name | What it does |
+| --- | --- |
+| `dbv.fields()` | The fields of the input: name, type, unit, whether part of the key, whether calculated. |
+| `dbv.read(scope=None)` | The rows of the input as a `Table`: typed values (exact decimals, dates, empty as `None`), `keys`, `units`, `scope`, `revision`, `preview`. `scope` is `"all"`, `"page"` or `"selected"`; without it the scope of the analysis is used. |
+| `dbv.publish(name, rows, x=None, y=None, kind="line")` | Shows a derived table under the cell, with a chart when `x` and `y` are given. Publishing the same name again from that cell replaces it. `kind` is `line`, `column`, `bar`, `scatter`, `pie` or `histogram`. |
+| `dbv.apply(rows, table=..., key=[...])` | Proposes to write rows to a table of the source connection. Nothing is written by the call. |
+
+- The input is the live analysis the notebook was opened from (**Open in
+  notebook**), or the saved sheet or report the notebook is bound to when it is
+  opened from the menu. It is read with the connection and identity of that
+  source.
+- A cell that read the input is marked **Stale** when the input changes
+  afterwards. A cell marked **Rerun when data changes** by its author is run
+  again automatically, but only in a kernel where the author already ran it.
+- `dbv.apply` opens **Review write**: the destination, the key, the rows to add
+  and to change with old and new values. **Write to database** saves all of
+  them in one transaction; a row changed meanwhile, an unknown column, a key
+  that is not the table's primary key or a database error cancels the whole
+  write. **Discard** drops the proposal.
+
 ### Design and numerical references
 
 - [Microsoft Excel chart labels](https://support.microsoft.com/en-us/office/edit-titles-or-data-labels-in-a-chart) and [error bars](https://support.microsoft.com/en-us/office/add-change-or-remove-error-bars-in-a-chart).

@@ -60,6 +60,9 @@ def _end_analyses() -> None:
     from dbvisual.app.analysis.session import end_all
 
     end_all("DBVisual is closing.")
+    from dbvisual.app.notebook_runtime import close_all
+
+    close_all()  # no kernel process outlives the application
 
 
 def run(

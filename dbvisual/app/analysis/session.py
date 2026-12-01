@@ -36,7 +36,7 @@ import asyncio
 import logging
 import secrets
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Protocol
 
@@ -88,6 +88,9 @@ class Snapshot:
     plot: Plot
     statistics: list[GroupSummary]
     view: ViewState = field(default_factory=ViewState)  # search, filters, sort
+    # Number of the data this result shows: it changes only when the rows or
+    # fields differ from the previous result, not on every recomputation.
+    version: int = 0
     taken_at: datetime = field(default_factory=datetime.now)
 
 
@@ -102,6 +105,7 @@ class AnalysisSession:
         self.analysis = analysis
         self.identity = identity
         self.generation = 0  # of the computed result (revision, plot, statistics)
+        self.data_version = 0  # see Snapshot.version
         self._reads = 0  # of the committed rows: only the latest reread is kept
         self.committed: Rows | None = None
         self.snapshot: Snapshot | None = None
@@ -155,9 +159,9 @@ class AnalysisSession:
             scope=self.analysis.scope,
         )
 
-    def _build(self, generation: int, draft: Draft, view: ViewState) -> Snapshot:
+    def _revision(self, generation: int, draft: Draft, view: ViewState) -> Revision:
         committed = self.committed or Rows([], [])
-        revision = build_revision(
+        return build_revision(
             committed.rows,
             committed.fields,
             key_fields=self.source.key_fields,
@@ -169,6 +173,23 @@ class AnalysisSession:
             units=self.source.units(),
             row_formulas=self.source.row_formulas,
         )
+
+    def revision_for(self, scope: str | None = None) -> Revision:
+        """The current result, or the same data under another scope.
+
+        Used by readers that choose their own scope (a notebook). Raises
+        ``LookupError`` while there is no result yet.
+        """
+        snapshot = self.snapshot
+        if snapshot is None:
+            raise LookupError(self.stale_reason or "The data is not loaded yet.")
+        if scope is None or scope == snapshot.revision.scope:
+            return snapshot.revision
+        view = replace(self._view_state(), scope=scope)
+        return self._revision(snapshot.revision.generation, self.source.draft(), view)
+
+    def _build(self, generation: int, draft: Draft, view: ViewState) -> Snapshot:
+        revision = self._revision(generation, draft, view)
         stats = self.analysis.statistics
         names = {f.id: f.name for f in self.analysis.formulas}
 
@@ -204,6 +225,14 @@ class AnalysisSession:
         else:
             snapshot = self._build(generation, draft, view)
         if snapshot is not None and generation == self.generation and not self.ended:
+            previous = self.snapshot
+            if (
+                previous is None
+                or previous.revision.fields != snapshot.revision.fields
+                or previous.revision.rows != snapshot.revision.rows
+            ):
+                self.data_version += 1
+            snapshot.version = self.data_version
             self.snapshot = snapshot
             self._publish()
 
