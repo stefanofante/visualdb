@@ -45,7 +45,7 @@ from dbvisual.app.report_service import (
     load_report,
 )
 from dbvisual.app.sheet_service import resolve_saved_engine
-from dbvisual.app.shell import frame, leave
+from dbvisual.app.shell import editor_title, frame
 from dbvisual.app.snapshot_service import write_html_snapshot, write_xlsx_snapshot
 from dbvisual.app.state import get_state
 from dbvisual.core.rowstream import Cancelled, CancelToken
@@ -161,7 +161,7 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
             ui.label(f"Unable to open the report: {exc}").classes("text-red-600")
             return
 
-        ui.label(definition["name"]).classes("text-2xl font-bold")
+        editor_title(definition["name"], "/reports", "Reports")
         # ``row_key`` is the hidden column carrying each row's position in
         # ``rows``; it is how rows read back from the browser are matched to the
         # server copies (which keep exact decimals and real dates).
@@ -673,9 +673,6 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
                 icon="data_object",
                 on_click=lambda: edit_definition_json(definition, ui.navigate.reload),
             ).props("flat").tooltip("Query, parameters and their defaults")
-            ui.button(
-                "Back", icon="arrow_back", on_click=lambda: leave("/reports")
-            ).props("flat")
 
         # Load once the page is displayed, without delaying its first paint.
         ui.timer(0, load, once=True)

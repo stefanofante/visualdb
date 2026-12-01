@@ -35,6 +35,22 @@ async def leave(target: str) -> None:
     ui.navigate.to(target)
 
 
+def editor_title(name: str, list_route: str, list_name: str) -> ui.label:
+    """The heading of an editor: the way back to its list, then its name.
+
+    The way back comes first, at the top left, where a reader looks for it; it
+    is not one more action at the end of a toolbar. It asks before dropping
+    unsaved edits, like the menu.
+    """
+    with ui.column().classes("gap-0 min-w-0"):
+        ui.button(
+            list_name, icon="arrow_back", on_click=lambda: leave(list_route)
+        ).props(f'flat dense no-caps size=md aria-label="Back to {list_name}"').classes(
+            "-ml-2 text-gray-700"
+        ).tooltip(f"Back to {list_name}")
+        return ui.label(name).classes("text-2xl font-bold")
+
+
 # (label, icon, route) for each primary navigation entry.
 _NAV: list[tuple[str, str, str]] = [
     ("Connections", "storage", "/connections"),
@@ -64,6 +80,9 @@ def frame(active: str = "") -> Iterator[None]:
         .dbv-nav-link:hover { background: #e7eef9; }
         .dbv-nav-link[aria-current="page"] { color: #173c89; background: #dceaff; font-weight: 650; }
         .dbv-nav-link:focus-visible { outline: 2px solid #1d4ed8; outline-offset: -2px; }
+        .dbv-nav-action { min-height: 42px; padding: .5rem .75rem; color: #23344c;
+            font-size: 1rem; font-weight: 400; }
+        .dbv-nav-action .q-icon { margin-right: .75rem; font-size: 24px; }
         .dbv-page { overflow-wrap: anywhere; }
         .dbv-page .q-field, .q-dialog .q-field { min-width: 0; max-width: 100%; }
         @media (max-width: 480px) {
@@ -131,6 +150,23 @@ def frame(active: str = "") -> Iterator[None]:
                         link.props('aria-current="page"')
                     ui.icon(icon).props('aria-hidden="true"')
                     ui.label(label)
+            # Occasional, not daily: the examples live at the end of the menu.
+            ui.separator().classes("my-1")
+
+            async def sample_database() -> None:
+                # Imported here: the chooser itself uses this module's ``leave``.
+                from dbvisual.app.components.demo_chooser import open_sample_database
+
+                await open_sample_database(
+                    leave,
+                    ui.navigate.reload if active == "/connections" else None,
+                )
+
+            ui.button(
+                "Sample database", icon="science", on_click=sample_database
+            ).props("flat no-caps align=left").classes("w-full dbv-nav-action").tooltip(
+                "Ready-to-use examples on a database you can edit"
+            )
 
     with ui.column().classes("dbv-page w-full min-w-0 p-2 gap-3 sm:p-6 sm:gap-4"):
         yield

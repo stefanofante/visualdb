@@ -121,7 +121,7 @@ Use that entry as the GitHub release notes. Published changelogs contain version
 
 ### Sample database
 
-- **Open sample database** on Connections sets up an editable copy of
+- **Sample database** in the side menu sets up an editable copy of
   `DBVisual_Demo.sqlite`, its connection and five examples, offline. Later
   clicks reopen the same copy with your changes.
 - Each example has **Open** and **Show data**: measured T20, room treatment
@@ -151,6 +151,12 @@ Use that entry as the GitHub release notes. Published changelogs contain version
 
 - Show an edited cell of a sheet or detail grid with its new value. It used to
   go back to the loaded value on screen, although the edit was kept and saved.
+- Put the way back to the list above the name of every sheet, form, report,
+  master-detail and notebook, at the top left, instead of among the toolbar
+  buttons or at the bottom of the page.
+- Name the open database on the Database page under **Open database**. Choose
+  another there to switch, use **Close** to release the file, or **Open another
+  database** to add one that is not in the list.
 
 ### Added
 

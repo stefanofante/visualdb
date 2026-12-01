@@ -38,7 +38,7 @@ from dbvisual.demo.install import DemoError, install, personal_copy
 from dbvisual.notebook.document import PUBLISHED_MIME
 from dbvisual.notebook.wire import decode_rows
 from tests.test_notebook_app import _texts, _until
-from tests.test_ui_pages import user_data  # noqa: F401
+from tests.test_ui_pages import user, user_data  # noqa: F401
 
 REFERENCE = json.loads(ROOM_FIXTURE.read_text(encoding="utf-8"))
 BANDS = REFERENCE["band_hz"]
@@ -340,6 +340,33 @@ def test_an_interrupted_setup_is_completed_without_touching_existing_work(
     path.unlink()
     with pytest.raises(DemoError, match="missing from this installation"):
         install(state)
+
+
+@pytest.mark.anyio
+async def test_the_sample_database_is_the_last_entry_of_the_side_menu(
+    user, user_data
+) -> None:
+    from nicegui import ui
+
+    app_main.bootstrap(user_data / "meta.db", use_keyring=False, data_dir=user_data)
+    # It is not an everyday action of the Connections page.
+    await user.open("/connections")
+    await user.should_see("New connection")
+    await user.should_not_see("Open sample database")
+    # It is in the menu of every page, after the pages themselves.
+    for page in ("/connections", "/sheets", "/about"):
+        await user.open(page)
+        labels = [e.text for e in user.find(kind=ui.button).elements if e.text]
+        assert "Sample database" in labels, (page, labels)
+
+    user.find("Sample database").click()
+    # The setup runs in a worker thread; the chooser opens when it is done.
+    await user.should_see("Your own copy of DBVisual_Demo.sqlite", retries=100)
+    for entry in ENTRIES:
+        await user.should_see(entry.title)
+    assert personal_copy().is_file()
+    state = app_state.get_state()
+    assert [c["name"] for c in state.store.list_connections()] == ["DBVisual Demo"]
 
 
 # -- room treatment: the workbook case, without a notebook --------------------------------

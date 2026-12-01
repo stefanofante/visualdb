@@ -41,7 +41,7 @@ from dbvisual.app.sheet_service import (
     get_table,
     resolve_saved_engine,
 )
-from dbvisual.app.shell import frame, guard_unsaved, leave
+from dbvisual.app.shell import editor_title, frame, guard_unsaved
 from dbvisual.app.state import get_state
 from dbvisual.meta.attachments import AttachmentStore
 
@@ -147,7 +147,7 @@ def sheet_editor(definition_id: int, analysis: str = "") -> None:
             return True
 
         with ui.row().classes("w-full items-center justify-between"):
-            ui.label(definition["name"]).classes("text-2xl font-bold")
+            editor_title(definition["name"], "/sheets", "Sheets")
             with ui.row().classes("gap-2"):
                 save_btn = ui.button("Save", icon="save").props("color=primary")
                 host = AnalysisHost(definition, None)
@@ -178,9 +178,6 @@ def sheet_editor(definition_id: int, analysis: str = "") -> None:
                 ).props("flat").tooltip(
                     "Validation rules, formulas, totals and attachment columns"
                 )
-                ui.button(
-                    "Back", icon="arrow_back", on_click=lambda: leave("/sheets")
-                ).props("flat")
 
         # ``?analysis=<id>`` opens that saved analysis once the data is shown.
         wanted = {"analysis": analysis}

@@ -27,7 +27,11 @@ from dbvisual.app.schema_service import (
     insert_csv_rows,
     schema_for_ddl_prompt,
 )
-from dbvisual.app.sheet_service import get_table, resolve_saved_engine
+from dbvisual.app.sheet_service import (
+    get_table,
+    release_engines,
+    resolve_saved_engine,
+)
 from dbvisual.app.shell import frame
 from dbvisual.app.state import get_state
 from dbvisual.core.connections import FILE_DIALECTS
@@ -159,23 +163,59 @@ def schema_page() -> None:
             "operations require a double confirmation. A user with DDL privileges is needed."
         ).classes("text-sm text-gray-500")
 
-        conn_select = ui.select(
-            {c["id"]: c["name"] for c in conns},
-            label="Connection",
-            value=conns[0]["id"]
-            if len(conns) == 1 and conns[0]["dialect"] in FILE_DIALECTS
-            else None,
-        ).classes("w-96 max-w-full")
+        # Which database is open is always stated here; the same control
+        # opens another one, and Close closes this one.
+        with ui.row().classes("w-full items-end gap-2 flex-wrap"):
+            conn_select = (
+                ui.select(
+                    {c["id"]: c["name"] for c in conns},
+                    label="Open database",
+                    value=conns[0]["id"]
+                    if len(conns) == 1 and conns[0]["dialect"] in FILE_DIALECTS
+                    else None,
+                )
+                .props('outlined options-dense behavior="menu"')
+                .classes("w-96 max-w-full")
+                .tooltip("The database shown below. Choose another to open it instead.")
+            )
+            close_button = ui.button(
+                "Close", icon="close", on_click=lambda: close_database()
+            ).props("outline")
+            ui.button(
+                "Open another database",
+                icon="folder_open",
+                on_click=lambda: ui.navigate.to("/connections?new=1"),
+            ).props("flat").tooltip(
+                "Add a database file or a server that is not in the list"
+            )
         if not conns:
             conn_select.set_visibility(False)
             ui.link("Add a connection to open a database", "/connections")
         body = ui.column().classes("w-full gap-3")
         ctx: dict[str, Any] = {}
+        opened: dict[str, int | None] = {"id": None}
+
+        def close_database() -> None:
+            """Close the open database: release its file and clear the page."""
+            conn_select.value = None  # the change handler below does the rest
 
         def load() -> None:
             body.clear()
-            cid = conn_select.value
+            # Leaving a database, by Close or by choosing another, releases it.
+            previous, cid = opened["id"], conn_select.value
+            if previous is not None and previous != cid:
+                release_engines(previous)
+            opened["id"] = None
+            close_button.set_visibility(cid is not None)
             if cid is None:
+                ctx.clear()
+                if conns:
+                    with body:
+                        ui.label("No database is open.").classes("text-lg")
+                        ui.label(
+                            "Choose one under Open database. To work on a file or a "
+                            "server that is not in the list, use Open another database."
+                        ).classes("text-sm text-gray-600")
                 return
             conn = state.store.get_connection(int(cid))
 
@@ -197,6 +237,7 @@ def schema_page() -> None:
                 conn=conn,
                 tables=tables,
             )
+            opened["id"] = int(cid)
             _render(engine, metadata, tables)
 
         def refresh() -> None:
@@ -613,5 +654,4 @@ def schema_page() -> None:
             dlg.open()
 
         conn_select.on_value_change(lambda _e: load())
-        if conn_select.value is not None:
-            load()
+        load()  # also with nothing open: the page then says so

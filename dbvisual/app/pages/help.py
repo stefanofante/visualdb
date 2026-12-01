@@ -137,13 +137,14 @@ If you opened <code>/help</code> directly, it takes you to Connections.</p>
 </ol>
 <h3 id="sample">Try the sample database</h3>
 <ol>
-  <li>In <strong>Connections</strong>, click <strong>Open sample database</strong>.
+  <li>Open the side menu and choose <strong>Sample database</strong>, its last
+  entry.
   The first time, DBVisual copies <code>DBVisual_Demo.sqlite</code> into your data
   folder and saves a connection named <strong>DBVisual Demo</strong>. No internet
   connection is needed.</li>
   <li>Choose an example. <strong>Open</strong> shows its chart or notebook;
   <strong>Show data</strong> opens the sheet with its rows.</li>
-  <li>The copy is yours: edit it freely. Clicking the button again opens the
+  <li>The copy is yours: edit it freely. Choosing the entry again opens the
   same copy, with your changes. The examples are also listed under
   <strong>Applications → DBVisual Demo</strong>.</li>
 </ol>
@@ -257,8 +258,6 @@ with the definition. The underlying database tables stay in place.</p>
 to.</p>
 <h3>Buttons and controls</h3>
 <ul>
-  <li><a href="#sample">Open sample database</a> sets up an editable copy of
-  the sample database and lists its examples.</li>
   <li><a href="#create-db">Create database</a> creates an empty SQLite or DuckDB file
   and saves its connection.</li>
   <li><span class="hlp-btn">New connection</span> - opens the connection dialog
@@ -334,9 +333,15 @@ are disabled); import CSV files from the Database page instead.</p>
 change composes SQL and shows it for review; nothing runs automatically.</p>
 <h3>Top controls</h3>
 <ul>
-  <li>If you have no saved connections, follow <strong>Add a connection to open
-  a database</strong>. If your only saved connection is a file database, its tables
-  appear automatically. Otherwise choose a database under <strong>Connection</strong>.</li>
+  <li><strong>Open database</strong> names the database shown on the page. If
+  your only saved connection is a file database, it is opened automatically.</li>
+  <li>To work on another database, choose it under <strong>Open database</strong>:
+  the one that was open is closed. <span class="hlp-btn">Close</span> closes the
+  open database without opening another, so that its file can be moved, copied
+  or replaced.</li>
+  <li><span class="hlp-btn">Open another database</span> opens the dialog that
+  adds a database file or a server which is not in the list yet. If you have no
+  saved connections, follow <strong>Add a connection to open a database</strong>.</li>
   <li><span class="hlp-btn">Create table</span> - opens the create-table dialog.</li>
   <li><span class="hlp-btn">Import CSV</span> - create a table from a CSV file.
   After the upload, choose its <strong>Primary key</strong> among the columns
@@ -417,8 +422,9 @@ add or drop a foreign key via ALTER.</div>
   <li><span class="hlp-btn">Definition</span> - edit the sheet's settings as JSON:
   validation rules, formulas, totals and attachment columns. See the
   <a href="#definition">definition reference</a>.</li>
-  <li><span class="hlp-btn">Back</span> and the menu ask before discarding
-  pending edits. Closing the window does not ask.</li>
+  <li><span class="hlp-btn">← Sheets</span>, above the name of the sheet,
+  returns to the list. It and the menu ask before discarding pending edits.
+  Closing the window does not ask.</li>
 </ul>
 <h3 id="query-filters">Filters and pages in sheets and forms</h3>
 <p>Open <strong>Query settings</strong> to define which fields to filter. Enter
@@ -471,8 +477,8 @@ read-only. If someone else changed a row, the save is refused. Review the origin
   <li>Use <a href="#query-filters">filters and page controls</a> to choose the records
   to work with. The record counter shows your position within the loaded page.</li>
   <li><span class="hlp-btn">Webhook</span> - configure webhooks.</li>
-  <li><span class="hlp-btn">Back</span> and the menu ask before discarding an
-  unsaved record.</li>
+  <li><span class="hlp-btn">← Forms</span>, above the name of the form, returns
+  to the list. It and the menu ask before discarding an unsaved record.</li>
   <li><span class="hlp-btn">Definition</span> - edit the form's settings as JSON
   (<a href="#definition">definition reference</a>).</li>
 </ul>
@@ -523,7 +529,8 @@ form starts with one automatic field per column; these settings are added in the
   <li><span class="hlp-btn">Views</span> - <a href="#views">saved views</a>.</li>
   <li><span class="hlp-btn">Snapshot HTML</span> / <span class="hlp-btn">Snapshot
   Excel</span> - export a <a href="#snapshots">point-in-time snapshot</a>.</li>
-  <li><span class="hlp-btn">Back</span> - returns to the report list.</li>
+  <li><span class="hlp-btn">← Reports</span>, above the name of the report -
+  returns to the report list.</li>
   <li><span class="hlp-btn">Export CSV</span> - a spreadsheet-safe CSV of the rows
   shown. Like the snapshots, it follows the search box and, in the plain grid,
   the column filters and sort order you set.</li>
@@ -761,7 +768,8 @@ atomically.</p>
   <li><span class="hlp-btn">New master</span> - blank master.</li>
   <li><span class="hlp-btn">Save all</span> - commits master and all details in one
   transaction; a new master PK propagates to new detail rows.</li>
-  <li><span class="hlp-btn">Back</span> - returns to the list.</li>
+  <li><span class="hlp-btn">← Master-Detail</span>, above the name - returns to
+  the list.</li>
 </ul>
 </section>
 
