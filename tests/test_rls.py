@@ -1,4 +1,4 @@
-"""Tests for Phase 8: local identity, RLS session settings and spec flags."""
+"""RLS tests: local identity, session settings and spec flags."""
 
 from __future__ import annotations
 

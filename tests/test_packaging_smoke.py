@@ -1,4 +1,4 @@
-"""Packaging smoke tests (Task 6).
+"""Packaging smoke tests.
 
 Verify the properties a frozen (nicegui-pack / PyInstaller) build relies on:
 

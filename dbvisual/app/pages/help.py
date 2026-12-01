@@ -79,6 +79,7 @@ _NAV = """
   <a href="#reports">Reports</a>
   <a href="#masterdetail">Master-detail</a>
   <a href="#applications">Applications</a>
+  <a href="#definition">Definition reference</a>
   <a href="#settings">Settings</a>
   <a href="#about">About</a>
   <h4>Features</h4>
@@ -189,8 +190,8 @@ Applications and open it from there. Both desktop packages include Python.</p>
 A <a href="#masterdetail">master-detail editor</a> can save changes in several
 linked tables together.</p>
 <p>On a list of sheets, forms, reports or master-detail editors, the trash icon
-immediately deletes the saved definition and its associated views and webhook
-settings. The underlying database tables stay in place.</p>
+asks for confirmation and names the saved views and webhooks that are deleted
+with the definition. The underlying database tables stay in place.</p>
 </section>
 
 <section id="concepts">
@@ -200,8 +201,10 @@ settings. The underlying database tables stay in place.</p>
   <li><strong>Related tables</strong>: read-only lookups joined for display.</li>
   <li><strong>Optimistic locking</strong>: if a record changed since you loaded it,
   saving stops. Review the conflicting fields and choose which values to keep.</li>
-  <li><strong>Identity</strong>: an email used for PostgreSQL row-level security and
-  to scope private saved views.</li>
+  <li><strong>Identity</strong>: an email you declare on this computer. It is
+  passed to PostgreSQL for row-level security and it decides which private saved
+  views are listed. Nobody verifies it: it separates views, it does not
+  authenticate a person.</li>
 </ul>
 </section>
 
@@ -265,7 +268,19 @@ The fields change with your selection.</p>
   <tr><td>SQLite encrypted (SQLCipher)</td><td>Select the file with <strong>Browse…</strong>
   and enter its passphrase. This requires a build with the optional SQLCipher driver.</td></tr>
 </table>
-<p>Click <strong>Test</strong> to check the details, then <strong>Save</strong>.</p>
+<p>Server connections also have <strong>Driver options</strong>: one
+<code>key=value</code> per line, added to the connection URL. SQL Server usually
+needs <code>driver=ODBC Driver 18 for SQL Server</code>.</p>
+<p>Click <strong>Test</strong> to check the details, then <strong>Save</strong>.
+A failed test says whether the driver is missing, the file is not a database of
+that type, or the server refused the connection. The pencil icon on a saved
+connection edits it; leave a password field empty to keep the stored one. A
+saved connection opens an existing file only: if the file was moved, opening
+fails instead of creating an empty database in its place.</p>
+<p>SQLite connections enforce the foreign keys declared in the database. DuckDB
+connections cannot read or write other files or URLs from SQL
+(<code>read_csv</code>, <code>COPY</code>, <code>ATTACH</code> and extensions
+are disabled); import CSV files from the Database page instead.</p>
 </section>
 
 <section id="database">
@@ -278,7 +293,10 @@ change composes SQL and shows it for review; nothing runs automatically.</p>
   a database</strong>. If your only saved connection is a file database, its tables
   appear automatically. Otherwise choose a database under <strong>Connection</strong>.</li>
   <li><span class="hlp-btn">Create table</span> - opens the create-table dialog.</li>
-  <li><span class="hlp-btn">Import CSV</span> - create a table from a CSV file.</li>
+  <li><span class="hlp-btn">Import CSV</span> - create a table from a CSV file.
+  After the upload, choose its <strong>Primary key</strong> among the columns
+  whose values are all present and distinct. Without a key the table can be
+  browsed, but a sheet cannot edit or page its rows.</li>
   <li><span class="hlp-btn">Relationship diagram</span> - a Mermaid diagram of
   foreign keys.</li>
 </ul>
@@ -288,7 +306,12 @@ change composes SQL and shows it for review; nothing runs automatically.</p>
   <li><span class="hlp-btn">Add column</span> - opens the add-column dialog.</li>
   <li><span class="hlp-btn">Delete column</span> - opens the drop-column dialog
   (destructive).</li>
-  <li><span class="hlp-btn">Export CSV</span> - downloads the table as CSV.</li>
+  <li><span class="hlp-btn">Export CSV</span> - downloads every row exactly as
+  stored, for other programs or for importing again.</li>
+  <li><span class="hlp-btn">Export for spreadsheet</span> - the same rows for
+  opening in Excel or LibreOffice: text beginning with <code>=</code>,
+  <code>+</code>, <code>-</code> or <code>@</code> gets a leading apostrophe so
+  it is shown as text instead of being run as a formula.</li>
   <li><span class="hlp-btn">Delete table</span> - drops the table (destructive).</li>
 </ul>
 <h3>Review and execute dialog</h3>
@@ -341,8 +364,11 @@ add or drop a foreign key via ALTER.</div>
   <a href="#views">saved views</a>.</li>
   <li><span class="hlp-btn">Webhook</span> - configure
   <a href="#webhooks">webhooks</a>.</li>
-  <li>Finish saving before using <span class="hlp-btn">Back</span> or opening
-  another section from the menu. Leaving the editor can discard pending edits.</li>
+  <li><span class="hlp-btn">Definition</span> - edit the sheet's settings as JSON:
+  validation rules, formulas, totals and attachment columns. See the
+  <a href="#definition">definition reference</a>.</li>
+  <li><span class="hlp-btn">Back</span> and the menu ask before discarding
+  pending edits. Closing the window does not ask.</li>
 </ul>
 <h3 id="query-filters">Filters and pages in sheets and forms</h3>
 <p>Open <strong>Query settings</strong> to define which fields to filter. Enter
@@ -361,10 +387,13 @@ totals and exports work on the loaded page. To abandon pending changes, use
   <li><span class="hlp-btn">Paste from Excel (TSV)</span> - opens a dialog to paste
   cells; tick <em>First row is a header</em> if needed, then
   <span class="hlp-btn">Import</span>.</li>
-  <li><span class="hlp-btn">Export CSV</span> - downloads the grid.</li>
+  <li><span class="hlp-btn">Export CSV for spreadsheets</span> - downloads the
+  loaded rows as shown (column filters and sort applied). Text that a spreadsheet
+  would run as a formula gets a leading apostrophe.</li>
   <li><span class="hlp-btn">Attachments</span> - manage files for the selected row
   (upload/download/delete) when the sheet has an attachment column.</li>
-  <li><strong>Group by</strong> - group rows by one or more columns.</li>
+  <li><strong>Group by</strong> - sorts the rows by the chosen columns so equal
+  values sit together.</li>
 </ul>
 <div class="hlp-note">Only main-table columns are editable; related columns are
 read-only. If someone else changed a row, the save is refused. Review the original, local and database values. Choose which edits to keep, then click <strong>Apply choices and retry</strong>.</div>
@@ -392,12 +421,19 @@ read-only. If someone else changed a row, the save is refused. Review the origin
   <li>Use <a href="#query-filters">filters and page controls</a> to choose the records
   to work with. The record counter shows your position within the loaded page.</li>
   <li><span class="hlp-btn">Webhook</span> - configure webhooks.</li>
-  <li>Save before using <span class="hlp-btn">Back</span> or leaving the editor
-  through the menu.</li>
+  <li><span class="hlp-btn">Back</span> and the menu ask before discarding an
+  unsaved record.</li>
+  <li><span class="hlp-btn">Definition</span> - edit the form's settings as JSON
+  (<a href="#definition">definition reference</a>).</li>
 </ul>
-<p>Fields honor defaults, typed inputs, <em>available values</em> (label differs
+<p>Date, time and date-time columns are typed in ISO form
+(<code>2026-03-01</code>, <code>14:30:00</code>, <code>2026-03-01T14:30:00</code>)
+or picked from the calendar and clock icons.</p>
+<p>Fields honor defaults, input types, <em>available values</em> (label differs
 from stored value), per-field validation, cross-field submit rules and conditional
-form rules (show/hide/enable). Attachment fields upload/download files.</p>
+form rules (show/hide/enable), and attachment fields upload/download files. A new
+form starts with one automatic field per column; these settings are added in the
+<strong>Definition</strong> editor.</p>
 </section>
 
 <section id="reports">
@@ -405,8 +441,8 @@ form rules (show/hide/enable). Attachment fields upload/download files.</p>
 <p>Choose <strong>Report</strong> in the side menu to build a read-only view of your data.</p>
 <h3>List page</h3>
 <ul>
-  <li><span class="hlp-btn">New report</span>, then <span class="hlp-btn">Open</span>
-  and delete per report.</li>
+  <li><span class="hlp-btn">New report</span>, then <span class="hlp-btn">Open</span>,
+  rename and delete per report.</li>
 </ul>
 <h3>New report dialog</h3>
 <ul>
@@ -434,7 +470,11 @@ form rules (show/hide/enable). Attachment fields upload/download files.</p>
   <li><span class="hlp-btn">Snapshot HTML</span> / <span class="hlp-btn">Snapshot
   Excel</span> - export a <a href="#snapshots">point-in-time snapshot</a>.</li>
   <li><span class="hlp-btn">Back</span> - returns to the report list.</li>
-  <li><span class="hlp-btn">Export CSV</span> - on the results grid.</li>
+  <li><span class="hlp-btn">Export CSV</span> - a spreadsheet-safe CSV of the rows
+  shown. Like the snapshots, it follows the search box and, in the plain grid,
+  the column filters and sort order you set.</li>
+  <li><span class="hlp-btn">Definition</span> - edit the query and its parameters
+  as JSON (<a href="#definition">definition reference</a>).</li>
   <li>Chart builder: <strong>Type</strong> (Column/Line/Pie),
   <strong>Category</strong>, <strong>Series</strong>, <strong>Value</strong>,
   <strong>Aggregate</strong>, then <span class="hlp-btn">Generate</span>.</li>
@@ -454,9 +494,11 @@ atomically.</p>
 </ul>
 <h3>Editor toolbar</h3>
 <ul>
-  <li>Use <strong>Save all</strong> before choosing another master record, starting a
-  new one or leaving the editor. Those actions can discard unsaved master and detail
-  changes.</li>
+  <li>Choosing another master record, starting a new one or leaving the editor
+  asks for confirmation when the master or a detail grid has unsaved changes.</li>
+  <li>Each detail table needs exactly one foreign key to the single-column primary
+  key of the master table. All master records are loaded for navigation, so use a
+  sheet with filters for very large tables.</li>
   <li>Chevrons - previous / next master record.</li>
   <li><span class="hlp-btn">New master</span> - blank master.</li>
   <li><span class="hlp-btn">Save all</span> - commits master and all details in one
@@ -467,11 +509,56 @@ atomically.</p>
 
 <section id="applications">
 <h2>Applications</h2>
-<p>An application groups related sheets, forms and reports. The Applications page
-currently shows “Coming soon”. To create a group, choose <strong>New sheet</strong>,
-<strong>New form</strong> or <strong>New report</strong>, enter its name under
-<strong>...or new application</strong> and save the definition. Choose the same
-application for other items you want to group with it.</p>
+<p>An application groups related sheets, forms, reports and master-detail
+definitions, and it is what a REST token gives access to. To create one, choose
+<strong>New sheet</strong>, <strong>New form</strong> or <strong>New report</strong>,
+enter its name under <strong>...or new application</strong> and save the
+definition. With no application chosen, the definition goes into
+<strong>Default</strong>.</p>
+<p>The Applications page lists every application with its definitions. Per
+definition: <span class="hlp-btn">Open</span>, edit as JSON (braces icon), rename
+and delete. Per application: rename and delete. Deleting an application deletes
+its definitions, their saved views and webhooks, and its REST token, after a
+confirmation. Your database tables are never touched.</p>
+</section>
+
+<section id="definition">
+<h2>Definition reference</h2>
+<p>The <span class="hlp-btn">Definition</span> editor shows a definition as JSON and
+checks it before saving. The builders write the query; these settings are added
+by hand. Field names are the query's output names (the column name, or its alias).</p>
+<table>
+  <tr><th>Kind</th><th>Setting</th><th>Example</th></tr>
+  <tr><td>Sheet</td><td><code>rules</code>: validation per field</td>
+  <td><code>{"email": {"required": true, "fmt": "email"}}</code></td></tr>
+  <tr><td>Sheet</td><td><code>formulas</code>: computed columns</td>
+  <td><code>{"total": "qty * price"}</code></td></tr>
+  <tr><td>Sheet</td><td><code>totals</code>: sum, avg or count row</td>
+  <td><code>{"total": "sum"}</code></td></tr>
+  <tr><td>Sheet</td><td><code>attachment_fields</code>: text columns holding files</td>
+  <td><code>["documents"]</code></td></tr>
+  <tr><td>Form</td><td><code>fields[].input</code></td>
+  <td><code>auto, text, multiline, number, date, time, datetime, checkbox,
+  dropdown, attachment</code></td></tr>
+  <tr><td>Form</td><td><code>fields[].default</code>, <code>fields[].rule</code></td>
+  <td><code>{"min": 0, "max": 100}</code></td></tr>
+  <tr><td>Form</td><td><code>fields[].available</code>: dropdown values</td>
+  <td><code>{"source": "table", "table": "customers", "value_col": "id",
+  "label_col": "name"}</code></td></tr>
+  <tr><td>Form</td><td><code>submit_rules</code>, <code>form_rules</code></td>
+  <td><code>{"kind": "at_least_one", "fields": ["phone", "email"],
+  "message": "Enter a phone or an email."}</code></td></tr>
+  <tr><td>Report</td><td><code>params</code>: prompts bound in the query</td>
+  <td><code>[{"name": "city", "label": "City", "required": true}]</code></td></tr>
+</table>
+<p>Rule keys: <code>required</code>, <code>min</code>, <code>max</code>,
+<code>min_len</code>, <code>max_len</code>, <code>allowed_chars</code>,
+<code>forbidden_chars</code>, <code>regex</code>, <code>fmt</code> (email, phone, zip,
+url, credit_card), <code>date_not_before</code>, <code>date_not_after</code> (an ISO
+date or <code>today</code>) and <code>message</code>. Formulas use column names with
+<code>+ - * / // % **</code>, comparisons, <code>and</code>/<code>or</code>,
+<code>a if condition else b</code> and the functions abs, round, min, max, sum,
+len, int, float.</p>
 </section>
 
 <section id="settings">
@@ -495,14 +582,18 @@ target="_blank" rel="noopener noreferrer">REST API reference</a>.</p>
 <h3>Identity / RLS</h3>
 <ul>
   <li><strong>Current identity (email)</strong> and
-  <span class="hlp-btn">Save identity</span>. RLS-enabled forms and sheets require an identity.</li>
+  <span class="hlp-btn">Save identity</span>. RLS-enabled forms and sheets require an
+  identity. After changing it, reopen any RLS sheet or form that was already open:
+  it refuses to load or save under the previous identity.</li>
 </ul>
 <h3>General</h3>
 <ul>
   <li><strong>Preferred startup mode</strong> (Desktop / Web) and
   <span class="hlp-btn">Save</span>.</li>
   <li>The <strong>user data folder</strong> is shown read-only (where the metadata
-  store, attachments, secrets vault and snapshots live).</li>
+  store, attachments, secrets vault, snapshots and the desktop app's log file
+  <code>dbvisual.log</code> live). Attachments and snapshots are ordinary,
+  unencrypted files.</li>
 </ul>
 </section>
 
@@ -521,7 +612,9 @@ order. Individual column filters, widths and sort order are outside the saved vi
   <li><strong>Private</strong> lists the view under the current identity. A view
   saved with an empty identity is visible when the identity is empty.</li>
   <li><strong>Shared</strong> makes the view visible to all identities on this installation.</li>
-  <li><strong>Locked</strong> protects the saved view from changes and deletion.</li>
+  <li><strong>Locked</strong> protects the saved view from changes and deletion.
+  Use the padlock icon to lock or unlock it; the trash icon is disabled while a
+  view is locked.</li>
   <li><span class="hlp-btn">Save current</span> stores the current configuration;
   <span class="hlp-btn">Load</span> applies a view; the trash icon deletes it.</li>
 </ul>
@@ -533,10 +626,11 @@ order. Individual column filters, widths and sort order are outside the saved vi
 <span class="hlp-btn">Snapshot HTML</span> and <span class="hlp-btn">Snapshot Excel</span>
 save a copy in the <code>snapshots/</code> folder in the user data directory and
 start a download.
-The files use the report's search text and grouping settings. Rows hidden by an
-individual column filter are still included, and sorting a grid column does not
-reorder the snapshot. To restrict what you share, use report parameters or the
-report search and check the exported file.</p>
+The files contain the rows the grid is showing. In the plain grid that means
+after the search text and after the column filters and sort order you set; the
+notification states how many rows were written. With grouping active the search
+text and the grouping settings define the content. Snapshots are ordinary files:
+anyone who has one can read it.</p>
 <ul>
   <li><strong>HTML</strong> - a single self-contained file (no database needed),
   including group subtotals.</li>
@@ -556,9 +650,14 @@ non-blocking HTTP POST (JSON) calls on create/update/delete.</p>
   <strong>Events</strong> (created/updated/deleted), body mode (default/custom) and
   a template with placeholders <code>{{field}}</code>,
   <code>{{field:formatted}}</code>, <code>{{field:bare}}</code>.</li>
-  <li><span class="hlp-btn">Test</span> sends a sample; <span class="hlp-btn">Save</span>
-  stores it; the URL is kept as a secret.</li>
+  <li><span class="hlp-btn">Test</span> sends a sample and reports whether the
+  endpoint accepted it; <span class="hlp-btn">Save</span> stores it; the URL must
+  start with <code>http://</code> or <code>https://</code> and is kept as a secret.</li>
 </ul>
+<p>Notifications are sent in the background, one at a time and in the order the
+changes were saved, after the save has succeeded. Delivery is best effort: a
+failed request is logged and not repeated later, and notifications still waiting
+when DBVisual is closed abruptly are lost.</p>
 </section>
 
 <section id="rls">
@@ -581,9 +680,11 @@ select a connection and use <strong>Generate with AI</strong> to draft a query.
 Review the SQL before saving the report. In <strong>Database → Create table</strong>,
 the same button drafts SQL that can change the database schema. Read the SQL and
 confirm in the review dialog to execute it.</p>
-<div class="hlp-note">When using the AI, the database structure (table and column
-names) and your request are sent to the chosen cloud provider. Per-token cost is on
-you.</div>
+<div class="hlp-note">When using the AI, your request and part of the database
+structure are sent to the chosen cloud provider: for a report query, all table and
+column names; for Create table, the table names and their primary-key columns.
+Row data is never sent. Only a single SELECT (reports) or a single CREATE TABLE
+(Database) is accepted back. Per-token cost is on you.</div>
 </section>
 
 <section id="security">

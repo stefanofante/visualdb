@@ -1,13 +1,44 @@
-"""Application shell: header + side navigation, shared by every page."""
+"""Application shell: header + side navigation, shared by every page.
+
+The shell also owns the *unsaved changes* guard. An editor registers a function
+that tells whether it holds edits (:func:`guard_unsaved`); every in-app way out
+of the page (menu entries and Back buttons, via :func:`leave`) asks before
+discarding them. Closing the window or reloading the page is outside the
+application's control and is not intercepted.
+"""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from weakref import WeakKeyDictionary
 
-from nicegui import ui
+from nicegui import Client, ui
 
+from dbvisual.app.components.common import confirm
 from dbvisual.app.pages.help import help_dialog
+
+# One guard per browser page (NiceGUI client); entries vanish with the client.
+_unsaved: WeakKeyDictionary[Client, Callable[[], bool]] = WeakKeyDictionary()
+
+
+def guard_unsaved(has_changes: Callable[[], bool]) -> None:
+    """Register the current page's "are there unsaved edits?" check."""
+    _unsaved[ui.context.client] = has_changes
+
+
+async def leave(target: str) -> None:
+    """Go to ``target``; ask first when the current page has unsaved edits."""
+    has_changes = _unsaved.get(ui.context.client)
+    if has_changes is not None and has_changes():
+        if not await confirm(
+            "Leave without saving?",
+            "This page has changes that were not saved. Leaving discards them.",
+            "Discard changes",
+        ):
+            return
+    ui.navigate.to(target)
+
 
 # (label, icon, route) for each primary navigation entry.
 _NAV: list[tuple[str, str, str]] = [
@@ -97,6 +128,9 @@ def frame(active: str = "") -> Iterator[None]:
             )
             for label, icon, route in _NAV:
                 with ui.link(target=route).classes("dbv-nav-link") as link:
+                    # Still a real link (keyboard, context menu), but a plain
+                    # click goes through the unsaved-changes guard.
+                    link.on("click.prevent", lambda r=route: leave(r))
                     if route == active:
                         link.props('aria-current="page"')
                     ui.icon(icon).props('aria-hidden="true"')

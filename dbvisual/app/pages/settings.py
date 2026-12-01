@@ -10,13 +10,14 @@ Secrets are never shown in clear text: API keys display as *set / not set*.
 
 from __future__ import annotations
 
-from nicegui import ui
+from nicegui import run, ui
 
 from dbvisual.app.ai.provider import DEFAULT_MODELS, PROVIDER_LABELS
 from dbvisual.app.ai.settings import (
     AIConfig,
     delete_api_key,
     get_ai_config,
+    get_api_key,
     has_api_key,
     save_api_key,
     set_ai_config,
@@ -24,6 +25,7 @@ from dbvisual.app.ai.settings import (
 )
 from dbvisual.app.app_settings import data_dir, get_startup_mode, set_startup_mode
 from dbvisual.app.identity import get_identity, set_identity
+from dbvisual.app.rls import RLS_ROLE_NOTE
 from dbvisual.app.rest_api import issue_token, token_key
 from dbvisual.app.shell import frame
 from dbvisual.app.state import get_state
@@ -42,8 +44,16 @@ def settings_page() -> None:
             apps = {r["id"]: r["name"] for r in state.store.list_applications()}
             selector = ui.select(apps, label="Application").classes("w-full")
             ui.label(
-                "Issue a token to export and manage this application’s definitions. Revoking it disables access immediately."
-            )
+                "Issue a token to export and manage this application’s definitions. "
+                "Revoking it disables access immediately. The token lets a local "
+                "program create, replace and delete those definitions, so give it "
+                "only to tools you trust."
+            ).classes("text-sm")
+            if not apps:
+                ui.label(
+                    "There are no applications yet. Create a sheet, form or report "
+                    "first."
+                ).classes("text-sm text-gray-500")
 
             def manage(revoke=False):
                 app_id = selector.value
@@ -123,16 +133,18 @@ def settings_page() -> None:
                 _refresh_status()
                 ui.notify("API key deleted.", type="info")
 
-            def test_key() -> None:
-                from dbvisual.app.ai.settings import get_api_key
-
+            async def test_key() -> None:
                 key = new_key.value or get_api_key(state.secrets, provider.value)
                 if not key:
                     ui.notify("No API key to test.", type="warning")
                     return
-                ok = test_provider(provider.value, key, model.value)
+                ui.notify("Contacting the provider…", type="info")
+                # A real request to the provider: run it off the UI thread.
+                ok = await run.io_bound(test_provider, provider.value, key, model.value)
                 ui.notify(
-                    "Test succeeded." if ok else "Test failed.",
+                    "Test succeeded."
+                    if ok
+                    else "Test failed. Check the key, the model name and the network.",
                     type="positive" if ok else "negative",
                 )
 
@@ -147,17 +159,22 @@ def settings_page() -> None:
         with ui.card().classes("w-full max-w-3xl gap-2"):
             ui.label("Identity / Row-Level Security").classes("text-lg font-semibold")
             ui.label(
-                "Email used as app.current_user_email for PostgreSQL RLS. Empty = "
-                "RLS inactive. The effective RLS depends on the Postgres policies and a "
-                "connection with a NON superuser/owner role."
+                "Email passed to PostgreSQL as app.current_user_email for sheets and "
+                "forms with row-level security, and used to list your private saved "
+                "views. While it is empty, RLS-enabled definitions do not open."
             ).classes("text-xs text-gray-500")
+            ui.label(RLS_ROLE_NOTE).classes("text-xs text-amber-700")
             email = ui.input("Current identity (email)", value=get_identity()).classes(
                 "w-full"
             )
 
             def save_identity() -> None:
                 set_identity(email.value or "")
-                ui.notify("Identity updated.", type="positive")
+                ui.notify(
+                    "Identity updated. Reopen any RLS sheet or form that is "
+                    "already open.",
+                    type="positive",
+                )
 
             ui.button("Save identity", on_click=save_identity).props("outline")
 
@@ -177,5 +194,8 @@ def settings_page() -> None:
             ui.button("Save", on_click=save_mode).props("outline")
             ui.label(f"User data folder: {data_dir()}").classes("text-xs text-gray-500")
             ui.label(
-                "This is where the metadata store, attachments and secrets vault live (never in clear text)."
+                "Holds the metadata store, attachments, snapshots, the log of the "
+                "desktop app and, when the system keychain is unavailable, the "
+                "encrypted secrets vault. Attachments and snapshots are ordinary "
+                "files and are not encrypted."
             ).classes("text-xs text-gray-500")

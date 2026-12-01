@@ -2,6 +2,10 @@
 
 Reuses the Form field widgets (master), the Sheet grid component (details) and
 the core transactional save. Master + all detail edits commit atomically.
+
+The page loads every master record of the query to offer previous/next
+navigation, so it suits master tables of a size that is comfortable to step
+through; use a sheet with filters to work on a large table.
 """
 
 from __future__ import annotations
@@ -10,6 +14,13 @@ from typing import Any
 
 from nicegui import ui
 
+from dbvisual.app.components.common import (
+    DEFAULT_APPLICATION,
+    confirm,
+    definition_list,
+    icon_button,
+    save_new_definition,
+)
 from dbvisual.app.components.form_field import FormField
 from dbvisual.app.components.grid import SheetGrid
 from dbvisual.app.form_service import FieldConfig
@@ -30,10 +41,18 @@ from dbvisual.app.sheet_service import (
     load_rows,
     resolve_saved_engine,
 )
-from dbvisual.app.shell import frame
+from dbvisual.app.shell import frame, guard_unsaved, leave
 from dbvisual.app.state import get_state
 from dbvisual.core.introspect import get_columns, list_tables
 from dbvisual.core.queryspec import Column, Filter, Param
+
+
+def _param_type(metadata: Any, table: str, column: str) -> str:
+    """Logical parameter type matching a key column's SQL type."""
+    sql_type = next(
+        (c.type for c in get_columns(metadata, table) if c.name == column), ""
+    ).lower()
+    return "integer" if "int" in sql_type else "string"
 
 
 def build_detail_query(
@@ -46,7 +65,10 @@ def build_detail_query(
     """Build a detail query-spec with a single FK parameter to the master."""
     suggestion = suggest_detail_fk(metadata, master_table, detail_table)
     if suggestion is None:
-        raise ValueError(f"No foreign key from {detail_table} to {master_table}.")
+        raise ValueError(
+            f"{detail_table} needs exactly one foreign key to the single-column "
+            f"primary key of {master_table}."
+        )
     fk_column, _remote = suggestion
     spec = build_queryspec(metadata, detail_table, cols, related)
     param_name = f"master_{fk_column}"
@@ -57,7 +79,9 @@ def build_detail_query(
             param=param_name,
         )
     )
-    spec.params.append(Param(name=param_name, type="integer"))
+    spec.params.append(
+        Param(name=param_name, type=_param_type(metadata, detail_table, fk_column))
+    )
     return DetailQuery(
         title=detail_table, spec=spec, param_name=param_name, fk_column=fk_column
     )
@@ -69,7 +93,7 @@ def _create_dialog(on_saved) -> None:
     apps = state.store.list_applications()
     conns = state.store.list_connections()
 
-    with ui.dialog() as dialog, ui.card().classes("w-[680px] gap-3"):
+    with ui.dialog() as dialog, ui.card().classes("w-[680px] max-w-full gap-3"):
         ui.label("New master-detail").classes("text-lg font-semibold")
         name = ui.input("Name").classes("w-full")
         app_select = ui.select(
@@ -77,136 +101,91 @@ def _create_dialog(on_saved) -> None:
             label="Application",
             value=apps[0]["id"] if apps else None,
         ).classes("w-full")
+        if not apps:
+            ui.label(
+                f"It will be stored in a new application named “{DEFAULT_APPLICATION}”."
+            ).classes("text-sm text-gray-600")
         conn_select = ui.select(
             {c["id"]: c["name"] for c in conns}, label="Connection"
         ).classes("w-full")
         box = ui.column().classes("w-full gap-3")
-        result = ui.label("").classes("text-sm")
-        ctx: dict[str, Any] = {"metadata": None, "details": []}
+        result = ui.label("").props('role="status"').classes("text-sm text-red-700")
+        ctx: dict[str, Any] = {}
 
         def load_schema() -> None:
             box.clear()
             ctx.clear()
             cid = conn_select.value
-            if cid is None:
-                return
-            conn = state.store.get_connection(int(cid))
-
+            conn = state.store.get_connection(int(cid)) if cid is not None else None
             if conn is None:
                 return
             try:
                 _e, metadata = resolve_saved_engine(conn, state.secrets, refresh=True)
                 tables = list_tables(metadata)
             except Exception as exc:
-                result.set_text(f"Schema error: {exc}")
-                result.classes(replace="text-sm text-red-600")
+                result.set_text(f"The schema could not be read: {exc}")
                 return
-            ctx["metadata"] = metadata
+            result.set_text("")
             with box:
                 master_sel = ui.select(tables, label="Master table").classes("w-full")
                 detail_sel = ui.select(
-                    tables, label="Detail table", multiple=True
+                    tables, label="Detail tables", multiple=True
                 ).classes("w-full")
-                ctx.update(master=master_sel, details_sel=detail_sel)
+            ctx.update(metadata=metadata, master=master_sel, details=detail_sel)
 
         conn_select.on_value_change(lambda _e: load_schema())
 
         def save() -> None:
-            metadata = ctx.get("metadata")
-            master = ctx.get("master")
-            details_sel = ctx.get("details_sel")
-            if not name.value or metadata is None or master is None or not master.value:
-                result.set_text("Fill in name, schema and master table.")
-                result.classes(replace="text-sm text-red-600")
+            metadata, master = ctx.get("metadata"), ctx.get("master")
+            if metadata is None or master is None or not master.value:
+                result.set_text("Choose a connection and the master table.")
                 return
-            app_id = int(app_select.value) if app_select.value else None
-            if app_id is None:
-                app_id = state.store.create_application("Default")
-            master_cols = [c.name for c in get_columns(metadata, master.value)]
-            master_spec = build_queryspec(metadata, master.value, master_cols, [])
-            details: list[DetailQuery] = []
-            selected_details = details_sel.value if details_sel else []
-            for dtable in selected_details or []:
-                dcols = [c.name for c in get_columns(metadata, dtable)]
-                try:
-                    details.append(
-                        build_detail_query(metadata, master.value, dtable, dcols, [])
+            try:
+                master_cols = [c.name for c in get_columns(metadata, master.value)]
+                master_spec = build_queryspec(metadata, master.value, master_cols, [])
+                details = [
+                    build_detail_query(
+                        metadata,
+                        master.value,
+                        table,
+                        [c.name for c in get_columns(metadata, table)],
+                        [],
                     )
-                except ValueError as exc:
-                    result.set_text(str(exc))
-                    result.classes(replace="text-sm text-red-600")
-                    return
+                    for table in ctx["details"].value or []
+                ]
+            except ValueError as exc:
+                result.set_text(str(exc))
+                return
             md = MasterDetailSpec(
                 connection_id=int(conn_select.value),
                 master_spec=master_spec,
                 details=details,
             )
-            state.store.create_definition(
-                app_id=app_id,
-                kind="master_detail",
-                name=name.value,
-                queryspec_json=md.to_json(),
+            problem = save_new_definition(
+                app_select, None, "master_detail", name.value, md
             )
+            if problem:
+                result.set_text(problem)
+                return
             dialog.close()
             on_saved()
 
         with ui.row().classes("w-full justify-end gap-2"):
-            ui.button("Save", on_click=save).props("color=primary")
             ui.button("Cancel", on_click=dialog.close).props("flat")
+            ui.button("Save", on_click=save).props("color=primary")
     dialog.open()
 
 
 @ui.page("/master-detail")
 def master_detail_page() -> None:
     """List saved master-detail definitions."""
-    state = get_state()
-
     with frame(active="/master-detail"):
         with ui.row().classes("w-full items-center justify-between"):
             ui.label("Master-Detail").classes("text-2xl font-bold")
             ui.button(
                 "New", icon="add", on_click=lambda: _create_dialog(refresh)
             ).props("color=primary")
-
-        container = ui.column().classes("w-full gap-2")
-
-        def refresh() -> None:
-            container.clear()
-            apps = {a["id"]: a["name"] for a in state.store.list_applications()}
-            items = [
-                d
-                for d in state.store.list_definitions()
-                if d["kind"] == "master_detail"
-            ]
-            with container:
-                if not items:
-                    ui.label("No saved master-detail.").classes("text-gray-500")
-                    return
-                for d in items:
-                    with ui.card().classes("w-full"):
-                        with ui.row().classes("w-full items-center justify-between"):
-                            with ui.column().classes("gap-0"):
-                                ui.label(d["name"]).classes("font-semibold")
-                                ui.label(apps.get(d["app_id"], "—")).classes(
-                                    "text-sm text-gray-500"
-                                )
-                            with ui.row().classes("gap-1"):
-                                ui.button(
-                                    "Open",
-                                    icon="open_in_new",
-                                    on_click=lambda d=d: ui.navigate.to(
-                                        f"/master-detail/{d['id']}"
-                                    ),
-                                ).props("outline size=sm")
-                                ui.button(
-                                    icon="delete", on_click=lambda d=d: _delete(d)
-                                ).props("flat color=negative size=sm")
-
-        def _delete(d: dict[str, Any]) -> None:
-            state.store.delete_definition(d["id"])
-            refresh()
-
-        refresh()
+        refresh = definition_list("master_detail", "No saved master-detail.")
 
 
 @ui.page("/master-detail/{definition_id}")
@@ -247,6 +226,28 @@ def master_detail_editor(definition_id: int) -> None:
         master_fields: dict[str, FormField] = {}
         detail_grids: list[tuple[DetailQuery, Any, Any, SheetGrid]] = []
 
+        def gather_master() -> dict[str, Any]:
+            return {f: fw.value for f, fw in master_fields.items()}
+
+        def has_changes() -> bool:
+            """True when the master fields or any detail grid hold unsaved edits."""
+            if master_fields and gather_master() != st.get("displayed"):
+                return True
+            return any(any(grid.collect_changes()) for *_, grid in detail_grids)
+
+        async def may_replace_record() -> bool:
+            """Ask before a navigation that would discard the current edits."""
+            if not has_changes():
+                return True
+            return await confirm(
+                "Discard unsaved changes?",
+                "The master record or its details have changes that were not "
+                "saved. Moving to another record discards them.",
+                "Discard changes",
+            )
+
+        guard_unsaved(has_changes)
+
         ui.label(definition["name"]).classes("text-2xl font-bold")
         pos = ui.label("").classes("text-sm text-gray-500")
         master_box = ui.column().classes("w-full max-w-2xl gap-2")
@@ -258,6 +259,7 @@ def master_detail_editor(definition_id: int) -> None:
             return masters[st["index"]]
 
         def master_pk_value(record: dict[str, Any]) -> Any:
+            # Details link to a single-column master key (see suggest_detail_fk).
             if not master_view.pk_fields:
                 return None
             return record.get(master_view.pk_fields[0])
@@ -298,15 +300,24 @@ def master_detail_editor(definition_id: int) -> None:
                         _df, rows = load_details(engine, metadata, dq, pk_val)
                     grid = SheetGrid(dview, rows)
                     detail_grids.append((dq, dview, dtable, grid))
+            # Reference for has_changes(): the widgets' values right after display.
+            st["displayed"] = gather_master()
 
-        def go(delta: int) -> None:
+        async def go(delta: int) -> None:
             if not masters:
                 return
+            target = max(0, min(len(masters) - 1, st["index"] + delta))
+            if target == st["index"] and not st["is_new"]:
+                return
+            if not await may_replace_record():
+                return
             st["is_new"] = False
-            st["index"] = max(0, min(len(masters) - 1, st["index"] + delta))
+            st["index"] = target
             render()
 
-        def new_master() -> None:
+        async def new_master() -> None:
+            if not await may_replace_record():
+                return
             st["is_new"] = True
             render()
 
@@ -318,12 +329,12 @@ def master_detail_editor(definition_id: int) -> None:
             render()
 
         def save() -> None:
-            master_record = {f: fw.value for f, fw in master_fields.items()}
+            master_record = gather_master()
             errs = [m for fw in master_fields.values() for m in fw.validate()]
             details: list[DetailChange] = []
             for dq, dview, dtable, grid in detail_grids:
                 if grid.has_errors():
-                    errs.append("detail")
+                    errs.append(f"Detail {dq.title or dq.spec.main_table}")
                 ins, upd, dele, orig = grid.collect_changes_with_originals()
                 details.append(
                     DetailChange(
@@ -366,8 +377,12 @@ def master_detail_editor(definition_id: int) -> None:
             ui.notify("Master and detail saved.", type="positive")
 
         with ui.row().classes("items-center gap-2"):
-            ui.button(icon="chevron_left", on_click=lambda: go(-1)).props("flat")
-            ui.button(icon="chevron_right", on_click=lambda: go(1)).props("flat")
+            icon_button("chevron_left", "Previous master record", lambda: go(-1)).mark(
+                "previous-master"
+            )
+            icon_button("chevron_right", "Next master record", lambda: go(1)).mark(
+                "next-master"
+            )
             ui.button("New master", icon="add", on_click=new_master).props("outline")
             discard = ui.button(
                 "Discard edits and reload", on_click=ui.navigate.reload
@@ -375,9 +390,7 @@ def master_detail_editor(definition_id: int) -> None:
             discard.set_visibility(False)
             ui.button("Save all", icon="save", on_click=save).props("color=primary")
             ui.button(
-                "Back",
-                icon="arrow_back",
-                on_click=lambda: ui.navigate.to("/master-detail"),
+                "Back", icon="arrow_back", on_click=lambda: leave("/master-detail")
             ).props("flat")
 
         render()
