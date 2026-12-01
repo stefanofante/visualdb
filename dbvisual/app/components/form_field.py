@@ -1,13 +1,18 @@
-"""Configurable form field widget (Phase 4).
+"""Configurable form field widget.
 
 Renders the appropriate NiceGUI input for a :class:`FieldConfig` and the column's
 data type, supports available-value dropdowns (label may differ from the saved
 value), per-field validation with visual marking, conditional hide/disable, and
 an attachment field type backed by :class:`AttachmentStore`.
+
+Date, time and date-time fields are text inputs holding the ISO 8601 value that
+is sent to the database (``2026-03-01``, ``14:30:00``, ``2026-03-01T14:30:00``);
+the picker popups only write into that text, so a value can always be typed.
 """
 
 from __future__ import annotations
 
+import re
 from datetime import date, time
 from typing import Any, Callable
 
@@ -22,17 +27,36 @@ from dbvisual.meta.attachments import (
 )
 
 
+# SQL type names that hold numbers. Anchored at the start so that types such as
+# INTERVAL or POINT, which merely contain "int", are not taken for numbers.
+_NUMERIC_TYPE = re.compile(
+    r"(big|small|tiny|medium|huge|u)?int(eger)?\b|int\d|numeric|decimal|number"
+    r"|float|double|real|money"
+)
+
+# Picker masks; ``[T]`` is a literal T in Quasar's mask syntax.
+_MASKS = {
+    "date": "YYYY-MM-DD",
+    "time": "HH:mm:ss",
+    "datetime": "YYYY-MM-DD[T]HH:mm:ss",
+}
+
+
 def _resolve_input(config: FieldConfig, col_type: str, has_options: bool) -> str:
     """Pick the concrete input kind from config, column type and options."""
     if config.input != "auto":
         return config.input
     if has_options:
         return "dropdown"
-    t = col_type.lower()
-    if any(k in t for k in ("int", "numeric", "decimal", "float", "double", "real")):
+    t = col_type.lower().strip()
+    if _NUMERIC_TYPE.match(t):
         return "number"
-    if "date" in t or "time" in t:
+    if "timestamp" in t or "datetime" in t:
+        return "datetime"
+    if "date" in t:
         return "date"
+    if t.startswith("time"):
+        return "time"
     if "bool" in t:
         return "checkbox"
     return "text"
@@ -82,14 +106,8 @@ class FormField:
                 self._widget = ui.textarea(label=label).classes("w-full")
             elif self._kind == "number":
                 self._widget = ui.number(label=label).classes("w-full")
-            elif self._kind == "date":
-                with ui.input(label).classes("w-full") as self._widget:
-                    with ui.menu().props("no-parent-event") as menu:
-                        ui.date().bind_value(self._widget)
-                    with self._widget.add_slot("append"):
-                        ui.icon("event").on("click", menu.open).classes(
-                            "cursor-pointer"
-                        )
+            elif self._kind in _MASKS:
+                self._build_temporal(label)
             elif self._kind == "checkbox":
                 self._widget = ui.checkbox(label)
             else:
@@ -101,6 +119,32 @@ class FormField:
 
         if self._widget is not None and self._kind != "attachment":
             self._widget.on_value_change(lambda _e: self._changed())
+
+    def _build_temporal(self, label: str) -> None:
+        """A text input for the ISO value plus date and/or time picker popups."""
+        mask = _MASKS[self._kind]
+        hint = {"date": "YYYY-MM-DD", "time": "HH:MM:SS"}.get(
+            self._kind, "YYYY-MM-DDTHH:MM:SS"
+        )
+        with ui.input(label, placeholder=hint).classes("w-full") as self._widget:
+            if not self.editable:
+                return
+            pickers = []
+            if self._kind in ("date", "datetime"):
+                with ui.menu().props("no-parent-event") as date_menu:
+                    ui.date(mask=mask).bind_value(self._widget)
+                pickers.append(("event", "Pick a date", date_menu))
+            if self._kind in ("time", "datetime"):
+                with ui.menu().props("no-parent-event") as time_menu:
+                    ui.time(mask=mask).props("with-seconds format24h").bind_value(
+                        self._widget
+                    )
+                pickers.append(("schedule", "Pick a time", time_menu))
+            with self._widget.add_slot("append"):
+                for icon, tip, menu in pickers:
+                    ui.icon(icon).on("click", menu.open).classes(
+                        "cursor-pointer"
+                    ).tooltip(tip)
 
     def _build_attachment(self, label: str) -> None:
         ui.label(label).classes("text-sm font-medium")
@@ -126,17 +170,29 @@ class FormField:
                     if self._attachments is not None:
                         ui.button(
                             icon="download",
-                            on_click=lambda m=meta: ui.download(
-                                self._attachments.read(self._record_key, m["id"]),
-                                m["filename"],
-                            ),
-                        ).props("flat dense")
+                            on_click=lambda m=meta: self._download(m),
+                        ).props(
+                            f'flat dense aria-label="Download {meta["filename"]}"'
+                        ).tooltip("Download")
                     if not self.editable:
                         continue
                     ui.button(
                         icon="delete",
                         on_click=lambda m=meta: self._remove_attachment(m),
-                    ).props("flat dense color=negative size=sm")
+                    ).props(
+                        "flat dense color=negative size=sm "
+                        f'aria-label="Remove {meta["filename"]}"'
+                    ).tooltip("Remove (applied on save)")
+
+    def _download(self, meta: dict[str, Any]) -> None:
+        try:
+            content = self._attachments.read(self._record_key, meta["id"])
+        except (OSError, ValueError):
+            ui.notify(
+                "This file is no longer in the attachments folder.", type="warning"
+            )
+            return
+        ui.download(content, meta["filename"])
 
     async def _on_upload(self, event: Any) -> None:
         if self._attachments is None or not self.editable:

@@ -1,9 +1,9 @@
-"""Form orchestration — the testable, UI-agnostic logic behind a Form.
+"""Form orchestration: the testable, UI-agnostic logic behind a Form.
 
 A *Form* is a saved definition (``kind='form'``) whose ``queryspec_json`` holds a
 :class:`FormSpec` (query-spec + connection id + per-field config + rules). Records
 are loaded with the core compiler and shown one at a time; only the main table is
-writable. All DB access delegates to the Phase 1 core.
+writable. All DB access goes through ``dbvisual.core``.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Engine, MetaData, Table, select
 
 from dbvisual.app.formula import FormulaError, evaluate
-from dbvisual.app.sheet_service import (  # reused Phase 3 helpers
+from dbvisual.app.sheet_service import (
     ConflictError,
     SheetView,
     build_view,
@@ -46,10 +46,20 @@ __all__ = [
     "resolve_available_values",
     "save_record",
     "delete_form_record",
+    "layout_rows",
 ]
 
 InputType = Literal[
-    "auto", "text", "multiline", "number", "date", "checkbox", "dropdown", "attachment"
+    "auto",
+    "text",
+    "multiline",
+    "number",
+    "date",
+    "time",
+    "datetime",
+    "checkbox",
+    "dropdown",
+    "attachment",
 ]
 
 
@@ -72,7 +82,7 @@ class SubmitRule(BaseModel):
     kind: Literal["at_least_one", "all_or_none", "expression"]
     fields: list[str] = Field(default_factory=list)
     expression: str | None = None
-    message: str = "Regola di submit non soddisfatta."
+    message: str = "The record does not satisfy a submit rule."
 
 
 class FormRule(BaseModel):
@@ -93,7 +103,9 @@ class FormSpec(BaseModel):
     fields: list[FieldConfig] = Field(default_factory=list)
     submit_rules: list[SubmitRule] = Field(default_factory=list)
     form_rules: list[FormRule] = Field(default_factory=list)
-    rls: bool = False  # Postgres row-level security (Phase 8); ignored otherwise.
+    # Pass the local identity to PostgreSQL for row-level security policies.
+    # Ignored on other databases.
+    rls: bool = False
 
     def to_json(self) -> str:
         return self.model_dump_json()
@@ -101,6 +113,18 @@ class FormSpec(BaseModel):
     @classmethod
     def from_json(cls, raw: str) -> "FormSpec":
         return cls.model_validate_json(raw)
+
+
+def layout_rows(fields: list[FieldConfig]) -> list[list[FieldConfig]]:
+    """Group fields into display rows, in reading order.
+
+    A field without ``layout_row`` gets a row of its own at its position in the
+    list, which is how forms saved before the layout editor are displayed.
+    """
+    rows: dict[int, list[FieldConfig]] = {}
+    for index, field in enumerate(fields, 1):
+        rows.setdefault(field.layout_row or index, []).append(field)
+    return [rows[key] for key in sorted(rows)]
 
 
 def _is_empty(value: Any) -> bool:

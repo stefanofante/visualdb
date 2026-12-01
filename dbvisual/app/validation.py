@@ -1,17 +1,23 @@
-"""Reusable field-validation engine (Phase 4, shared with Sheets).
+"""Field-validation engine shared by form fields and sheet cells.
 
 Pure and UI-agnostic: given a :class:`FieldRule` and a value it returns a list of
-human-readable error messages (empty when valid). The same engine backs both the
-Form field validation and the Sheet cell validation.
+human-readable error messages (empty when valid).
+
+Rules are authored by whoever builds the definition, so a rule can itself be
+wrong (an invalid regular expression, an unparsable date bound). Validation never
+raises for that: :func:`rule_problems` reports it when a definition is saved, and
+:func:`validate_field` turns it into an ordinary error message at run time.
 """
 
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from pydantic import BaseModel
+
+from dbvisual.app.numeric import Number, to_number
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _PHONE_RE = re.compile(r"^\+?[0-9 ()\-]{6,}$")
@@ -40,14 +46,15 @@ def _is_empty(value: Any) -> bool:
     return value is None or (isinstance(value, str) and value.strip() == "")
 
 
-def _to_number(value: Any) -> float | None:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
+def _to_number(value: Any) -> Number | None:
+    """Finite numbers only: ``NaN`` compares false to every bound and would pass."""
+    return to_number(value)
 
 
 def _to_date(value: Any) -> date | None:
+    """Reduce a date, datetime or ISO text to a calendar date for comparison."""
+    if isinstance(value, datetime):  # a datetime is also a date: check it first
+        return value.date()
     if isinstance(value, date):
         return value
     if value == "today":
@@ -88,6 +95,44 @@ def _check_format(fmt: str, text: str) -> str | None:
     return None
 
 
+_BAD_PATTERN = "This field has an invalid validation pattern."
+
+
+def _pattern_ok(pattern: str, text: str, *, full: bool) -> bool | None:
+    """Match ``text``; ``None`` means the rule's own pattern does not compile."""
+    try:
+        compiled = re.compile(pattern)
+    except re.error:
+        return None
+    return bool(compiled.fullmatch(text) if full else compiled.search(text))
+
+
+def rule_problems(rule: FieldRule) -> list[str]:
+    """Return what is wrong with the rule itself (empty when it is usable)."""
+    problems: list[str] = []
+    for label, pattern in (
+        ("regex", rule.regex),
+        ("allowed_chars", f"[^{rule.allowed_chars}]" if rule.allowed_chars else None),
+        (
+            "forbidden_chars",
+            f"[{rule.forbidden_chars}]" if rule.forbidden_chars else None,
+        ),
+    ):
+        if pattern and _pattern_ok(pattern, "", full=False) is None:
+            problems.append(f"{label} is not a valid pattern.")
+    for label, bound in (
+        ("date_not_before", rule.date_not_before),
+        ("date_not_after", rule.date_not_after),
+    ):
+        if bound and _to_date(bound) is None:
+            problems.append(f"{label} must be an ISO date or 'today'.")
+    if rule.min is not None and rule.max is not None and rule.min > rule.max:
+        problems.append("min is greater than max.")
+    if rule.fmt and rule.fmt not in {"email", "phone", "zip", "url", "credit_card"}:
+        problems.append(f"Unknown format {rule.fmt!r}.")
+    return problems
+
+
 def validate_field(rule: FieldRule, value: Any) -> list[str]:
     """Validate ``value`` against ``rule``; return a list of error messages.
 
@@ -118,13 +163,25 @@ def validate_field(rule: FieldRule, value: Any) -> list[str]:
     if rule.max_len is not None and len(text) > rule.max_len:
         errors.append(f"Maximum length {rule.max_len}.")
 
-    if rule.allowed_chars and re.search(f"[^{rule.allowed_chars}]", text):
-        errors.append("Contains characters that are not allowed.")
-    if rule.forbidden_chars and re.search(f"[{rule.forbidden_chars}]", text):
-        errors.append("Contains forbidden characters.")
+    if rule.allowed_chars:
+        found = _pattern_ok(f"[^{rule.allowed_chars}]", text, full=False)
+        if found is None:
+            errors.append(_BAD_PATTERN)
+        elif found:
+            errors.append("Contains characters that are not allowed.")
+    if rule.forbidden_chars:
+        found = _pattern_ok(f"[{rule.forbidden_chars}]", text, full=False)
+        if found is None:
+            errors.append(_BAD_PATTERN)
+        elif found:
+            errors.append("Contains forbidden characters.")
 
-    if rule.regex and not re.fullmatch(rule.regex, text):
-        errors.append("Invalid format.")
+    if rule.regex:
+        matched = _pattern_ok(rule.regex, text, full=True)
+        if matched is None:
+            errors.append(_BAD_PATTERN)
+        elif not matched:
+            errors.append("Invalid format.")
 
     if rule.fmt:
         msg = _check_format(rule.fmt, text)
