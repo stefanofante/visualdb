@@ -3,11 +3,19 @@
 UI-agnostic and testable.
 
 CSV import
-    A CSV carries no types, so columns are inferred as ``integer`` (every
-    non-empty value is a canonical 32-bit integer) or ``text``. Codes with
-    leading zeros stay text. The importer can mark one column as primary key;
-    without a key the new table can be browsed but its rows cannot be edited or
-    paged, because nothing identifies a single row.
+    A CSV carries no types, so each column gets the most specific type that
+    *every* non-empty value of it can be read as under the file's format (see
+    :mod:`dbvisual.app.csv_format`): whole number, decimal number, date, date
+    and time, time, otherwise text. Codes with leading zeros stay text, and the
+    user can keep any column as text. Decimal columns keep the digits written
+    in the file (``12,50`` is stored and read back as 12.50).
+
+    The importer can mark one column as primary key; without a key the new
+    table can be browsed but its rows cannot be edited or paged, because
+    nothing identifies a single row. A column is offered as key only when its
+    values are present and distinct *as they will be written*: ``1`` and `` 1``
+    are both the integer 1, so such a column is not a key. Analysis and load
+    convert values with the same functions, so they cannot disagree.
 
 Large files
     A CSV is analysed and loaded by streaming over its text: nothing keeps a
@@ -25,17 +33,38 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import sqlglot
-from sqlalchemy import Column, Engine, MetaData, Table, select
+from sqlalchemy import (
+    Column,
+    Date,
+    DateTime,
+    Engine,
+    Integer,
+    MetaData,
+    Numeric,
+    String,
+    Table,
+    Time,
+    select,
+)
 from sqlglot import exp
 from sqlglot.errors import SqlglotError
 
 from dbvisual.app.ai.provider import HttpClient, ddl_system_prompt, get_provider
+from dbvisual.app.csv_format import DEFAULT as DEFAULT_FORMAT
+from dbvisual.app.csv_format import (
+    CsvFormat,
+    convert,
+    converter,
+    decimal_parts,
+    format_value,
+    parser,
+)
 from dbvisual.app.exports import neutralize_formula
 from dbvisual.core.introspect import get_primary_key, list_tables
 from dbvisual.core.rowstream import CancelToken, iter_batches
@@ -49,18 +78,18 @@ _IMPORT_BATCH = 5000
 _SQLGLOT_DIALECT = {"postgresql": "postgres", "mssql": "tsql", "mariadb": "mysql"}
 
 
-def rows_from_csv(text: str) -> tuple[list[str], list[list[str]]]:
+def rows_from_csv(
+    text: str, fmt: CsvFormat = DEFAULT_FORMAT
+) -> tuple[list[str], list[list[str]]]:
     """Parse CSV ``text`` into ``(header, rows)``.
 
     Raises ``ValueError`` for duplicate column names or a row whose length
     differs from the header. An empty header cell is named ``col<N>``.
     """
-    data = [row for _number, row in _csv_records(text)]
+    data = [row for _number, row in _csv_records(text, fmt)]
     if not data:
         return [], []
-    header = [name or f"col{i + 1}" for i, name in enumerate(data[0])]
-    if not header or len(set(header)) != len(header):
-        raise ValueError("CSV column names must be unique.")
+    header = _header(data[0])
     for line, row in enumerate(data[1:], 2):
         if len(row) != len(header):
             raise ValueError(
@@ -69,30 +98,17 @@ def rows_from_csv(text: str) -> tuple[list[str], list[list[str]]]:
     return header, data[1:]
 
 
-def _is_int_text(value: str) -> bool:
-    """True for the canonical text of a 32-bit integer.
-
-    ``007`` or ``+5`` do not round-trip through ``int`` and keep their column
-    text, which preserves postal codes and similar identifiers.
-    """
-    try:
-        number = int(value)
-    except ValueError:
-        return False
-    return str(number) == value.strip() and -(2**31) <= number < 2**31
-
-
-def _looks_int(values: list[str]) -> bool:
-    """True when the column has a value and every non-empty one is an integer."""
-    present = [v for v in values if v != ""]
-    return bool(present) and all(_is_int_text(v) for v in present)
+def _header(first: list[str]) -> list[str]:
+    header = [name.strip() or f"col{i + 1}" for i, name in enumerate(first)]
+    if not header or len(set(header)) != len(header):
+        raise ValueError("CSV column names must be unique.")
+    return header
 
 
 def _lines(text: str) -> Iterator[str]:
     """Yield the lines of ``text`` with their line endings, one at a time.
 
-    ``io.StringIO`` would copy the whole text into a 4-bytes-per-character
-    buffer (224 MB for a 56 MB file) and ``splitlines`` would build a million
+    ``io.StringIO(text)`` would copy the whole text, and ``splitlines`` builds all
     strings at once; slicing on demand keeps a single line alive.
     """
     start, size = 0, len(text)
@@ -105,92 +121,205 @@ def _lines(text: str) -> Iterator[str]:
         start = end + 1
 
 
-def _csv_records(text: str) -> Iterator[tuple[int, list[str]]]:
+def _csv_records(
+    text: str, fmt: CsvFormat = DEFAULT_FORMAT
+) -> Iterator[tuple[int, list[str]]]:
     """Yield ``(record number, fields)`` for every CSV record, header included.
 
-    Lines keep their terminators, so a quoted field may span several lines.
+    Lines keep their terminators, so a quoted field may span several lines and
+    may contain the delimiter.
     """
-    yield from enumerate(csv.reader(_lines(text)), 1)
+    yield from enumerate(csv.reader(_lines(text), delimiter=fmt.delimiter), 1)
 
 
 @dataclass
 class CsvPlan:
-    """What one pass over a CSV learned: columns, row count and usable keys."""
+    """What the analysis of a CSV learned; the load follows it to the letter."""
 
     header: list[str]
     columns: list[ColumnSpec]
     row_count: int
     key_candidates: list[str]
+    fmt: CsvFormat = DEFAULT_FORMAT
+    # The first data rows as written, for the preview shown before the import.
+    sample: list[list[str]] = field(default_factory=list)
+    # Longest value of each column, in characters (a text key needs a length).
+    longest: dict[str, int] = field(default_factory=dict)
+
+    def preview(self) -> list[dict[str, Any]]:
+        """Per column: name, proposed type and sample values, raw and as read."""
+        lines = []
+        for position, column in enumerate(self.columns):
+            examples = []
+            for row in self.sample:
+                raw = row[position]
+                examples.append((raw, convert(raw, column.type, self.fmt)))
+            lines.append({"name": column.name, "type": column.type, "values": examples})
+        return lines
 
 
-def analyze_csv(text: str, cancel: CancelToken | None = None) -> CsvPlan:
-    """Read a CSV once and return its inferred columns and key candidates.
+_SAMPLE_ROWS = 5
+# Types tried for a column, most specific first. Text always fits.
+_TYPED = ("integer", "decimal", "date", "timestamp", "time")
 
-    Memory use is bounded by the distinct values of the columns that are still
-    unique so far, not by a copy of all rows. Raises ``ValueError`` for an
-    empty file, duplicate column names or a row of the wrong length.
+
+def _analyze(
+    records: Callable[[], Iterator[tuple[int, list[str]]]],
+    fmt: CsvFormat,
+    keep_text: frozenset[str],
+    cancel: CancelToken | None,
+) -> CsvPlan:
+    """Two streaming passes over ``records()``: types first, then keys.
+
+    Pass 1 narrows, column by column, the types every value can be read as.
+    Pass 2 converts the values of the columns that may still be a key exactly
+    as the load will, and keeps only those whose converted values are all
+    distinct. Memory is bounded by the distinct values of those columns.
     """
-    records = _csv_records(text)
-    first = next(records, None)
+    stream = records()
+    first = next(stream, None)
     if first is None:
         raise ValueError("CSV is empty.")
-    header = [name or f"col{i + 1}" for i, name in enumerate(first[1])]
-    if not header or len(set(header)) != len(header):
-        raise ValueError("CSV column names must be unique.")
+    header = _header(first[1])
     width = len(header)
-    seen_value = [False] * width  # a non-empty value was found
-    all_int = [True] * width
-    # Values seen per column, kept only while the column can still be a key.
-    distinct: list[set[str] | None] = [set() for _ in header]
+    possible: list[set[str]] = [
+        set() if name in keep_text else set(_TYPED) for name in header
+    ]
+    parsers = {kind: parser(kind, fmt) for kind in _TYPED if kind != "decimal"}
+    seen_value = [False] * width
+    has_empty = [False] * width
+    has_fraction = [False] * width
+    digits = [0] * width  # longest integer part of a decimal column
+    scale = [0] * width  # longest fraction of a decimal column
+    longest = [0] * width  # longest text, for a text key on servers that need it
+    sample: list[list[str]] = []
     row_count = 0
-    for line, row in records:
+    for line, row in stream:
         if len(row) != width:
             raise ValueError(f"CSV row {line} has {len(row)} fields; expected {width}.")
         row_count += 1
+        if len(sample) < _SAMPLE_ROWS:
+            sample.append(list(row))
         if cancel and row_count % _IMPORT_BATCH == 0:
             cancel.check()
         for i, value in enumerate(row):
-            values = distinct[i]
-            if values is not None:
-                if value == "" or value in values:
-                    distinct[i] = None
-                else:
-                    values.add(value)
             if value == "":
+                has_empty[i] = True
                 continue
             seen_value[i] = True
-            if all_int[i] and not _is_int_text(value):
-                all_int[i] = False
-    columns = [
-        ColumnSpec(
-            name=name, type="integer" if seen_value[i] and all_int[i] else "text"
-        )
-        for i, name in enumerate(header)
-    ]
-    candidates = [
-        name for i, name in enumerate(header) if row_count and distinct[i] is not None
-    ]
-    return CsvPlan(header, columns, row_count, candidates)
+            if len(value) > longest[i]:
+                longest[i] = len(value)
+            kinds = possible[i]
+            if not kinds:
+                continue
+            for kind in tuple(kinds):
+                if kind == "decimal":
+                    parts = decimal_parts(value, fmt)
+                    if parts is None:
+                        kinds.discard(kind)
+                        continue
+                    whole, fraction = parts
+                    if fraction:
+                        has_fraction[i] = True
+                        if len(fraction) > scale[i]:
+                            scale[i] = len(fraction)
+                    size = len(whole) - (whole[0] == "-")
+                    if size > digits[i]:
+                        digits[i] = size
+                elif parsers[kind](value) is None:
+                    kinds.discard(kind)
 
-
-def infer_columns(header: list[str], rows: list[list[str]]) -> list[ColumnSpec]:
-    """Infer column specs from a CSV header and its rows (integer or text)."""
-    specs: list[ColumnSpec] = []
+    columns: list[ColumnSpec] = []
     for i, name in enumerate(header):
-        column_values = [r[i] for r in rows if i < len(r)]
-        ctype = "integer" if _looks_int(column_values) else "text"
-        specs.append(ColumnSpec(name=name or f"col{i + 1}", type=ctype))
-    return specs
+        kinds = possible[i] if seen_value[i] else set()
+        if "integer" in kinds:
+            column = ColumnSpec(name=name, type="integer")
+        elif "decimal" in kinds and has_fraction[i]:
+            # Enough digits for every value of the file, and the scale written
+            # in it, so 12,50 is stored and read back with both decimals.
+            column = ColumnSpec(
+                name=name,
+                type="decimal",
+                length=min(38, max(digits[i], 1) + scale[i]),
+                scale=scale[i],
+            )
+        elif "date" in kinds:
+            column = ColumnSpec(name=name, type="date")
+        elif "timestamp" in kinds:
+            column = ColumnSpec(name=name, type="timestamp")
+        elif "time" in kinds:
+            column = ColumnSpec(name=name, type="time")
+        else:
+            column = ColumnSpec(name=name, type="text")
+        columns.append(column)
+
+    # Pass 2: a key is judged on the values that will be written.
+    distinct: dict[int, set[Any]] = {
+        i: set() for i in range(width) if row_count and not has_empty[i]
+    }
+    if distinct:
+        converters = {i: parser(columns[i].type, fmt) for i in distinct}
+        for number, (_line, row) in enumerate(records()):
+            if number == 0:
+                continue  # header
+            if cancel and number % _IMPORT_BATCH == 0:
+                cancel.check()
+            for i in tuple(distinct):
+                value = converters[i](row[i])
+                values = distinct[i]
+                if value in values:
+                    del distinct[i]
+                else:
+                    values.add(value)
+            if not distinct:
+                break
+    candidates = [name for i, name in enumerate(header) if i in distinct]
+    return CsvPlan(
+        header,
+        columns,
+        row_count,
+        candidates,
+        fmt,
+        sample,
+        dict(zip(header, longest, strict=True)),
+    )
 
 
-def primary_key_candidates(header: list[str], rows: list[list[str]]) -> list[str]:
-    """Columns whose values are all present and distinct (usable as a key)."""
-    candidates = []
-    for i, name in enumerate(header):
-        values = [row[i] for row in rows]
-        if rows and all(values) and len(set(values)) == len(values):
-            candidates.append(name)
-    return candidates
+def analyze_csv(
+    text: str,
+    cancel: CancelToken | None = None,
+    fmt: CsvFormat = DEFAULT_FORMAT,
+    keep_text: frozenset[str] | set[str] | tuple[str, ...] = (),
+) -> CsvPlan:
+    """Read a CSV and return its columns, their types and its key candidates.
+
+    ``fmt`` says how the file writes numbers, dates and times and which
+    character separates its fields. ``keep_text`` names columns to store as
+    text whatever they look like. Raises ``ValueError`` for an empty file,
+    duplicate column names or a row of the wrong length (with its number).
+    """
+    return _analyze(lambda: _csv_records(text, fmt), fmt, frozenset(keep_text), cancel)
+
+
+def _analyze_rows(header: list[str], rows: list[list[str]], fmt: CsvFormat) -> CsvPlan:
+    return _analyze(lambda: enumerate([header, *rows], 1), fmt, frozenset(), None)
+
+
+def infer_columns(
+    header: list[str], rows: list[list[str]], fmt: CsvFormat = DEFAULT_FORMAT
+) -> list[ColumnSpec]:
+    """Infer column specs from a CSV header and its rows (see :func:`analyze_csv`)."""
+    named = [name or f"col{i + 1}" for i, name in enumerate(header)]
+    return _analyze_rows(named, rows, fmt).columns
+
+
+def primary_key_candidates(
+    header: list[str], rows: list[list[str]], fmt: CsvFormat = DEFAULT_FORMAT
+) -> list[str]:
+    """Columns whose values, as they will be written, are present and distinct."""
+    if not rows:
+        return []
+    return _analyze_rows(header, rows, fmt).key_candidates
 
 
 def csv_create_table_ddl(
@@ -205,32 +334,23 @@ def csv_create_table_ddl(
     ``primary_key`` names the column to declare as primary key. It must be one
     of the plan's key candidates, otherwise the load would fail midway. Pass
     the ``plan`` of an earlier :func:`analyze_csv` to avoid reading the text
-    again.
+    again (and to use its format and its columns kept as text).
     """
     plan = plan or analyze_csv(text)
-    plan = CsvPlan(  # the caller's plan is not modified
-        plan.header,
-        [ColumnSpec(c.name, c.type) for c in plan.columns],
-        plan.row_count,
-        plan.key_candidates,
-    )
+    columns = [replace(column) for column in plan.columns]  # the plan is not modified
     if primary_key is not None:
         if primary_key not in plan.key_candidates:
             raise ValueError(
-                f"Column {primary_key!r} cannot be the primary key: it has empty "
-                "or repeated values."
+                f"Column {primary_key!r} cannot be the primary key: its values, as "
+                "they would be stored, are empty or repeated."
             )
-        position = plan.header.index(primary_key)
-        column = plan.columns[position]
+        column = columns[plan.header.index(primary_key)]
         column.primary_key = True
         column.nullable = False
         if column.type == "text":
             # MySQL and SQL Server cannot index an unbounded text column.
-            longest = max(
-                len(row[position]) for line, row in _csv_records(text) if line > 1
-            )
-            column.length = max(255, longest)
-    spec = TableSpec(name=table, columns=plan.columns)
+            column.length = max(255, plan.longest.get(primary_key, 0))
+    spec = TableSpec(name=table, columns=columns)
     return compose_create_table(dialect, spec), plan.header
 
 
@@ -247,11 +367,22 @@ def insert_csv_rows(
     Rows go in batches on ``conn`` (the import's transaction). A cancellation
     between batches raises :class:`~dbvisual.core.rowstream.Cancelled`, which
     the caller turns into a rollback. ``plan`` is the analysis made when the
-    file was chosen; without it the text is analysed again.
+    file was chosen; without it the text is analysed again with the default
+    format. Values are converted by the functions the analysis used; a value
+    that cannot be read is reported with its row and column.
     """
     plan = plan or analyze_csv(csv_text, cancel)
-    table = Table(name, MetaData(), *(Column(h) for h in plan.header))
-    integer = [column.type == "integer" for column in plan.columns]
+    fmt = plan.fmt
+    table = Table(
+        name,
+        MetaData(),
+        *(
+            Column(h, _load_type(c))
+            for h, c in zip(plan.header, plan.columns, strict=True)
+        ),
+    )
+    converters = [converter(column.type, fmt) for column in plan.columns]
+    header, width = plan.header, len(plan.header)
     batch: list[dict[str, Any]] = []
     inserted = 0
 
@@ -264,19 +395,42 @@ def insert_csv_rows(
             inserted += len(batch)
             batch.clear()
 
-    for line, row in _csv_records(csv_text):
+    for line, row in _csv_records(csv_text, fmt):
         if line == 1:
             continue  # header
-        batch.append(
-            {
-                column: (int(value) if value else None) if integer[i] else value
-                for i, (column, value) in enumerate(zip(plan.header, row, strict=True))
-            }
-        )
+        if len(row) != width:
+            raise ValueError(f"CSV row {line} has {len(row)} fields; expected {width}.")
+        try:
+            batch.append(
+                {
+                    name: to_value(value)
+                    for name, to_value, value in zip(header, converters, row)
+                }
+            )
+        except ValueError:
+            # Find the column to name it; the fast path above does not track it.
+            for name, to_value, value in zip(header, converters, row):
+                try:
+                    to_value(value)
+                except ValueError as exc:
+                    raise ValueError(f"CSV row {line}, column {name!r}: {exc}") from exc
+            raise
         if len(batch) >= _IMPORT_BATCH:
             flush()
     flush()
     return inserted
+
+
+def _load_type(column: ColumnSpec) -> Any:
+    """The SQLAlchemy type used to bind a column's values while loading."""
+    if column.type == "decimal":
+        return Numeric(column.length, column.scale)
+    return {
+        "integer": Integer(),
+        "date": Date(),
+        "timestamp": DateTime(),
+        "time": Time(),
+    }.get(column.type, String())
 
 
 def export_table_csv(
@@ -286,14 +440,16 @@ def export_table_csv(
     *,
     for_spreadsheet: bool = False,
     cancel: CancelToken | None = None,
+    fmt: CsvFormat = DEFAULT_FORMAT,
 ) -> int:
     """Write every row of ``table`` to the CSV file ``target``; return the count.
 
     Rows are fetched and written a batch at a time, so memory stays flat
     however large the table is. By default values are written as stored (UTF-8,
     re-importable); ``for_spreadsheet=True`` escapes formula-like text and adds
-    a byte-order mark so Excel reads the file as UTF-8. A cancelled export
-    removes the partial file.
+    a byte-order mark so Excel reads the file as UTF-8. ``fmt`` chooses the
+    delimiter and how numbers, dates and times are written; the default is the
+    application's own form. A cancelled export removes the partial file.
     """
     count = 0
     encoding = "utf-8-sig" if for_spreadsheet else "utf-8"
@@ -302,7 +458,7 @@ def export_table_csv(
             engine.connect() as conn,
             target.open("w", encoding=encoding, newline="") as stream,
         ):
-            writer = csv.writer(stream)
+            writer = csv.writer(stream, delimiter=fmt.delimiter)
             wrote_header = False
             for fields, rows in iter_batches(
                 conn, select(table), batch=_EXPORT_BATCH, cancel=cancel
@@ -310,12 +466,7 @@ def export_table_csv(
                 if not wrote_header:
                     writer.writerow(fields)
                     wrote_header = True
-                if for_spreadsheet:
-                    writer.writerows(
-                        [neutralize_formula(value) for value in row] for row in rows
-                    )
-                else:
-                    writer.writerows(rows)
+                writer.writerows(_written(rows, fmt, for_spreadsheet))
                 count += len(rows)
             if not wrote_header:  # an empty table still gets its header line
                 writer.writerow([column.name for column in table.columns])
@@ -325,23 +476,33 @@ def export_table_csv(
     return count
 
 
-def table_to_csv(engine: Engine, table: Table, *, for_spreadsheet: bool = False) -> str:
+def _written(rows: Any, fmt: CsvFormat, for_spreadsheet: bool) -> Any:
+    """The rows as they go into the file: formatted, and escaped if asked."""
+    if fmt != DEFAULT_FORMAT:
+        rows = [[format_value(value, fmt) for value in row] for row in rows]
+    if for_spreadsheet:
+        rows = [[neutralize_formula(value) for value in row] for row in rows]
+    return rows
+
+
+def table_to_csv(
+    engine: Engine,
+    table: Table,
+    *,
+    for_spreadsheet: bool = False,
+    fmt: CsvFormat = DEFAULT_FORMAT,
+) -> str:
     """Render every row of ``table`` to CSV text (for small tables and tests).
 
     The Database page exports through :func:`export_table_csv`, which writes to
     a file instead of building the text in memory.
     """
     buffer = io.StringIO(newline="")
-    writer = csv.writer(buffer)
+    writer = csv.writer(buffer, delimiter=fmt.delimiter)
     with engine.connect() as conn:
         writer.writerow([column.name for column in table.columns])
         for _fields, rows in iter_batches(conn, select(table), batch=_EXPORT_BATCH):
-            if for_spreadsheet:
-                writer.writerows(
-                    [neutralize_formula(value) for value in row] for row in rows
-                )
-            else:
-                writer.writerows(rows)
+            writer.writerows(_written(rows, fmt, for_spreadsheet))
     return buffer.getvalue()
 
 

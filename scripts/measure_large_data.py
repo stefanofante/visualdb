@@ -2,7 +2,7 @@
 
 Builds a SQLite database with ``--rows`` rows (default one million) and times
 the operations a user runs on big data: loading a report, opening a
-master-detail editor, exporting a table and importing a CSV. For each it prints
+master-detail editor and exporting a table. For each it prints
 
 * seconds          - wall time of the operation in a worker thread;
 * peak MB          - peak Python heap during it (``tracemalloc``, separate run);
@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import csv
 import platform
 import sqlite3
 import sys
@@ -38,15 +37,12 @@ from dbvisual.app.editor_query import count_rows, fetch_page  # noqa: E402
 from dbvisual.app.query_builder import build_queryspec  # noqa: E402
 from dbvisual.app.report_service import ReportSpec, load_report  # noqa: E402
 from dbvisual.app.schema_service import (  # noqa: E402
-    analyze_csv,
-    csv_create_table_ddl,
     export_table_csv,
-    insert_csv_rows,
 )
 from dbvisual.core.connections import ConnectionConfig, build_engine  # noqa: E402
 from dbvisual.core.introspect import reflect_schema  # noqa: E402
 from dbvisual.core.rowstream import Cancelled, CancelToken  # noqa: E402
-from dbvisual.core.schema_ddl import DDLFollowUpError, execute_ddl  # noqa: E402
+from dbvisual.core.schema_ddl import DDLFollowUpError  # noqa: E402
 
 
 def build_database(path: Path, rows: int) -> None:
@@ -203,30 +199,6 @@ def main() -> None:
             lambda token: export_table_csv(engine, table, csv_path, cancel=token),
         )
 
-        export_table_csv(engine, table, csv_path)
-        text = csv_path.read_text(encoding="utf-8")
-        print(f"\nCSV of {len(text) / 1e6:.0f} MB held in memory by the upload\n")
-        counter = iter(range(1_000_000))
-
-        plan = analyze_csv(text)  # done once, when the file is chosen
-
-        def do_import(token: CancelToken | None = None) -> None:
-            name = f"imported_{next(counter)}"
-            sql, _ = csv_create_table_ddl(
-                engine.dialect, name, text, primary_key="id", plan=plan
-            )
-            execute_ddl(
-                engine,
-                sql,
-                after_ddl=lambda conn: insert_csv_rows(
-                    conn, name, text, plan=plan, cancel=token
-                ),
-            )
-
-        measure("analyse CSV (types, key candidates)", lambda: analyze_csv(text))
-        measure("import CSV (create table + load)", do_import, do_import)
-        with csv_path.open(encoding="utf-8", newline="") as stream:
-            assert sum(1 for _ in csv.reader(stream)) == rows + 1
         engine.dispose()
 
 

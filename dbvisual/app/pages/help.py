@@ -191,25 +191,44 @@ If you opened <code>/help</code> directly, it takes you to Connections.</p>
 
 <h3 id="csv">Import a CSV file</h3>
 <ol>
-  <li>Save the CSV anywhere convenient. Use a UTF-8, comma-separated file
-  with column names in the first row.</li>
+  <li>Save the CSV anywhere convenient. Use a UTF-8 file with column names in
+  the first row. Columns may be separated by commas, semicolons or tabs.</li>
   <li>Choose a destination database. If this is your first import,
   <a href="#create-db">create a database</a> first.</li>
   <li>Choose <strong>Database</strong>, select the
   saved connection and click <strong>Import CSV</strong>.</li>
-  <li>Enter a <strong>New table name</strong> and choose your CSV file. Click
-  <strong>Review DDL</strong>, then <strong>Execute</strong>. The new table
-  appears in the database. The original CSV stays in its folder.</li>
+  <li>Enter a <strong>New table name</strong> and choose your CSV file.</li>
+  <li>Under <strong>How the file is written</strong> check the
+  <strong>Column delimiter</strong>, the <strong>Decimal separator</strong> and
+  the format of <strong>Dates</strong> and <strong>Times</strong>. DBVisual
+  proposes the delimiter it finds in the first line; the rest is yours to say.
+  A date such as 03/04/2026 is 3 April or 4 March according to what you choose.</li>
+  <li>Read the preview: for every column it shows the type it will be stored as
+  and the first values, as written and as they will be stored. Under
+  <strong>Keep as text</strong> name the columns to store exactly as written.
+  Codes such as <code>00123</code> are kept as text without asking.</li>
+  <li>Choose the <strong>Primary key</strong>: the column that identifies a row.
+  Only columns whose stored values are all present and different are offered.
+  With a key the table can be edited in a sheet or a form.</li>
+  <li>Click <strong>Review DDL</strong>, then <strong>Execute</strong>. The new
+  table appears in the database. The original CSV stays in its folder.</li>
 </ol>
 <h3>Work with the data</h3>
-<p>CSV import creates a table without a primary key. To see the imported rows, choose
-<strong>Report</strong>, then <strong>New report</strong>. Enter a report name. Select the connection,
-the imported table and its columns in <strong>Query builder</strong>. Save the
-report, open it and click <strong>Load data</strong>.</p>
-<p>To edit an existing
-table that has a primary key, open <a href="#sheets">Sheet</a> and choose
-<strong>New sheet</strong>. Choose or name an application, select the connection,
-table and columns, then save and open your sheet.</p>
+<p>If you chose a primary key, open <a href="#sheets">Sheet</a> and choose
+<strong>New sheet</strong>: choose or name an application, select the connection,
+the imported table and its columns, then save and open your sheet to read and
+edit the rows.</p>
+<p>A table imported with <strong>No key (browse only)</strong> can be read but
+not edited, because nothing identifies a single row. To see it, choose
+<strong>Report</strong>, then <strong>New report</strong>: enter a name, select
+the connection, the table and its columns in <strong>Query builder</strong>,
+save the report, open it and click <strong>Load data</strong>.</p>
+<h3>Numbers, dates and times</h3>
+<p>DBVisual shows and accepts them in one form everywhere, whatever the
+regional settings of your computer: <code>1234.50</code>, <code>2026-12-31</code>,
+<code>13:30:00</code>. Other conventions are chosen where a file of another
+program is read or written: in <strong>Import CSV</strong> and in the export of
+a table on the <a href="#database">Database page</a>.</p>
 </section>
 
 <section id="install">
@@ -343,10 +362,17 @@ change composes SQL and shows it for review; nothing runs automatically.</p>
   adds a database file or a server which is not in the list yet. If you have no
   saved connections, follow <strong>Add a connection to open a database</strong>.</li>
   <li><span class="hlp-btn">Create table</span> - opens the create-table dialog.</li>
-  <li><span class="hlp-btn">Import CSV</span> - create a table from a CSV file.
-  After the upload, choose its <strong>Primary key</strong> among the columns
-  whose values are all present and distinct. Without a key the table can be
-  browsed, but a sheet cannot edit or page its rows.</li>
+  <li><span class="hlp-btn">Import CSV</span> - create a table from a CSV file
+  (<a href="#csv">step by step</a>). Choose how the file is written: delimiter,
+  decimal separator, dates and times. Each column gets the type all its values
+  can be read as: whole number, decimal number, date, time, otherwise text. The
+  preview shows it before anything is created. Choose the
+  <strong>Primary key</strong> among the columns whose stored values are all
+  present and distinct. Without a key the table can be browsed, but a sheet
+  cannot edit or page its rows.</li>
+  <li>Per table, <span class="hlp-btn">Export CSV</span> and
+  <span class="hlp-btn">Export for spreadsheet</span> ask for the format of the
+  file. Left as proposed, values are written as stored.</li>
   <li><span class="hlp-btn">Relationship diagram</span> - a Mermaid diagram of
   foreign keys.</li>
 </ul>

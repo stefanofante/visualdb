@@ -30,6 +30,7 @@ from sqlalchemy import (
     Integer,
     MetaData,
     Numeric,
+    Time,
     String,
     Table,
 )
@@ -43,11 +44,12 @@ _LOGICAL_TYPES: dict[str, Any] = {
     "text": lambda length: String(length) if length else String(),
     "integer": lambda length: Integer(),
     "bigint": lambda length: BigInteger(),
-    "decimal": lambda length: Numeric(),
+    "decimal": lambda length: Numeric(),  # with a length: see ``_sa_type``
     "float": lambda length: Float(),
     "boolean": lambda length: Boolean(),
     "date": lambda length: Date(),
     "timestamp": lambda length: DateTime(),
+    "time": lambda length: Time(),
 }
 
 # Dialects whose ALTER TABLE cannot ADD/DROP a foreign key constraint.
@@ -91,9 +93,10 @@ class ColumnSpec:
 
     name: str
     type: str = "text"  # a key of _LOGICAL_TYPES
-    length: int | None = None
+    length: int | None = None  # text: characters; decimal: total digits
     nullable: bool = True
     primary_key: bool = False
+    scale: int | None = None  # decimal: digits after the decimal separator
 
 
 @dataclass(slots=True)
@@ -125,6 +128,9 @@ def _sa_type(spec: ColumnSpec) -> TypeEngine[Any]:
         factory = _LOGICAL_TYPES[spec.type]
     except KeyError as exc:
         raise DDLNotSupported(f"Unknown logical type: {spec.type!r}") from exc
+    if spec.type == "decimal" and spec.length:
+        # A declared precision and scale: the digits written are the digits kept.
+        return Numeric(spec.length, spec.scale or 0)
     return factory(spec.length)
 
 

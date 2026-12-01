@@ -72,11 +72,19 @@ The **Menu** button at the top left opens the side navigation on small screens.
 Choose **Sheet** to work with records or **Database** to manage tables.
 
 To load a CSV, open **Database**, select the destination connection and click
-**Import CSV**. Enter a new table name and choose a UTF-8, comma-delimited file
-with a header row. Quote any field containing a comma, such as `"12,50"`.
-A column is imported as an integer if it contains at least one value and every
-non-empty value is a signed 32-bit integer written like `123`, `0` or `-4`.
-Decimals, dates and codes with leading zeros such as `00123` are imported as text.
+**Import CSV**. Enter a new table name and choose a UTF-8 file with a header
+row. Say how the file is written: columns separated by commas, semicolons or
+tabs; point or comma as decimal separator; dates as `2026-12-31`, `31/12/2026`
+or `12/31/2026`; 24- or 12-hour times. Each column gets the type every one of
+its values can be read as: whole number, decimal number (`12,50` is stored as
+12.50), date, time, otherwise text. Codes with leading zeros such as `00123`
+stay text, and any column can be kept as text. A preview shows the result
+before the table is created. The primary key is chosen among the columns whose
+stored values are all present and different.
+
+DBVisual itself shows numbers, dates and times in one form (`1234.50`,
+`2026-12-31`, `13:30:00`), whatever the regional settings of the computer. Other
+conventions are chosen per file, in CSV import and in the CSV export of a table.
 
 Under **Primary key**, choose a column with a distinct value on every row and
 no missing values. This lets you edit the imported records in a sheet. Choose
@@ -290,8 +298,9 @@ another master record asks before discarding unsaved edits.
 ### Database tab (schema / DDL)
 Visual schema browser and editor. Every change composes DDL and shows the exact SQL in a
 "Review and execute" dialog; execution only after explicit confirmation (double confirmation
-for destructive operations). CSV import with an optional primary key, CSV export (exact,
-or escaped for spreadsheets), FK relationship diagram (`ui.mermaid`), and an optional
+for destructive operations). CSV import with typed columns, format options and an
+optional primary key, CSV export (exact, or escaped for spreadsheets, in the format
+chosen), FK relationship diagram (`ui.mermaid`), and an optional
 AI-proposed `CREATE TABLE`. The DDL channel is separate from `ensure_readonly`.
 
 ### Applications
