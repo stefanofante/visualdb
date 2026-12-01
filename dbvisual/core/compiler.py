@@ -1,9 +1,12 @@
 """The query-spec compiler: turns a :class:`QuerySpec` into a SQLAlchemy ``Select``.
 
-This is the heart of dbvisual. The produced :class:`~sqlalchemy.Select` object is
-dialect-independent: the same spec yields the same statement regardless of the
-target database. All filter values are bound as parameters — never concatenated
-into SQL — which prevents SQL injection.
+Forms, sheets and reports all read through this one function. The produced
+:class:`~sqlalchemy.Select` is dialect-independent: SQLAlchemy renders it for the
+target database at execution time. Filter values are always bound parameters,
+never concatenated into the SQL text.
+
+Result rows are read by output name (alias, or column name when there is no
+alias), so two selected columns may not share one; see :func:`output_names`.
 """
 
 from __future__ import annotations
@@ -56,6 +59,24 @@ def _build_condition(
     return factory(column, value)
 
 
+def output_names(spec: QuerySpec) -> list[str]:
+    """Return the result-set name of each selected column, in order.
+
+    Raises ``ValueError`` when two columns would share a name: the editors key
+    row data by these names, so a duplicate would make one column unreadable.
+    """
+    names = [col.alias or col.name for col in spec.columns]
+    seen: set[str] = set()
+    for name in names:
+        if name in seen:
+            raise ValueError(
+                f"Two query columns share the output name {name!r}. "
+                "Give one of them a different alias."
+            )
+        seen.add(name)
+    return names
+
+
 def compile_select(
     spec: QuerySpec, metadata: MetaData, params: dict[str, Any]
 ) -> Select:
@@ -70,6 +91,7 @@ def compile_select(
     parameter is absent from ``params`` is skipped, allowing optional filters.
     """
     main = resolve_table(metadata, spec.main_table)
+    output_names(spec)
 
     joined = {spec.main_table, *(rel.table for rel in spec.related)}
     if any(
@@ -102,6 +124,9 @@ def compile_select(
         ]
         if len(matching) > 1:
             raise ValueError("Ambiguous lookup foreign key.")
+        # A declared FK joins on all of its columns. Without one (a spec written
+        # by hand for a schema that omits the constraint) the named column pair
+        # is used as given; nothing then guarantees one row per main record.
         onclause = (
             and_(*(e.parent == e.column for e in matching[0].elements))
             if matching

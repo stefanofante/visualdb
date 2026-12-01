@@ -1,4 +1,4 @@
-"""Gated multi-dialect integration tests (Task 5).
+"""Gated multi-dialect integration tests.
 
 These exercise the real core stack (schema DDL -> CRUD with optimistic locking ->
 introspection -> compiled SELECT) against actual database servers. They are
@@ -9,13 +9,15 @@ introspection -> compiled SELECT) against actual database servers. They are
 * ``DBVISUAL_TEST_MSSQL_URL``     e.g. ``mssql+pyodbc://user:pw@host/db?driver=...``
 * ``DBVISUAL_TEST_ORACLE_URL``    e.g. ``oracle+oracledb://user:pw@host/?service_name=...``
 
-Each test creates a throwaway table, round-trips a row and drops the table, so a
-throwaway schema/user is expected. Nothing runs in CI unless the URLs are set.
+Each test creates a table with a random name, round-trips a row and drops that
+same table. It never drops a table it did not create. A dedicated schema/user is
+still recommended. Nothing runs in CI unless the URLs are set.
 """
 
 from __future__ import annotations
 
 import os
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import create_engine
@@ -44,7 +46,15 @@ _DIALECTS = [
     ("oracle", "DBVISUAL_TEST_ORACLE_URL"),
 ]
 
-_TABLE = "dbvisual_it_roundtrip"
+
+def _new_table_name() -> str:
+    """A name no other run (or pre-existing table) will share.
+
+    The test only ever drops the table it created itself, so pointing a DSN at
+    a schema that is in use, or running two jobs at once, cannot remove
+    anybody's data.
+    """
+    return f"dbv_it_{uuid4().hex[:12]}"
 
 
 def _find_table(metadata, name: str) -> str:
@@ -58,24 +68,21 @@ def _find_table(metadata, name: str) -> str:
 def _roundtrip(url: str) -> None:
     engine = create_engine(url)
     dialect = engine.dialect
-    # Best-effort clean slate.
-    try:
-        execute_ddl(engine, compose_drop_table(dialect, _TABLE))
-    except Exception:
-        pass
+    name = _new_table_name()
 
     spec = TableSpec(
-        _TABLE,
+        name,
         [
             ColumnSpec("id", "integer", primary_key=True, nullable=False),
             ColumnSpec("name", "text", length=50),
             ColumnSpec("qty", "integer"),
         ],
     )
+    # Fails, without touching anything, if a table of this name exists.
     execute_ddl(engine, compose_create_table(dialect, spec))
     try:
         metadata = reflect_schema(engine)
-        table_name = _find_table(metadata, _TABLE)
+        table_name = _find_table(metadata, name)
         table = metadata.tables[table_name]
 
         assert {c.name.lower() for c in get_columns(metadata, table_name)} == {
@@ -111,7 +118,8 @@ def _roundtrip(url: str) -> None:
 
         assert delete_record(engine, table, {"id": 2}) == 1
     finally:
-        execute_ddl(engine, compose_drop_table(dialect, _TABLE))
+        # Reached only after the CREATE above succeeded: the table is ours.
+        execute_ddl(engine, compose_drop_table(dialect, name))
         engine.dispose()
 
 

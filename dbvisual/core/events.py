@@ -1,10 +1,14 @@
-"""Optional CRUD event dispatch (Phase 7).
+"""Optional CRUD event dispatch.
 
-A lightweight, decoupled registry: after a successful insert/update/delete the
-core emits a :class:`CrudEvent` to every registered dispatcher. When no
-dispatcher is registered nothing happens, so the core's behaviour and existing
-tests are unchanged. Dispatchers are fire-and-forget: an exception in one never
-propagates back into the CRUD operation.
+A small registry that keeps the core independent of what reacts to changes:
+after a *committed* insert/update/delete the core emits a :class:`CrudEvent` to
+every registered dispatcher (the application registers its webhook service).
+With no dispatcher registered nothing happens.
+
+Dispatchers are fire-and-forget. An exception in one is logged and never
+propagates back into the CRUD call, whose transaction has already committed.
+Events exist only in memory: there is no outbox, so an event is lost if the
+process stops between the commit and the dispatch.
 """
 
 from __future__ import annotations

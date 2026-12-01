@@ -1,9 +1,16 @@
 """Multi-dialect SQLAlchemy engine creation.
 
 Abstracts away the URL differences between the supported database dialects and
-provides a lightweight connection test. Credentials are expected to arrive
-already resolved (encrypted-credential handling lives in ``meta/secrets`` in a
-later phase).
+provides a lightweight connection test. Credentials arrive already resolved:
+this module never reads the keyring or the encrypted vault (``meta/secrets``).
+
+Two engine-level safeguards are applied to every connection opened here:
+
+* SQLite enforces foreign keys only when ``PRAGMA foreign_keys`` is switched on
+  for each connection, so it is enabled on connect.
+* DuckDB can read and write arbitrary local files and URLs from plain SQL
+  (``read_csv``, ``COPY``, ``ATTACH``, extensions). The application never needs
+  that, so external access is disabled once the database itself is open.
 """
 
 from __future__ import annotations
@@ -12,6 +19,7 @@ import importlib.util
 import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
+from urllib.parse import quote
 
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.engine import URL
@@ -63,6 +71,12 @@ class ConnectionConfig:
     encryption_key: str | None = None
     # Extra kwargs forwarded to ``create_engine`` (pool sizing, echo, ...).
     engine_kwargs: dict[str, Any] = field(default_factory=dict)
+    # Open a SQLite file only if it already exists. Saved connections set this so
+    # a moved or mistyped path fails instead of silently creating an empty file.
+    must_exist: bool = False
+    # DuckDB only: keep ``read_csv``/``COPY``/``ATTACH``/extension loading
+    # available to SQL run on this engine. Off unless a caller opts in.
+    allow_external_access: bool = False
 
 
 def _build_url(config: ConnectionConfig) -> URL:
@@ -80,6 +94,13 @@ def _build_url(config: ConnectionConfig) -> URL:
                 raise ValueError("Encrypted SQLite requires a passphrase.")
             return URL.create(
                 drivername, password=config.encryption_key, database=database
+            )
+        if config.dialect == "sqlite" and config.must_exist and database != ":memory:":
+            # ``mode=rw`` makes the driver itself refuse to create the file, which
+            # closes the gap between an existence check and the actual open.
+            uri = "file:" + quote(database.replace("\\", "/"), safe="/:")
+            return URL.create(
+                drivername, database=uri, query={"mode": "rw", "uri": "true"}
             )
         return URL.create(drivername=drivername, database=database)
 
@@ -148,8 +169,44 @@ def build_engine(config: ConnectionConfig) -> Engine:
     kwargs: dict[str, Any] = {"pool_pre_ping": True}
     kwargs.update(config.engine_kwargs)
     engine = create_engine(url, **kwargs)
+    if config.dialect in {"sqlite", "sqlcipher"}:
+        _enforce_sqlite_foreign_keys(engine)
+    if config.dialect == "duckdb" and not config.allow_external_access:
+        _disable_duckdb_external_access(engine)
     _register_session_settings(engine, config)
     return engine
+
+
+def _enforce_sqlite_foreign_keys(engine: Engine) -> None:
+    """Turn on foreign-key enforcement for every new SQLite connection.
+
+    The pragma is per connection and is ignored inside a transaction, so it runs
+    in the ``connect`` event before SQLAlchemy starts any work.
+    """
+
+    @event.listens_for(engine, "connect")
+    def _foreign_keys_on(dbapi_connection: Any, _record: Any) -> None:
+        cursor = dbapi_connection.cursor()
+        try:
+            cursor.execute("PRAGMA foreign_keys = ON")
+        finally:
+            cursor.close()
+
+
+def _disable_duckdb_external_access(engine: Engine) -> None:
+    """Confine SQL on this engine to the opened database.
+
+    The setting belongs to the DuckDB instance and cannot be re-enabled while it
+    is running; repeating it on later pooled connections is a no-op.
+    """
+
+    @event.listens_for(engine, "connect")
+    def _lock(dbapi_connection: Any, _record: Any) -> None:
+        cursor = dbapi_connection.cursor()
+        try:
+            cursor.execute("SET enable_external_access = false")
+        finally:
+            cursor.close()
 
 
 def _build_encrypted_duckdb(config: ConnectionConfig) -> Engine:
@@ -179,6 +236,9 @@ def _build_encrypted_duckdb(config: ConnectionConfig) -> Engine:
         finally:
             cursor.close()
 
+    # Registered after the ATTACH listener: the file must be open first.
+    if not config.allow_external_access:
+        _disable_duckdb_external_access(engine)
     return engine
 
 
@@ -221,16 +281,45 @@ def _register_session_settings(engine: Engine, config: ConnectionConfig) -> None
             cursor.close()
 
 
-def test_connection(engine: Engine) -> bool:
-    """Read the SQLite catalog to verify the file, or run a scalar query on servers."""
+def connection_error(engine: Engine) -> str | None:
+    """Return ``None`` when ``engine`` connects, else a short cause for the user.
+
+    SQLite needs a catalog read because opening a file never fails by itself.
+    The message names the kind of failure without echoing the driver text, which
+    can contain the connection URL.
+    """
+    from sqlalchemy import literal, select
+    from sqlalchemy.exc import (
+        DatabaseError,
+        InterfaceError,
+        NoSuchModuleError,
+        OperationalError,
+    )
+
+    file_based = engine.dialect.name in {"sqlite", "duckdb"}
     try:
         with engine.connect() as conn:
             if engine.dialect.name == "sqlite":
                 conn.exec_driver_sql("SELECT count(*) FROM sqlite_master")
             else:
-                from sqlalchemy import literal, select
-
                 conn.execute(select(literal(1)))
-        return True
-    except Exception:
-        return False
+        return None
+    except (ImportError, NoSuchModuleError):
+        return "The database driver for this type is not installed."
+    except (OperationalError, InterfaceError):
+        if file_based:
+            return "The file could not be opened as a database of this type."
+        return "The server could not be reached or refused these credentials."
+    except DatabaseError:
+        if file_based:
+            return (
+                "The file is not a database of this type, or its passphrase is wrong."
+            )
+        return "The database rejected the connection."
+    except Exception:  # driver-specific failures outside the DBAPI hierarchy
+        return "The connection could not be opened."
+
+
+def test_connection(engine: Engine) -> bool:
+    """Return ``True`` when ``engine`` can open a working connection."""
+    return connection_error(engine) is None

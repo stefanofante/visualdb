@@ -23,6 +23,7 @@ from sqlalchemy import (
     and_,
     delete,
     insert,
+    select,
     update,
 )
 
@@ -47,9 +48,10 @@ class Operation:
     * ``update``: ``pk_values`` locates the row, ``values`` holds the changes.
     * ``delete``: ``pk_values`` locates the row to remove.
 
-    ``expected`` (update only, optional) adds original-value guard conditions to
-    the WHERE clause for optimistic locking; if the guarded update matches no
-    rows a :class:`ConflictError` is raised.
+    ``expected`` (update and delete, optional) adds the originally loaded values
+    to the WHERE clause for optimistic locking. A guarded update that matches no
+    row raises :class:`ConflictError`; inside a batch a delete that matches no
+    row always does, because the caller asked to remove a record it had loaded.
     """
 
     kind: OpKind
@@ -60,7 +62,12 @@ class Operation:
 
 
 def _typed_values(table: Table, values: dict[str, Any]):
-    """Native date/time bind processors expect Python objects from browser text."""
+    """Convert ISO date/time text to Python objects for date/time columns.
+
+    Values edited in the browser arrive as strings, while the drivers' bind
+    processors for DATE/TIME/DATETIME columns require ``date``/``time``/
+    ``datetime`` instances. Other values pass through unchanged.
+    """
     result = dict(values)
     for key, value in values.items():
         if not isinstance(value, str):
@@ -231,12 +238,13 @@ def _apply(conn: Connection, op: Operation) -> Any:
         if op.pk_values is None or op.values is None:
             raise ValueError("update operation requires 'pk_values' and 'values'")
         if not op.values:
+            # Nothing to write on this row, but dependent rows are about to be
+            # saved against it: confirm it still exists as it was loaded.
             conditions = [_pk_where(op.table, op.pk_values)]
             conditions.extend(
-                op.table.c[k] == v for k, v in (op.expected or {}).items()
+                op.table.c[k] == v
+                for k, v in _typed_values(op.table, op.expected or {}).items()
             )
-            from sqlalchemy import select
-
             if (
                 conn.execute(select(*op.table.primary_key).where(*conditions)).first()
                 is None

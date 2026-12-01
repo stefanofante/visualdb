@@ -1,4 +1,20 @@
-"""Shared validation and execution for user-defined reporting and lookup queries."""
+"""Shared validation and execution for user-defined reporting and lookup queries.
+
+Two independent layers keep a custom query from changing data:
+
+1. :func:`ensure_readonly` parses the text and accepts a single ``SELECT`` (set
+   operations and read-only CTEs included) with no DML, DDL, ``INTO``, locking
+   clause or opaque command.
+2. :func:`readonly_result` runs it in a read-only transaction where the database
+   offers one: SQLite (``PRAGMA query_only``), DuckDB, PostgreSQL, Oracle and
+   MySQL/MariaDB. SQL Server has no read-only transaction mode, so there only
+   the parse check and the privileges of the connection's login apply.
+
+Neither layer restricts what a ``SELECT`` may *read*, nor functions with side
+effects that the login is allowed to call. A report definition is therefore as
+trusted as the person who wrote it; DuckDB file and network access is switched
+off separately in :mod:`dbvisual.core.connections`.
+"""
 
 from contextlib import contextmanager
 from typing import Any
@@ -14,7 +30,7 @@ _DIALECT = {"postgresql": "postgres", "mssql": "tsql", "mariadb": "mysql"}
 def ensure_readonly(sql: str, dialect: str | None = None) -> None:
     """Accept one SELECT, including set operations and read-only CTEs."""
     try:
-        trees = sqlglot.parse(sql, read=_DIALECT.get(dialect, dialect))
+        trees = sqlglot.parse(sql, read=_DIALECT.get(dialect or "", dialect))
     except SqlglotError as exc:
         raise ValueError("Invalid report SQL.") from exc
     if len(trees) != 1 or not isinstance(trees[0], exp.Query):
