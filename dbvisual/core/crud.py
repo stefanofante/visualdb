@@ -18,16 +18,22 @@ from sqlalchemy import (
     Date,
     DateTime,
     Engine,
+    Float,
+    JSON,
+    LargeBinary,
     String,
+    Text,
     Table,
     Time,
     and_,
+    cast,
     delete,
     insert,
     select,
     type_coerce,
     update,
 )
+from sqlalchemy.sql.sqltypes import NullType
 
 from dbvisual.core.events import CrudEvent, emit
 
@@ -114,7 +120,9 @@ def _sqlite_temporal_texts(value: datetime | time) -> list[str]:
     return texts
 
 
-def matching(conn: Connection, table: Table, values: dict[str, Any]) -> list[Any]:
+def matching(
+    conn: Connection, table: Table, values: dict[str, Any], *, guard: bool = True
+) -> list[Any]:
     """Conditions selecting the row whose columns equal ``values``.
 
     Values are compared, not their stored text. SQLite keeps dates and times as
@@ -127,6 +135,16 @@ def matching(conn: Connection, table: Table, values: dict[str, Any]) -> list[Any
     sqlite = conn.dialect.name == "sqlite"
     for name, value in _typed_values(table, values).items():
         column = table.c[name]
+        kind = column.type
+        if guard and (
+            isinstance(kind, NullType)
+            or (isinstance(kind, JSON) and kind.__visit_name__ != "JSONB")
+            or (conn.dialect.name == "oracle" and isinstance(kind, (Text, LargeBinary)))
+            or (conn.dialect.name == "mssql" and (
+                isinstance(kind, Text) or kind.__visit_name__ == "XML"
+            ))
+        ):
+            continue
         if (
             sqlite
             and isinstance(value, (datetime, time))
@@ -135,6 +153,8 @@ def matching(conn: Connection, table: Table, values: dict[str, Any]) -> list[Any
         ):
             texts = _sqlite_temporal_texts(value)
             conditions.append(type_coerce(column, String).in_(texts))
+        elif isinstance(kind, Float) and value is not None:
+            conditions.append(column == cast(value, kind))
         else:
             conditions.append(column == value)  # ``== None`` renders IS NULL
     return conditions
@@ -152,7 +172,7 @@ def _pk_where(conn: Connection, table: Table, pk_values: dict[str, Any]):
         or None in pk_values.values()
     ):
         raise ValueError("A complete primary key is required for a record write.")
-    return and_(*_matches(conn, table, pk_values))
+    return and_(*_matches(conn, table, pk_values, guard=False))
 
 
 def _changed_values(
