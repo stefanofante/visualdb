@@ -86,6 +86,14 @@ def run(
         print("pywebview is not installed; starting DBVisual in web mode.", file=sys.stderr)
         mode = "web"
     bootstrap()
+    from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+    if not any(m.cls is TrustedHostMiddleware for m in app.user_middleware):
+        app.add_middleware(
+            TrustedHostMiddleware,
+            allowed_hosts=["127.0.0.1", "localhost", "[::1]"],
+            www_redirect=False,
+        )
     app.on_shutdown(_flush_webhooks)
     app.on_shutdown(_end_analyses)
     common = {
