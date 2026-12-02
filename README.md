@@ -37,8 +37,10 @@ Choose your operating system. The packages include Python and the application.
 | macOS, Apple Silicon (M-series) | [DBVisual-macOS-arm64.dmg](https://github.com/stefanofante/visualdb/releases/latest/download/DBVisual-macOS-arm64.dmg) | Open the disk image, drag **DBVisual** to **Applications**, then open it from there. |
 
 The links download the installers from the [latest published release](https://github.com/stefanofante/visualdb/releases/latest).
-The Windows installer has no publisher signature and the Mac application has no
-Apple notarization. Upgrades retain the per-user data directory shown in **Settings**.
+DBVisual is applying to the [SignPath Foundation](https://signpath.org/) for
+Windows code signing. The Windows installer for 1.2.2.0 is unsigned.
+The Mac application has no Apple notarization. Upgrades retain the per-user
+data directory shown in **Settings**.
 
 **From a Git checkout in VS Code**, fetch the tags, select the published release
 tag in the branch picker, then run the download helper from the repository root.
