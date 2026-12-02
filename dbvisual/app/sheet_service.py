@@ -238,7 +238,8 @@ def build_view(spec: QuerySpec, metadata: MetaData) -> SheetView:
                 header=col.alias or col.name,
                 table=col.table,
                 column=col.name,
-                editable=is_main and not is_pk and bool(pk_cols),
+                editable=is_main and not is_pk and bool(pk_cols)
+                and getattr(table.c.get(col.name), "computed", None) is None,
             )
         )
         if is_pk:
@@ -246,6 +247,7 @@ def build_view(spec: QuerySpec, metadata: MetaData) -> SheetView:
             key = table.c[col.name]
             if (
                 key is not table.autoincrement_column
+                and key.computed is None
                 and key.default is None
                 and key.server_default is None
             ):
