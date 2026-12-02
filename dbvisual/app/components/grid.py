@@ -757,7 +757,7 @@ class SheetGrid:
             row: dict[str, Any] = {c.field: None for c in self.view.columns}
             for field, value in zip(editable, cells):
                 if field in writable:
-                    row[field] = value
+                    row[field] = value if value != "" else None
             self._new_row(row)
             added += 1
         if added:
