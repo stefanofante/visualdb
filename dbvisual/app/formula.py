@@ -24,6 +24,7 @@ from __future__ import annotations
 import ast
 import math
 import operator
+import re
 from collections.abc import Callable
 from functools import lru_cache
 from typing import Any
@@ -96,10 +97,12 @@ class FormulaError(ValueError):
 
 
 def _num(value: Any) -> Any:
-    """Coerce numeric-looking strings to float; leave other values untouched."""
+    """Coerce canonical decimal text to float, preserving identifiers as text."""
     if isinstance(value, bool) or value is None:
         return value
     if isinstance(value, (int, float)):
+        return value
+    if isinstance(value, str) and not re.fullmatch(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?", value):
         return value
     try:
         return float(value)
