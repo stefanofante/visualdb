@@ -40,8 +40,9 @@ def main() -> None:
             "Defaults to the mode saved in Settings (desktop if none)."
         ),
     )
-    parser.add_argument("--host", default="127.0.0.1", help="Web mode bind host.")
-    parser.add_argument("--port", type=int, default=8080, help="Web mode port.")
+    parser.add_argument("--host", default="127.0.0.1", help="Loopback bind host.")
+    parser.add_argument("--port", type=int, default=None,
+                        help="Bind port (desktop: a free port; web: 8080).")
     parser.add_argument(
         "--diagnostics",
         action="store_true",
