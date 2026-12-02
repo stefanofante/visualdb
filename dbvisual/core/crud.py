@@ -15,11 +15,13 @@ from typing import Any, Literal
 
 from sqlalchemy import (
     Connection,
+    Boolean,
     Date,
     DateTime,
     Engine,
     Float,
     JSON,
+    Integer,
     LargeBinary,
     String,
     Text,
@@ -79,9 +81,24 @@ def typed_values(table: Table, values: dict[str, Any]) -> dict[str, Any]:
     """
     result = dict(values)
     for key, value in values.items():
+        kind = table.c[key].type
+        if isinstance(kind, Integer) and value is not None:
+            try:
+                converted = int(value)
+                if not isinstance(value, str) and converted != value:
+                    raise ValueError
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError(f"{key} must be an integer.") from None
+            result[key] = converted
+            continue
+        if isinstance(kind, Boolean) and isinstance(value, str):
+            booleans = {"true": True, "false": False, "1": True, "0": False}
+            if value.strip().lower() not in booleans:
+                raise ValueError(f"{key} must be a boolean (TRUE, FALSE, 1 or 0).")
+            result[key] = booleans[value.strip().lower()]
+            continue
         if not isinstance(value, str):
             continue
-        kind = table.c[key].type
         for sql_type, convert in ((DateTime, datetime), (Date, date), (Time, time)):
             if isinstance(kind, sql_type):
                 result[key] = convert.fromisoformat(value) if value else None
