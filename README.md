@@ -29,16 +29,18 @@ run in a separate local process.
 
 ## Install the desktop application
 
-Choose your operating system. The packages include Python and the application.
+Open the [latest release](https://github.com/stefanofante/visualdb/releases/latest)
+and choose the file for your operating system under **Assets**. Both packages
+include Python and the application.
 
-| System | Download | Installation |
+| System | File under Assets | Installation |
 | --- | --- | --- |
-| Windows 10 or 11, x64 | [DBVisual-Windows-x64-Setup.exe](https://github.com/stefanofante/visualdb/releases/latest/download/DBVisual-Windows-x64-Setup.exe) | Double-click the installer, then open **DBVisual** from the Start menu. It installs for your Windows user and supplies the WebView2 runtime offline. |
-| macOS, Apple Silicon (M-series) | [DBVisual-macOS-arm64.dmg](https://github.com/stefanofante/visualdb/releases/latest/download/DBVisual-macOS-arm64.dmg) | Open the disk image, drag **DBVisual** to **Applications**, then open it from there. |
+| Windows 10 or 11, x64 | File ending in `Windows-x64-Setup.exe` | Double-click the installer, then open **DBVisual** from the Start menu. It installs for your Windows user and supplies the WebView2 runtime offline. |
+| macOS, Apple Silicon (M-series) | File ending in `macOS-arm64.dmg` | Open the disk image, drag DBVisual into Applications and open it from there. |
 
-The links download the installers from the [latest published release](https://github.com/stefanofante/visualdb/releases/latest).
-The Windows installer has no publisher signature and the Mac application has no
-Apple notarization. Upgrades retain the per-user data directory shown in **Settings**.
+The Windows installer for 1.2.2.0 is unsigned.
+The Mac application has no Apple notarization. Upgrades retain the per-user
+data directory shown in **Settings**.
 
 **From a Git checkout in VS Code**, fetch the tags, select the published release
 tag in the branch picker, then run the download helper from the repository root.
