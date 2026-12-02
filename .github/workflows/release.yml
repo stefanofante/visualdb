@@ -37,6 +37,10 @@ jobs:
           fi
           python3 scripts/release_notes.py "$tag" "$RUNNER_TEMP/release-notes.md"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          windows=$(python3 scripts/download_installers.py --print-name windows)
+          macos=$(python3 scripts/download_installers.py --print-name macos)
+          echo "WINDOWS_INSTALLER=$windows" >> "$GITHUB_ENV"
+          echo "MACOS_INSTALLER=$macos" >> "$GITHUB_ENV"
       - name: Get successful native builds for the same commit
         env:
           FROM_BUILD: ${{ inputs.release_commit }}
@@ -48,9 +52,9 @@ jobs:
             run_id="$(gh run list --workflow desktop.yml --branch release --commit "$GITHUB_SHA" --status success --json databaseId --jq '.[0].databaseId // empty')"
           fi
           test -n "$run_id" || { echo 'No successful desktop build for this commit.'; exit 1; }
-          gh run download "$run_id" --pattern 'DBVisual-*' --dir "$RUNNER_TEMP/installers"
-          test -s "$RUNNER_TEMP/installers/DBVisual-Windows-x64-Setup.exe/DBVisual-Windows-x64-Setup.exe"
-          test -s "$RUNNER_TEMP/installers/DBVisual-macOS-arm64.dmg/DBVisual-macOS-arm64.dmg"
+          gh run download "$run_id" --name "$WINDOWS_INSTALLER" --name "$MACOS_INSTALLER" --dir "$RUNNER_TEMP/installers"
+          test -s "$RUNNER_TEMP/installers/$WINDOWS_INSTALLER/$WINDOWS_INSTALLER"
+          test -s "$RUNNER_TEMP/installers/$MACOS_INSTALLER/$MACOS_INSTALLER"
       - name: Publish tag, notes and installers
         env:
           GH_TOKEN: ${{ github.token }}
@@ -59,5 +63,5 @@ jobs:
           flags=()
           if [[ "$RELEASE_TAG" == *-rc.* ]]; then flags+=(--prerelease); fi
           gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --title "DBVisual $RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md" "${flags[@]}" \
-            "$RUNNER_TEMP/installers/DBVisual-Windows-x64-Setup.exe/DBVisual-Windows-x64-Setup.exe" \
-            "$RUNNER_TEMP/installers/DBVisual-macOS-arm64.dmg/DBVisual-macOS-arm64.dmg"
+            "$RUNNER_TEMP/installers/$WINDOWS_INSTALLER/$WINDOWS_INSTALLER" \
+            "$RUNNER_TEMP/installers/$MACOS_INSTALLER/$MACOS_INSTALLER"
