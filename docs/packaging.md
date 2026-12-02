@@ -61,6 +61,10 @@ The same report is available to a user from **About → Diagnostics** and from
 folder. Errors of the windowed desktop application go to `dbvisual.log` in
 that folder.
 
+The Ubuntu source job additionally tests Python 3.11 and 3.13 against PostgreSQL and MySQL
+services and runs `ruff check dbvisual --select E9,F`. External actions are pinned to SHAs.
+The required PyInstaller hidden imports are maintained in `scripts/build_desktop.py`.
+
 ## What a package must contain
 
 - `dbvisual/demo/assets/DBVisual_Demo.sqlite`, the sample database. The wheel
@@ -88,7 +92,7 @@ that folder.
    dialog; choose a file, cancel once, reopen and choose again. Open **Help** and
    return to the page.
 8. **Menu → Sample database** with the network disconnected: the
-   chooser lists five examples. Open **Room treatment**, then **Show data**,
+   chooser lists seven examples. Open **Room treatment**, then **Open data**,
    change a coefficient and see the chart follow before saving. Quit, start
    again, click the button again: the change is still there.
 9. Open the **Tonal component** notebook: no cell runs on opening. **Run all**,

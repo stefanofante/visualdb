@@ -453,7 +453,8 @@ def flatten_group_rows(
 
     Emits, per node: a ``group`` header row (caption + count), the detail rows
     (deepest level only), then a ``subtotal`` row carrying the aggregates. Each
-    row has ``_type`` (group|detail|subtotal) and ``_level`` for indentation.
+    row has rendering keys for type and indentation. :func:`group_row_keys`
+    chooses their names without colliding with the query's output fields.
     """
     keys = group_row_keys(detail_fields)
     out: list[dict[str, Any]] = []

@@ -122,9 +122,10 @@ def _build_url(config: ConnectionConfig) -> URL:
 def _session_statement(dialect: str, key: str, value: str) -> str | None:
     """Build a ``SET`` statement for ``key``/``value`` on ``dialect`` (or ``None``).
 
-    Only dialects in :data:`_SET_DIALECTS` support session ``SET``; others (e.g.
-    SQLite) return ``None`` so the setting is silently skipped. ``key`` must be a
-    trusted setting name; ``value`` is single-quote escaped.
+    PostgreSQL and MySQL support generic session settings. File databases
+    return ``None``; Oracle and SQL Server raise ``ValueError`` rather than
+    sending invalid SQL. ``key`` is validated and MySQL values use UTF-8 hex
+    text so quotes and backslashes are independent of the SQL mode.
     """
     if dialect in {"oracle", "mssql"}:
         raise ValueError(f"Generic session settings are not supported for {dialect}.")

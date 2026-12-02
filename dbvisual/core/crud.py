@@ -72,12 +72,13 @@ class Operation:
 
 
 def typed_values(table: Table, values: dict[str, Any]) -> dict[str, Any]:
-    """Convert ISO date/time text to Python objects for date/time columns.
+    """Validate integers and booleans and convert ISO date/time text for writes.
 
     Values edited in the browser arrive as strings, while the drivers' bind
     processors for DATE/TIME/DATETIME columns require ``date``/``time``/
-    ``datetime`` instances. Other values pass through unchanged. Raises
-    ``ValueError`` for text that is not an ISO date or time.
+    ``datetime`` instances. Boolean text accepts TRUE/FALSE/1/0. Integer
+    columns reject text and fractional values that are not whole numbers.
+    Raises ``ValueError`` for invalid typed input.
     """
     result = dict(values)
     for key, value in values.items():

@@ -36,7 +36,9 @@ def reflect_schema(
 ) -> MetaData:
     """Reflect the full schema of ``engine`` into a fresh :class:`MetaData`.
 
-    ``schema`` may be provided for dialects that namespace tables.
+    ``schemas`` selects a list of schemas with qualified table names; an empty
+    list uses the default schema. ``schema`` retains the single-schema API.
+    Views are included and marked read-only.
     """
     metadata = MetaData()
     for selected in dict.fromkeys(schemas or [schema]):
