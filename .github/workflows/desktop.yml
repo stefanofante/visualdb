@@ -24,8 +24,8 @@ jobs:
             platform: macos
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
           architecture: ${{ matrix.architecture }}
@@ -52,7 +52,7 @@ jobs:
           python scripts/smoke_desktop.py --browser ${{ matrix.browser }}
       - name: Record resolved versions and the application's diagnostics
         run: python scripts/record_environment.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: environment-${{ matrix.os }}-${{ matrix.architecture }}
           path: dist/environment/
@@ -70,7 +70,7 @@ jobs:
           ln -s /Applications build/dmg/Applications
           hdiutil create -volname DBVisual -srcfolder build/dmg -format UDZO "dist/$INSTALLER_NAME"
           hdiutil verify "dist/$INSTALLER_NAME"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ env.INSTALLER_NAME }}
           path: dist/${{ env.INSTALLER_NAME }}
