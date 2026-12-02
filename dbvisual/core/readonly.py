@@ -61,7 +61,11 @@ def ensure_readonly(sql: str, dialect: str | None = None) -> None:
         trees = sqlglot.parse(sql, read=_DIALECT.get(dialect or "", dialect))
     except SqlglotError as exc:
         raise ValueError("Invalid report SQL.") from exc
-    if len(trees) != 1 or not isinstance(trees[0], exp.Query):
+    trees = [tree for tree in trees if tree is not None and not isinstance(tree, exp.Semicolon)]
+    allowed = (exp.Query, exp.Values)
+    if dialect == "duckdb":
+        allowed += (exp.Pivot, exp.Summarize, exp.Describe)
+    if len(trees) != 1 or not isinstance(trees[0], allowed):
         raise ValueError("Only a single SELECT query is allowed.")
     if trees[0].find(exp.DML, exp.DDL, exp.Into, exp.Lock, exp.Command, exp.Copy):
         raise ValueError("The query must be read-only.")
