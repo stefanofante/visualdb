@@ -1,8 +1,7 @@
 """Literal dotted names and generated columns retain their database semantics."""
 
-from nicegui import Client, ui
+from nicegui import Client, background_tasks, ui
 from nicegui.page import page
-from tests.conftest import engine  # noqa: F401
 from sqlalchemy import Column, Computed, Integer, MetaData, Table
 
 from dbvisual.app.components.grid import SheetGrid
@@ -10,7 +9,8 @@ from dbvisual.app.query_builder import build_queryspec
 from dbvisual.app.sheet_service import build_view
 
 
-def test_grid_treats_dotted_column_names_literally(engine):
+def test_grid_treats_dotted_column_names_literally(engine, monkeypatch):
+    monkeypatch.setattr(background_tasks, "create_or_defer", lambda coroutine, **_: coroutine.close())
     metadata = MetaData()
     table = Table("dotted", metadata, Column("id", Integer, primary_key=True), Column("a.b", Integer))
     table.create(engine)
