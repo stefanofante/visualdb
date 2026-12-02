@@ -106,7 +106,7 @@ def sheets_page() -> None:
 
 
 @ui.page("/sheets/{definition_id}")
-def sheet_editor(
+async def sheet_editor(
     definition_id: int, analysis: str = "", connection_id: int = 0, table: str = ""
 ) -> None:
     """Open a saved sheet as an editable grid with transactional save."""
@@ -266,7 +266,7 @@ def sheet_editor(
 
         grid_box.set_visibility(False)
         save_btn.disable()
-        pager.refresh()
+        await pager.refresh()
         if not view.pk_fields:
             grid.grid.run_grid_method("setGridOption", "readOnlyEdit", True)
             save_btn.disable()
@@ -316,7 +316,7 @@ def sheet_editor(
                 return
             # Reload in both remaining cases: the page then shows what the
             # database holds, including versions the user chose to keep.
-            pager.refresh()
+            await pager.refresh()
             if outcome == "saved":
                 ui.notify("Changes saved.", type="positive")
 

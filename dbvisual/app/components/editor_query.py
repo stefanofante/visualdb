@@ -3,6 +3,7 @@
 from nicegui import ui
 
 from dbvisual.app.components.common import confirm_discard
+from dbvisual.app.components.editor_busy import editor_io
 from dbvisual.app.editor_query import QueryPage, fetch_page
 from dbvisual.app.report_service import resolve_param_options
 from dbvisual.app.state import get_state
@@ -32,6 +33,7 @@ class EditorPager:
         self.page = QueryPage([])
         self.size = 50
         self.ready = False
+        self.busy = False
         self.inputs = {}
         # Created first because loading dropdown choices can already report an
         # error; moved below the controls once they exist.
@@ -96,7 +98,7 @@ class EditorPager:
     async def discard(self):
         """Reload the page from the database after the user agrees to drop edits."""
         if self.ready and self.dirty() and await confirm_discard():
-            self.refresh()
+            await self.refresh()
 
     def options(self, prompt):
         """(Re)load the choices of a dropdown prompt, e.g. after its parent changed."""
@@ -130,25 +132,34 @@ class EditorPager:
         ``apply`` takes the filters and the page size from the inputs.
         """
         if await self.allow_navigation():
-            self._load(index, apply=apply)
+            await self._load(index, apply=apply)
 
-    def _load(self, index=0, *, apply=False):
+    async def _load(self, index=0, *, apply=False):
         """Fetch and show page ``index`` without asking (first load, reloads)."""
-        if self.blocked():
+        if self.busy or self.blocked():
             return
         values = {n: w.value for n, w in self.inputs.items()} if apply else self.values
         size = self.limit.value if apply else self.size
+        self.busy = True
         try:
-            page = fetch_page(
+            page = await editor_io(
+                fetch_page,
                 self.engine, self.metadata, self.spec, values, index, size
             )
+            if page is None:
+                return
             if not page.rows and index:
-                page = fetch_page(
+                page = await editor_io(
+                    fetch_page,
                     self.engine, self.metadata, self.spec, values, 0, size
                 )
+                if page is None:
+                    return
         except Exception as exc:
             self.status.set_text(str(exc))
             return
+        finally:
+            self.busy = False
         self.page, self.values, self.size, self.ready = page, values, size, True
         self.previous.set_enabled(page.index > 0)
         self.next.set_enabled(page.has_next)
@@ -158,9 +169,9 @@ class EditorPager:
         self.status.set_text(f"Page {page.index + 1} · {len(page.rows)} rows. {scope}")
         self.show(page.rows)
 
-    def refresh(self):
+    async def refresh(self):
         """Reload the current page, dropping whatever the editor holds."""
-        self._load(self.page.index)
+        await self._load(self.page.index)
 
     async def configure(self, definition, model):
         """Edit the definition's filters; saving reloads the page."""
