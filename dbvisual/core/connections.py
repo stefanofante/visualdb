@@ -99,7 +99,10 @@ def _build_url(config: ConnectionConfig) -> URL:
         if config.dialect == "sqlite" and config.must_exist and database != ":memory:":
             # ``mode=rw`` makes the driver itself refuse to create the file, which
             # closes the gap between an existence check and the actual open.
-            uri = "file:" + quote(database.replace("\\", "/"), safe="/:")
+            normalized = database.replace("\\", "/")
+            if normalized.startswith("//"):
+                normalized = "//" + normalized
+            uri = "file:" + quote(normalized, safe="/:")
             return URL.create(
                 drivername, database=uri, query={"mode": "rw", "uri": "true"}
             )
