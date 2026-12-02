@@ -13,7 +13,7 @@ from dataclasses import field as dc_field
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
-from sqlalchemy import Engine, MetaData, text
+from sqlalchemy import Engine, MetaData
 
 from dbvisual.app.analysis.model import AnalysisSpec
 from dbvisual.app.form_service import resolve_available_values
@@ -24,6 +24,7 @@ from dbvisual.app.sheet_service import (
 from dbvisual.core.compiler import compile_select
 from dbvisual.core.queryspec import Param, QuerySpec
 from dbvisual.core.readonly import (
+    bound_query,
     ensure_readonly,
     readonly_connection,
     readonly_result,
@@ -145,7 +146,8 @@ def load_report(
             return Rows([], [])
         with readonly_connection(engine, report.custom_sql) as conn:
             return fetch_limited(
-                conn, text(report.custom_sql), params, limit=limit, cancel=cancel
+                conn, bound_query(report.custom_sql, [p.name for p in report.params]),
+                params, limit=limit, cancel=cancel
             )
     if report.spec is None:
         return Rows([], [])

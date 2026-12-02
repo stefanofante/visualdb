@@ -17,6 +17,7 @@ off separately in :mod:`dbvisual.core.connections`.
 """
 
 from contextlib import contextmanager
+import re
 from typing import Any
 
 import sqlglot
@@ -25,6 +26,33 @@ from sqlglot import exp
 from sqlglot.errors import SqlglotError
 
 _DIALECT = {"postgresql": "postgres", "mssql": "tsql", "mariadb": "mysql"}
+
+_SQL_LITERAL = re.compile(
+    r"'(?:''|\\.|[^'\\])*'|\"(?:\"\"|[^\"])*\"|`(?:``|[^`])*`"
+    r"|(?P<dollar>\$(?:[A-Za-z_]\w*)?\$).*?(?P=dollar)"
+    r"|--[^\n]*|/\*.*?\*/", re.DOTALL
+)
+_SQL_BIND = re.compile(r"(?<![:\w\\]):(\w+)(?!:)")
+
+
+def bound_query(sql: str, names=()):
+    """Bind declared names outside literals; preserve all other SQL colons."""
+    names = set(names)
+
+    def outside(segment):
+        segment = segment.replace("::", r"\:\:")
+        return _SQL_BIND.sub(
+            lambda match: match[0] if match[1] in names else "\\" + match[0], segment
+        )
+
+    parts = []
+    end = 0
+    for literal in _SQL_LITERAL.finditer(sql):
+        parts.append(outside(sql[end:literal.start()]))
+        parts.append(re.sub(r"(?<!\\):", r"\\:", literal[0]))
+        end = literal.end()
+    parts.append(outside(sql[end:]))
+    return text("".join(parts))
 
 
 def ensure_readonly(sql: str, dialect: str | None = None) -> None:
@@ -78,5 +106,5 @@ def readonly_connection(engine: Engine, sql: str):
 def readonly_result(engine: Engine, sql: str, params: dict[str, Any] | None = None):
     """Keep the result and any database read-only settings within one checkout."""
     with readonly_connection(engine, sql) as conn:
-        with conn.execute(text(sql), params or {}) as result:
+        with conn.execute(bound_query(sql, params or {}), params or {}) as result:
             yield result
