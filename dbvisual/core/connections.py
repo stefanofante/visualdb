@@ -17,13 +17,14 @@ from __future__ import annotations
 
 import importlib.util
 import re
+from threading import Lock
 from dataclasses import dataclass, field
 from typing import Any, Literal
 from urllib.parse import quote
 
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.engine import URL
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import QueuePool
 
 Dialect = Literal[
     "postgresql", "mysql", "mssql", "oracle", "sqlite", "duckdb", "sqlcipher"
@@ -212,29 +213,55 @@ def _disable_duckdb_external_access(engine: Engine) -> None:
 def _build_encrypted_duckdb(config: ConnectionConfig) -> Engine:
     """Open an encrypted DuckDB file via ``ATTACH ... (ENCRYPTION_KEY ...)``.
 
-    A single-connection ``StaticPool`` is used so the encrypted file is attached
-    exactly once; the attached database is made the default catalog with ``USE``
-    so table names resolve unqualified.
+    A root connection owns the attachment. Each pooled connection is an
+    independent DuckDB cursor so readers cannot roll back a writer's transaction.
     """
     path = (config.database or "").replace("\\", "/").replace("'", "''")
     if not path or path == ":memory:":
         raise ValueError("An encrypted DuckDB requires a file path.")
     key = (config.encryption_key or "").replace("'", "''")
-    kwargs: dict[str, Any] = {"poolclass": StaticPool}
+    import duckdb
+    from duckdb_engine import ConnectionWrapper
+
+    root = None
+    root_lock = Lock()
+
+    def _connect():
+        nonlocal root
+        with root_lock:
+            if root is None:
+                candidate = duckdb.connect(":memory:")
+                try:
+                    candidate.execute(
+                        f"ATTACH '{path}' AS encdb (ENCRYPTION_KEY '{key}')"
+                    )
+                    if not config.allow_external_access:
+                        candidate.execute("SET enable_external_access = false")
+                except Exception:
+                    candidate.close()
+                    # Native errors can contain the passphrase.
+                    raise RuntimeError("Could not open the encrypted DuckDB file.") from None
+                root = candidate
+            connection = root.cursor()
+            try:
+                connection.execute("USE encdb")
+            except Exception:
+                connection.close()
+                raise
+            return ConnectionWrapper(connection)
+
+    kwargs: dict[str, Any] = {"poolclass": QueuePool}
     kwargs.update(config.engine_kwargs)
+    kwargs["creator"] = _connect
     engine = create_engine("duckdb:///:memory:", **kwargs)
 
-    @event.listens_for(engine, "connect")
-    def _attach(dbapi_connection: Any, _record: Any) -> None:
-        cursor = dbapi_connection.cursor()
-        try:
-            cursor.execute(f"ATTACH '{path}' AS encdb (ENCRYPTION_KEY '{key}')")
-            cursor.execute("USE encdb")
-        except Exception:
-            # Native errors may include the ATTACH statement and its passphrase.
-            raise RuntimeError("Could not open the encrypted DuckDB file.") from None
-        finally:
-            cursor.close()
+    @event.listens_for(engine, "engine_disposed")
+    def _close_root(_engine):
+        nonlocal root
+        with root_lock:
+            if root is not None:
+                root.close()
+                root = None
 
     # Registered after the ATTACH listener: the file must be open first.
     if not config.allow_external_access:
