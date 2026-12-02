@@ -40,6 +40,7 @@ from dbvisual.app.report_service import (
     REPORT_ROW_CHOICES,
     ReportSpec,
     flatten_group_rows,
+    group_row_keys,
     full_text_filter,
     group_with_subtotals,
     load_report,
@@ -413,16 +414,17 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
                 descending=options["descending"],
             )
             flat = flatten_group_rows(tree, detail_fields)
+            keys = group_row_keys(detail_fields)
             for r in flat:
-                if "_group" in r:
+                if keys["_group"] in r:
                     # Indent nested groups with em spaces.
-                    r["_group"] = ("\u2003" * int(r["_level"])) + r["_group"]
+                    r[keys["_group"]] = ("\u2003" * int(r[keys["_level"]])) + r[keys["_group"]]
             flat = [_display_row(r) for r in flat]
             col_defs: list[dict[str, Any]] = [
-                {"headerName": "Group", "field": "_group", "minWidth": 260}
+                {"headerName": "Group", "field": keys["_group"], "minWidth": 260}
             ]
             col_defs += [{"field": f, "resizable": True} for f in detail_fields]
-            col_defs.append({"headerName": "Count", "field": "_count", "maxWidth": 110})
+            col_defs.append({"headerName": "Count", "field": keys["_count"], "maxWidth": 110})
             state_holder["grouped"] = True
             # The grouped display has no column filters, sort or selection.
             source.column_filters, source.sort, source.selected_keys = (
@@ -438,9 +440,9 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
                         "defaultColDef": {"flex": 1, "minWidth": 110},
                         ":getRowStyle": (
                             "params => !params.data ? null : "
-                            "(params.data._type === 'subtotal' "
+                            f"(params.data.{keys['_type']} === 'subtotal' "
                             "? {fontWeight:'700', background:'#eef2f7'} : "
-                            "(params.data._type === 'group' "
+                            f"(params.data.{keys['_type']} === 'group' "
                             "? {fontWeight:'700'} : null))"
                         ),
                     }
@@ -651,8 +653,9 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
                     descending=options["descending"],
                 )
                 rows = flatten_group_rows(tree, fields)
+                keys = group_row_keys(fields)
                 text = spreadsheet_csv(
-                    ["Group", *fields, "Count"], ["_group", *fields, "_count"], rows
+                    ["Group", *fields, "Count"], [keys["_group"], *fields, keys["_count"]], rows
                 )
             else:
                 text = spreadsheet_csv(fields, fields, rows)

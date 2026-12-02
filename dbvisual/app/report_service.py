@@ -44,6 +44,7 @@ __all__ = [
     "evaluate_filter",
     "filter_rows",
     "flatten_group_rows",
+    "group_row_keys",
     "full_text_filter",
     "group_with_subtotals",
     "load_report",
@@ -432,6 +433,19 @@ def group_with_subtotals(
     return build(rows, group_by, 0)
 
 
+def group_row_keys(detail_fields):
+    """Choose rendering keys that do not collide with any result column."""
+    used = set(detail_fields)
+    keys = {}
+    for name in ("_type", "_level", "_group", "_count"):
+        candidate = name
+        while candidate in used:
+            candidate += "_"
+        used.add(candidate)
+        keys[name] = candidate
+    return keys
+
+
 def flatten_group_rows(
     nodes: list[GroupNode], detail_fields: list[str]
 ) -> list[dict[str, Any]]:
@@ -441,27 +455,28 @@ def flatten_group_rows(
     (deepest level only), then a ``subtotal`` row carrying the aggregates. Each
     row has ``_type`` (group|detail|subtotal) and ``_level`` for indentation.
     """
+    keys = group_row_keys(detail_fields)
     out: list[dict[str, Any]] = []
     for node in nodes:
         header: dict[str, Any] = {
-            "_type": "group",
-            "_level": node.level,
-            "_group": f"{node.field}: {node.caption}",
-            "_count": node.count,
+            keys["_type"]: "group",
+            keys["_level"]: node.level,
+            keys["_group"]: f"{node.field}: {node.caption}",
+            keys["_count"]: node.count,
         }
         out.append(header)
         if node.groups:
             out.extend(flatten_group_rows(node.groups, detail_fields))
         else:
             for r in node.rows:
-                detail: dict[str, Any] = {"_type": "detail", "_level": node.level + 1}
+                detail: dict[str, Any] = {keys["_type"]: "detail", keys["_level"]: node.level + 1}
                 for f in detail_fields:
                     detail[f] = r.get(f)
                 out.append(detail)
         subtotal: dict[str, Any] = {
-            "_type": "subtotal",
-            "_level": node.level,
-            "_group": f"Subtotal {node.caption}",
+            keys["_type"]: "subtotal",
+            keys["_level"]: node.level,
+            keys["_group"]: f"Subtotal {node.caption}",
         }
         subtotal.update(node.subtotals)
         out.append(subtotal)
