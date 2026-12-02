@@ -332,3 +332,15 @@ def test_rls_editor_requires_and_tracks_the_identity(user_data) -> None:
     assert identity_changed(postgres, True, identity)
     assert not identity_changed(postgres, False, identity)
     assert not identity_changed(sqlite, True, identity)
+
+
+@pytest.mark.anyio
+async def test_about_copy_diagnostics_confirms(user, monkeypatch):
+    from unittest.mock import Mock
+
+    write = Mock(return_value=None)
+    monkeypatch.setattr(ui.clipboard, "write", write)
+    await user.open("/about")
+    user.find(kind=ui.button, content="Copy").click()
+    await user.should_see("Diagnostics copied to the clipboard.")
+    write.assert_called_once()
