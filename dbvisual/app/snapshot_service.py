@@ -19,7 +19,7 @@ Files are written under the user data directory in a ``snapshots`` folder.
 from __future__ import annotations
 
 import html
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -233,21 +233,32 @@ def write_xlsx_snapshot(
     on sheets named after them and ``About``.
     """
     from openpyxl import Workbook
+    from openpyxl.cell import Cell
+    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
     from openpyxl.styles import Font, PatternFill
+    from openpyxl.workbook.child import INVALID_TITLE_REGEX
 
     wb = Workbook()
     ws = wb.active
     ws.title = "Snapshot"
 
     def append(values, ws=None):
-        from openpyxl.cell import Cell
-
         ws = ws or wb.active
         cells = []
         for value in values:
             # Excel stores numbers as 64-bit floats. A NUMERIC(38, 2) amount or
             # a 20-digit integer is written as text so every digit survives.
             value = plain_number(value)
+            if isinstance(value, (datetime, time)) and value.tzinfo is not None:
+                value = value.isoformat()
+            elif isinstance(value, (bytes, bytearray, memoryview)):
+                value = str(bytes(value))
+            elif value is not None and not isinstance(
+                value, (str, bool, int, float, Decimal, date, time, timedelta)
+            ):
+                value = str(value)
+            if isinstance(value, str):
+                value = ILLEGAL_CHARACTERS_RE.sub("", value)
             cell = Cell(ws, value=value)
             if isinstance(value, str):
                 # Explicit string type: never evaluated as a formula.
@@ -289,7 +300,8 @@ def write_xlsx_snapshot(
             append([r.get(f) for f in fields])
 
     for heading, section_fields, section_rows in sections or []:
-        sheet = wb.create_sheet(heading[:31])
+        sheet_title = INVALID_TITLE_REGEX.sub("_", ILLEGAL_CHARACTERS_RE.sub("", heading))
+        sheet = wb.create_sheet(sheet_title[:31] or "Section")
         append(section_fields, sheet)
         for c in sheet[1]:
             c.font = bold
