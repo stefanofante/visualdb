@@ -8,7 +8,7 @@ only opens the chooser. The personal copy and whatever was changed in it are
 kept.
 
 Each example offers **Open**, which goes to its report, sheet or notebook with
-the saved analysis shown, and **Show data**, which goes to the sheet where its
+the saved analysis shown, and **Open data**, which goes to the sheet where its
 rows can be read and edited. Each line says whether the data is synthetic or
 comes from the supplied workbook. Leaving the current page from the chooser
 asks first when that page has unsaved edits, like the rest of the menu.
