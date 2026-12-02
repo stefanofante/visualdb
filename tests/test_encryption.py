@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from sqlalchemy import text
@@ -97,6 +98,35 @@ def test_encrypted_duckdb_requires_path() -> None:
         build_engine(
             ConnectionConfig(dialect="duckdb", database=":memory:", encryption_key="k")
         )
+
+
+@pytest.mark.parametrize("rollback", [False, True])
+def test_encrypted_duckdb_reader_cannot_interrupt_a_save(tmp_path, rollback):
+    engine = _make(str(tmp_path / "concurrent.duckdb"), "correct-horse")
+    try:
+        with engine.begin() as conn:
+            conn.exec_driver_sql("CREATE TABLE item(id INTEGER, value INTEGER)")
+            conn.exec_driver_sql("INSERT INTO item VALUES (1, 10)")
+
+        def read():
+            with engine.connect() as conn:
+                return conn.exec_driver_sql("SELECT value FROM item").scalar_one()
+
+        with ThreadPoolExecutor(max_workers=1) as workers:
+            with engine.connect() as conn:
+                transaction = conn.begin()
+                conn.exec_driver_sql("UPDATE item SET value = 111 WHERE id = 1")
+                assert workers.submit(read).result(timeout=10) == 10
+                conn.exec_driver_sql("INSERT INTO item VALUES (2, 20)")
+                if rollback:
+                    transaction.rollback()
+                else:
+                    transaction.commit()
+        with engine.connect() as conn:
+            rows = conn.exec_driver_sql("SELECT * FROM item ORDER BY id").all()
+        assert rows == ([(1, 10)] if rollback else [(1, 111), (2, 20)])
+    finally:
+        engine.dispose()
 
 
 # --- SQLCipher round-trip (skipped when the driver is not installed) --------
