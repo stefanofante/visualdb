@@ -45,7 +45,7 @@ _DRIVERS: dict[Dialect, str] = {
 FILE_DIALECTS = {"sqlite", "duckdb", "sqlcipher"}
 
 # Dialects that understand ``SET <name> = <value>`` for session settings.
-_SET_DIALECTS = {"postgresql", "mysql", "mssql", "oracle"}
+_SET_DIALECTS = {"postgresql", "mysql"}
 
 
 @dataclass(slots=True)
@@ -126,11 +126,16 @@ def _session_statement(dialect: str, key: str, value: str) -> str | None:
     SQLite) return ``None`` so the setting is silently skipped. ``key`` must be a
     trusted setting name; ``value`` is single-quote escaped.
     """
+    if dialect in {"oracle", "mssql"}:
+        raise ValueError(f"Generic session settings are not supported for {dialect}.")
     if dialect not in _SET_DIALECTS:
         return None
     if not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]*(?:\.[a-zA-Z_][a-zA-Z_0-9]*)*", key):
         raise ValueError("Invalid session setting name.")
     safe = str(value).replace("'", "''")
+    if dialect == "mysql":
+        encoded = str(value).encode("utf-8").hex()
+        return f"SET {key} = CONVERT(X'{encoded}' USING utf8mb4)"
     return f"SET {key} = '{safe}'"
 
 
