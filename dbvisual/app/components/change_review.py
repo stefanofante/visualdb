@@ -5,6 +5,7 @@ from typing import Literal
 from nicegui import ui
 
 from dbvisual.app.editor_changes import read_conflicts, reconcile
+from dbvisual.app.components.editor_busy import editor_io
 from dbvisual.core.crud import ConflictError
 
 # What happened to the reviewed changes:
@@ -66,7 +67,10 @@ async def review_changes(engine, operations, commit) -> Outcome:
     skipped = 0
     while pending:
         try:
-            if not commit(pending):
+            committed = await editor_io(commit, pending)
+            if committed is None:
+                return "cancelled"
+            if not committed:
                 ui.notify(
                     "Rows saved. Some unreferenced attachment files could not be removed.",
                     type="warning",
@@ -79,7 +83,9 @@ async def review_changes(engine, operations, commit) -> Outcome:
                 )
             return "saved"
         except ConflictError:
-            conflicts = read_conflicts(engine, pending)
+            conflicts = await editor_io(read_conflicts, engine, pending)
+            if conflicts is None:
+                return "cancelled"
             if not conflicts:
                 ui.notify(
                     "The database changed. Review and save again.", type="warning"

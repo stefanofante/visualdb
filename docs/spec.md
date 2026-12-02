@@ -100,18 +100,19 @@ main.py                  # entrypoint (--mode desktop | web)
   `MetaData.reflect()`. This is the layer that makes everything DB-agnostic.
 - **UI = NiceGUI** (pure Python): monolithic application, no separate frontend/backend, no JS
   build. The same code runs **native desktop** (`ui.run(native=True)`, via pywebview) or local
-  **web** (`ui.run()`, bound exclusively to `127.0.0.1`).
-  - **Excel-like grid**: `ui.aggrid` (AG Grid) - inline editing, sorting, filtering, range
-    selection.
+  **web** (`ui.run()`, bound to a loopback address).
+  - **Excel-like grid**: community `ui.aggrid` (AG Grid) - inline editing, sorting, filtering
+    and row selection. Enterprise range selection is not used.
   - **Embedded charts**: `ui.echart` (Apache ECharts, Apache-2.0): column, line/time-series
-    with a sliding zoom window, and pie; PNG export from the chart toolbar. *Planned*:
-    treemap, scatter/bubble, choropleth.
+    with a sliding zoom window, XY scatter, histogram and pie; PNG/SVG export. *Planned*:
+    treemap, bubble charts and choropleth.
   - **Layout/UI**: NiceGUI components with Tailwind classes for clean, responsive interfaces.
 - **Validation**: Pydantic v2 (also for the query-spec).
 - **Metadata store**: local SQLite, file in the user directory
-  (`~/.dbvisual/metadata.db` or the `platformdirs` equivalent).
+  (`~/.dbvisual/metadata.db` or the `platformdirs` equivalent). `PRAGMA user_version` versions
+  the schema; migrations run in one transaction, preserve existing rows and refuse newer stores.
 - **DB credentials**: `keyring` (OS keychain) with a `cryptography.Fernet` encrypted-file fallback.
-- **SQL parsing**: `sqlglot`, to accept only a single read-only `SELECT` for reports and a
+- **SQL parsing**: `sqlglot`, to accept a single supported read-only query for reports and a
   single `CREATE TABLE` from the AI schema assistant.
 - **Packaging**: Windows installer and macOS disk image built with **PyInstaller**
   (`docs/packaging.md`); also installable via `pip install .` + the `dbvisual` command.
@@ -277,10 +278,16 @@ remain distinct from web browser tests; release build identity must work without
 installation can read and change everything it stores and everything its database logins
 allow. It has no accounts and no login; the "identity" email is self-declared.
 
-- In web mode, exclusive bind on a loopback address; no port exposed externally.
+- Both desktop and web mode require a loopback bind address. Desktop passes no port by
+  default so NiceGUI chooses a free one; web defaults to 8080. An explicit `--port` is retained.
+  Without pywebview, desktop startup warns on stderr and falls back to web mode.
+- `TrustedHostMiddleware` is installed only by `run()`, allowing `127.0.0.1`, `localhost` and
+  `[::1]`. The installed Starlette middleware incorrectly rejects IPv6 loopback Host headers;
+  use IPv4 loopback or localhost until that upstream limitation is fixed. This is not authentication.
 - **Secrets** (database passwords, file passphrases, LLM API keys, webhook URLs, REST token
   digests) go to the OS keychain, or to a `cryptography.Fernet`-encrypted vault when no
-  keychain is available. They are never written to the metadata store or the logs.
+  keychain is available. They are never written to the metadata store or the logs. The Fernet
+  key is beside the vault, so anyone with access to that folder can decrypt it.
 - A connection profile and its credentials live in two stores without a common
   transaction. `app/connection_profiles.py` orders the writes and undoes the first when
   the second fails: after a failed create or edit the previous profile, with its previous
@@ -291,11 +298,13 @@ allow. It has no accounts and no login; the "identity" email is self-declared.
 - **Encrypted local file databases** (optional): SQLite via **SQLCipher** (`PRAGMA key`; requires
   the `pysqlcipher3`/`sqlcipher3` driver, otherwise the option is disabled with a message) and
   **DuckDB** via native encryption (`ATTACH ... (ENCRYPTION_KEY ...)`, DuckDB >= 1.4; verified on
-  1.5.x). The passphrase is a secret in `meta/secrets`.
+  1.5.x). The passphrase is a secret in `meta/secrets`. Encrypted DuckDB keeps a root
+  attachment and independent pooled connections; a reader cannot roll back a writer's transaction.
 - **Values are always bound parameters.** Identifiers in composed DDL are quoted with the
   target dialect's rules.
 - **Read-only queries** (reports, lookup lists, AI previews): `ensure_readonly` accepts a
-  single `SELECT`, and the query runs in a read-only transaction on SQLite, DuckDB,
+  single read-only query (`SELECT`, `WITH`, `VALUES`, and DuckDB `PIVOT`/`SUMMARIZE`/`DESCRIBE`),
+  including trailing comments. The query runs in a read-only transaction on SQLite, DuckDB,
   PostgreSQL, Oracle and MySQL/MariaDB. SQL Server has no such mode; there only the parse
   check and the login's privileges apply. A report can read whatever its connection's
   login can read, so **a report definition is as trusted as its author**: review definitions
@@ -303,7 +312,8 @@ allow. It has no accounts and no login; the "identity" email is self-declared.
 - **DuckDB** connections have external access disabled (`read_csv`, `COPY`, `ATTACH`,
   extensions), so SQL cannot reach files or URLs outside the opened database.
 - **SQLite** connections enforce declared foreign keys (`PRAGMA foreign_keys = ON`) and a
-  saved connection never creates a missing file.
+  saved connection never creates a missing file. SQLite UNC paths use an empty URI authority
+  (`file:////server/share/...`) so Windows shares retain their path semantics.
 - **AI assistant** (optional, off by default): the request text and schema names are sent
   to the chosen provider, never row data. The answer is validated (`ensure_readonly`, or a
   single `CREATE TABLE`) and always shown for review; nothing is executed automatically.
@@ -316,7 +326,9 @@ allow. It has no accounts and no login; the "identity" email is self-declared.
 All of the following are implemented; details are in section 10.
 
 - **Connections and schema browser**: saved connections (create, edit, test, remove),
-  credential storage, schema reflection.
+  credential storage, schema reflection. `Schemas` stores a list per connection; empty means
+  the default schema. A selected schema gives schema-qualified names, including on DuckDB.
+  Reflection includes read-only views. The Schemas column is added by metadata migration 1.
 - **Sheet**: editable grid from a saved sheet definition; editing only on the main table,
   related columns read-only, reviewed transactional save with optimistic locking, filters
   and paging, TSV copy/paste, CSV export, attachment columns, cell validation, computed
@@ -347,6 +359,10 @@ All of the following are implemented; details are in section 10.
   loads the neighbouring page when the user steps past either end. A table is exported to a
   file batch by batch, and a CSV is analysed and inserted by streaming over its text (the
   uploaded text itself is held in memory).
+- **Editor database work.** Page reads, `count_rows`, conflict reads and saves for sheets,
+  forms and master-detail use `run.io_bound`. Inputs/buttons are disabled and grids are inert
+  during each operation, then restored on success or error. Master-detail's detail reads
+  also run in workers. Editor saves remain atomic; no save-cancellation button is offered.
 - **Responsiveness and cancellation.** Report queries, table exports, CSV analysis and
   import, schema reflection in the New dialogs and AI requests run in worker threads, so the
   window keeps responding. Loading a report, exporting a table and importing a CSV can be
@@ -378,11 +394,10 @@ All of the following are implemented; details are in section 10.
   longer guaranteed.
 
 **PostgreSQL troubleshooting - "table has no primary keys"**
-- To detect PK and constraints, the connection user must have the **`REFERENCES`** privilege
-  (besides `SELECT`). Example:
-  `GRANT SELECT, REFERENCES ON ALL TABLES IN SCHEMA <schema> TO <user>;`
-- The **"table has no primary keys"** message is typically a **permissions** problem, not a
-  schema problem: check the grant above.
+- SELECT is sufficient for PK and FK reflection on PostgreSQL; `REFERENCES` is not required
+  merely to discover constraints. Schema access still requires the appropriate `USAGE`.
+- Check that the selected object really declares a primary key, that the selected schema is
+  correct and that the connection role can access it. Views are read-only and commonly keyless.
 
 ### Sheet
 
@@ -390,9 +405,12 @@ All of the following are implemented; details are in section 10.
 - On save, changes made by others in the meantime must not be overwritten: a record update must
   **fail signaling a conflict** if the record changed after it was loaded.
 - BYOD schema: a version column cannot be assumed. Default strategy:
-  `UPDATE ... WHERE PK = :pk AND <changed_columns> = <original_values>`. If the update affects
+  `UPDATE ... WHERE PK = :pk AND <comparable_columns> = <original_values>`. If the update affects
   **0 rows** -> **conflict**: the user reloads the record and retries.
-- The guard always compares the original values of the editable columns; a dedicated
+- The guard compares original values of comparable editable columns. Float parameters are
+  cast to the column's type, avoiding float4/float8 false conflicts. Columns with unsupported equality
+  (JSON except JSONB, unknown types, Oracle LOBs and SQL Server text/XML) are omitted from
+  the guard; concurrent changes to those columns alone cannot be detected. A dedicated
   version / `updated_at` column is *planned*.
 - On a conflict the editor shows, per field, the value originally loaded, the local edit and
   the current database value, and the user chooses which to keep. The retry is guarded by
@@ -409,7 +427,10 @@ All of the following are implemented; details are in section 10.
 **Cell-level validation**
 - Per-column rules (`SheetSpec.rules`): required, numeric min/max, email, phone, regex, length.
 - Invalid cells are marked visually (red underline).
-- **Save is blocked** until all errors are fixed.
+- **Save is blocked** until all errors are fixed. Pasted empty TSV cells become NULL,
+  boolean text accepts TRUE/FALSE/1/0, and integer columns reject invalid or fractional values.
+  Dotted column names are literal field names; database-generated columns are read-only on
+  inserts and updates.
 - A rule that is itself unusable (invalid pattern, unparsable date bound) is rejected when
   the definition is saved and reported as a field error at run time; it never raises.
 
@@ -425,7 +446,9 @@ All of the following are implemented; details are in section 10.
   and exported. They never enter a target-table insert or update.
 - **Exact arithmetic**: totals, subtotals and chart aggregates keep integers and decimals
   exact at any width, including `NUMERIC(38, 2)` (`app/numeric.py`); values become `float`
-  only when a chart is drawn. Formula results are floating-point.
+  only when a chart is drawn. Formula results are floating-point. Strings are converted only
+  in canonical decimal form (`12`, `-3`, `12.5`); `007`, `1e3`, `nan`, `Infinity`, leading
+  plus signs and surrounding whitespace remain text. Decimal formula inputs still become float.
 - A number that a 64-bit float cannot show faithfully (more than 15 significant digits, or
   10^15 and above) is displayed in report grids and written to Excel snapshots as plain
   decimal text with all its digits; other numbers stay numeric cells.
@@ -617,6 +640,13 @@ All of the following are implemented; details are in section 10.
   custom queries are allowed), not in the form/sheet builders (which stay structured query
   builders).
 
+Custom report SQL binds only declared parameters outside quoted text. Literal colons, PostgreSQL
+array slices and casts are preserved without manual escaping. Generic session settings are
+supported on PostgreSQL and MySQL; MySQL text values are encoded independently of SQL mode.
+Oracle and SQL Server reject generic settings explicitly; file databases ignore them.
+The Anthropic default is `claude-sonnet-5-5`; Google uses `gemini-flash-latest`.
+OpenAI (`gpt-4o-mini`) and DeepSeek (`deepseek-chat`) are unchanged.
+
 ### Schema management / Database page (DDL)
 
 - **Purpose**: create and manage the DB schema without external tools (like Visual DB's "Database
@@ -721,6 +751,10 @@ on hover or keyboard focus. Identity is configured here, not on Connections.
   - **Excel** - an `.xlsx` workbook (openpyxl) with detail rows and, when grouping is active,
     group header and subtotal rows.
 
+Excel writes each timezone-aware date or time as ISO text with its offset. UUIDs, JSON, arrays,
+binary and other unsupported values become text. Illegal control characters are removed;
+section titles are sanitized. Grouping metadata uses collision-free keys, preserving all result columns.
+
 Analysis exports capture one displayed revision, including its scope and preview
 status. A saved analysis reopens on current data. See [live analysis](live-analysis.md).
 
@@ -733,11 +767,20 @@ status. A saved analysis reopens on current data. See [live analysis](live-analy
   `DBVISUAL_TEST_POSTGRES_URL`, `DBVISUAL_TEST_MYSQL_URL`, `DBVISUAL_TEST_MSSQL_URL`,
   `DBVISUAL_TEST_ORACLE_URL`.
 
+The Linux source-test job runs Python 3.11 and 3.13 with PostgreSQL 16 and MySQL 8.4 services,
+sets both DSNs, runs `python -m pytest -q` and `ruff check dbvisual --select E9,F`.
+`tests/test_server_types.py` adds REAL/FLOAT, JSON, timezone, UUID, array, binary and unknown-type
+coverage where available. External actions are pinned to commit SHAs. No mypy step or dependency
+lock is required by this workflow; Windows/macOS source and desktop jobs retain Python 3.12.
+
 ### Packaging
 
-- `docs/packaging.md` documents the PyInstaller build (entrypoint `main.py`), the required
-  **hidden imports** (DB drivers, `duckdb`, `keyring`, `cryptography`, `openpyxl`, AI modules) and
-  the installed-product acceptance checks.
+- Both desktop installer filenames include the four-part release version and,
+  for a release candidate, its `-rc.N` suffix. Windows upgrades keep the same
+  application ID and installed executable name.
+- `docs/packaging.md` documents the PyInstaller build (entrypoint `main.py`) and installed-product
+  acceptance checks. The required hidden imports are maintained in `scripts/build_desktop.py`
+  (DB drivers, `duckdb`, `keyring`, `cryptography`, `openpyxl` and AI modules).
 - User data resolves via `platformdirs`, **independent of** the PyInstaller bundle dir
   (`sys._MEIPASS`); SQLCipher degrades gracefully when absent. Guarded by
   `tests/test_packaging_smoke.py`.

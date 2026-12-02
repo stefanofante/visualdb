@@ -31,17 +31,26 @@ class ForeignKeyInfo:
     remote_col: str
 
 
-def reflect_schema(engine: Engine, schema: str | None = None) -> MetaData:
+def reflect_schema(
+    engine: Engine, schema: str | None = None, *, schemas: list[str] | None = None
+) -> MetaData:
     """Reflect the full schema of ``engine`` into a fresh :class:`MetaData`.
 
-    ``schema`` may be provided for dialects that namespace tables.
+    ``schemas`` selects a list of schemas with qualified table names; an empty
+    list uses the default schema. ``schema`` retains the single-schema API.
+    Views are included and marked read-only.
     """
-    if engine.dialect.name == "duckdb":
-        from dbvisual.core.duckdb_catalog import reflect_duckdb
+    metadata = MetaData()
+    for selected in dict.fromkeys(schemas or [schema]):
+        if engine.dialect.name == "duckdb":
+            from dbvisual.core.duckdb_catalog import reflect_duckdb
 
-        return reflect_duckdb(engine, schema)
-    metadata = MetaData(schema=schema)
-    metadata.reflect(bind=engine)
+            reflect_duckdb(engine, selected, metadata)
+        else:
+            metadata.reflect(bind=engine, schema=selected, views=True)
+            for name in inspect(engine).get_view_names(schema=selected):
+                key = f"{selected}.{name}" if selected else name
+                metadata.tables[key].info["read_only"] = True
     return metadata
 
 

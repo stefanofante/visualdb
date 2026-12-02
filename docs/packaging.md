@@ -18,8 +18,11 @@ for the commit under test and extract the GitHub ZIP wrappers.
 
 | Target | Artifact | Installation |
 | --- | --- | --- |
-| Windows 10/11 x64 | DBVisual-Windows-x64-Setup.exe | Double-click the installer. It installs for the current user and creates a Start menu entry. The installer includes Microsoft's offline WebView2 runtime and runs it if needed. |
-| macOS Apple Silicon | DBVisual-macOS-arm64.dmg | Open the image, drag DBVisual into Applications and open it from there. |
+| Windows 10/11 x64 | `DBVisual-<version>-Windows-x64-Setup.exe` | Double-click the installer. It installs for the current user and creates a Start menu entry. The installer includes Microsoft's offline WebView2 runtime and runs it if needed. |
+| macOS Apple Silicon | `DBVisual-<version>-macOS-arm64.dmg` | Open the image, drag DBVisual into Applications and open it from there. |
+
+`<version>` is the release tag without the leading `v`, including `-rc.N`
+for a release candidate. Releases through 1.2.2.0 use unversioned filenames.
 
 Candidates use no publisher signing identity or Apple notarization. Windows
 SmartScreen or macOS Gatekeeper may require a manual decision on a downloaded
@@ -58,6 +61,10 @@ The same report is available to a user from **About → Diagnostics** and from
 folder. Errors of the windowed desktop application go to `dbvisual.log` in
 that folder.
 
+The Ubuntu source job additionally tests Python 3.11 and 3.13 against PostgreSQL and MySQL
+services and runs `ruff check dbvisual --select E9,F`. External actions are pinned to SHAs.
+The required PyInstaller hidden imports are maintained in `scripts/build_desktop.py`.
+
 ## What a package must contain
 
 - `dbvisual/demo/assets/DBVisual_Demo.sqlite`, the sample database. The wheel
@@ -85,7 +92,7 @@ that folder.
    dialog; choose a file, cancel once, reopen and choose again. Open **Help** and
    return to the page.
 8. **Menu → Sample database** with the network disconnected: the
-   chooser lists five examples. Open **Room treatment**, then **Show data**,
+   chooser lists seven examples. Open **Room treatment**, then **Open data**,
    change a coefficient and see the chart follow before saving. Quit, start
    again, click the button again: the change is still there.
 9. Open the **Tonal component** notebook: no cell runs on opening. **Run all**,

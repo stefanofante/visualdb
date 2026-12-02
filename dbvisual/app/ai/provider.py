@@ -175,9 +175,9 @@ _PROVIDERS: dict[str, type[LLMProvider]] = {
 
 # Convenience default models per provider (user-overridable).
 DEFAULT_MODELS: dict[str, str] = {
-    "anthropic": "claude-3-5-sonnet-latest",
+    "anthropic": "claude-sonnet-5-5",
     "openai": "gpt-4o-mini",
-    "google": "gemini-1.5-flash",
+    "google": "gemini-flash-latest",
     "deepseek": "deepseek-chat",
 }
 

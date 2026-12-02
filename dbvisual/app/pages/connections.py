@@ -266,6 +266,10 @@ def _connection_dialog(on_saved, existing: dict[str, Any] | None = None) -> None
             .props("autogrow")
             .classes("w-full")
         )
+        fields["schemas"] = ui.textarea(
+            "Schemas (one per line; empty uses the default)",
+            value="\n".join(saved.get("schemas") or []),
+        ).props("autogrow").classes("w-full")
         result = ui.label("").props('role="status"').classes("text-sm")
 
         def report_error(message: str) -> None:
@@ -319,6 +323,7 @@ def _connection_dialog(on_saved, existing: dict[str, Any] | None = None) -> None
                 "username": None if local else fields["username"].value,
                 "passphrase": passphrase,
                 "options": {} if local else _parse_options(fields["options"].value),
+                "schemas": [name.strip() for name in (fields["schemas"].value or "").splitlines() if name.strip()],
             }
             if dialect == "sqlcipher" and not data["passphrase"]:
                 raise ValueError("Enter the passphrase for this encrypted SQLite file.")
@@ -408,7 +413,7 @@ def _schema_dialog(connection: dict[str, Any]) -> None:
             )
             engine = build_engine(config)
             try:
-                metadata = reflect_schema(engine)
+                metadata = reflect_schema(engine, schemas=connection.get("schemas"))
                 tables = list_tables(metadata)
             finally:
                 engine.dispose()

@@ -184,8 +184,8 @@ If you opened <code>/help</code> directly, it takes you to Connections.</p>
   power, a reading with no incident power shown as invalid, and a calibration
   line with uncertainties on both axes. Synthetic data.</td></tr>
   <tr><td>Sales, costs and margins</td><td>Sales revenue by area, production costs
-  and gross margin by product. Purchases by supplier area show separate material
-  spending. Click a slice or bar to inspect its keyed rows and formula operands.</td></tr>
+  and gross margin by product. Click a slice or bar to inspect its keyed rows and formula operands.</td></tr>
+  <tr><td>Purchases by supplier area</td><td>Separate material spending grouped by supplier area.</td></tr>
   <tr><td>Discount impact — Python notebook</td><td>Change discount, period and sales
   area in the first code cell, then Run all. For 10 units at EUR 50 and unit cost EUR 30,
   a 10% discount requires 14 units (+4); 20% requires 20 (+10); 40% cannot recover the
@@ -305,9 +305,8 @@ to.</p>
   and saves its connection.</li>
   <li><span class="hlp-btn">New connection</span> - opens the connection dialog
   (see below).</li>
-  <li>Expand <strong>PostgreSQL identity</strong> to set <strong>Current identity</strong> - the email
-  passed to Postgres as <code>app.current_user_email</code>. An identity is required
-  for definitions that use RLS. SQLite connections can leave this field empty. Click <span class="hlp-btn">Save identity</span> to store it.</li>
+  <li>Set the PostgreSQL identity in <strong>Settings → Identity / Row-Level Security</strong>.
+  It is required only for RLS-enabled sheets and forms; Connections has no identity panel.</li>
   <li>Per saved connection card:
     <ul>
       <li><span class="hlp-btn">Browse schema</span> - lists tables, columns
@@ -326,11 +325,15 @@ to.</p>
   <li><strong>Host</strong>, <strong>Port</strong> - server address (not used for
   SQLite/DuckDB file databases).</li>
   <li><strong>Database file</strong> - click <strong>Browse…</strong> to select a local file.
-  Server connections use <strong>Database name</strong>.</li>
+  Server connections use <strong>Database name</strong>. On Windows, Database file also
+  accepts a UNC path to a share available to your Windows account.</li>
   <li><strong>Username</strong>, <strong>Password</strong> - credentials; the
   password is stored as a secret.</li>
   <li><strong>File passphrase</strong> - only for
   encrypted file databases; also stored as a secret.</li>
+  <li><strong>Schemas</strong> - one schema name per line; leave empty for the default schema.
+  Selected schemas use schema-qualified table names. Reflection includes read-only views,
+  including on DuckDB. Views can be queried but cannot be edited.</li>
   <li><span class="hlp-btn">Test</span> - tries to connect and reports success or
   the error.</li>
   <li><span class="hlp-btn">Save</span> - stores the connection.</li>
@@ -488,11 +491,13 @@ totals and exports work on the loaded page. To abandon pending changes, use
   <li><span class="hlp-btn">Add row</span> (plus) starts an empty row.</li>
   <li><span class="hlp-btn">Delete selected</span> (trash) marks rows for deletion
   when you save.</li>
-  <li><span class="hlp-btn">Copy (TSV)</span> copies all rows on the loaded page,
-  including rows hidden by a grid filter, as tab-separated values for Excel.</li>
+  <li><span class="hlp-btn">Copy (TSV)</span> copies the rows as shown on the loaded page,
+  with column filters and sort order applied, as tab-separated values for Excel.
+  Unsaved edits are included and the confirmation reports the row count.</li>
   <li><span class="hlp-btn">Paste from Excel (TSV)</span> - opens a dialog to paste
   cells; tick <em>First row is a header</em> if needed, then
-  <span class="hlp-btn">Import</span>.</li>
+  <span class="hlp-btn">Import</span>. Empty cells become NULL. Boolean columns accept
+  TRUE, FALSE, 1 and 0; invalid or fractional integer values are refused when saving.</li>
   <li><span class="hlp-btn">Export CSV for spreadsheets</span> - downloads the
   loaded rows as shown (column filters and sort applied). Text that a spreadsheet
   would run as a formula gets a leading apostrophe.</li>
@@ -537,7 +542,7 @@ read-only. If someone else changed a row, the save is refused. Review the origin
 or picked from the calendar and clock icons.</p>
 <p>Fields honor defaults, input types, <em>available values</em> (label differs
 from stored value), per-field validation, cross-field submit rules and conditional
-form rules (show/hide/enable), and attachment fields upload/download files. A new
+form rules (show/hide/enable/disable), and attachment fields upload/download files. A new
 form starts with one automatic field per column; these settings are added in the
 <strong>Definition</strong> editor.</p>
 </section>
@@ -556,13 +561,19 @@ form starts with one automatic field per column; these settings are added in the
   <strong>Connection</strong>.</li>
   <li>Source toggle: <strong>Query builder</strong> or <strong>Custom SQL
   (read-only)</strong>.</li>
-  <li>For custom SQL: a textarea (only <code>SELECT</code>/<code>WITH</code>),
+  <li>For custom SQL: a textarea for one read-only query (<code>SELECT</code>,
+  <code>WITH</code> or <code>VALUES</code>; DuckDB also supports <code>PIVOT</code>,
+  <code>SUMMARIZE</code> and <code>DESCRIBE</code>),
   <span class="hlp-btn">Generate with AI</span> and
   <span class="hlp-btn">AI settings</span>.</li>
   <li>For the builder: <strong>Main table</strong>, <strong>Columns</strong>,
   <strong>Related tables</strong>.</li>
   <li><span class="hlp-btn">Save</span> / <span class="hlp-btn">Cancel</span>.</li>
 </ul>
+<p>Custom SQL uses <code>:name</code> for declared parameters in the report's
+<code>params</code> list. Only declared parameters outside quoted text are bound.
+Colons in JSON literals, PostgreSQL array slices and casts are preserved without
+manual escaping. A trailing semicolon followed by a comment is accepted.</p>
 <h3>Report viewer</h3>
 <ul>
   <li><strong>Parameter</strong> inputs (if the report declares any).</li>
@@ -812,8 +823,8 @@ atomically.</p>
   <li>Choosing another master record, starting a new one or leaving the editor
   asks for confirmation when the master or a detail grid has unsaved changes.</li>
   <li>Each detail table needs exactly one foreign key to the single-column primary
-  key of the master table. All master records are loaded for navigation, so use a
-  sheet with filters for very large tables.</li>
+  key of the master table. Navigation loads 200 master records per page and
+  fetches the neighbouring page when needed.</li>
   <li>Chevrons - previous / next master record.</li>
   <li><span class="hlp-btn">New master</span> - blank master.</li>
   <li><span class="hlp-btn">Save all</span> - commits master and all details in one
@@ -874,7 +885,12 @@ url, credit_card), <code>date_not_before</code>, <code>date_not_after</code> (an
 date or <code>today</code>) and <code>message</code>. Formulas use column names with
 <code>+ - * / // % **</code>, comparisons, <code>and</code>/<code>or</code>,
 <code>a if condition else b</code> and the functions abs, round, min, max, sum,
-len, int, float.</p>
+len, int, float, sqrt, exp, log, ln, log10, pow, coalesce and is_missing.</p>
+<p>Form-rule actions are show, hide, enable and disable. Formula input strings become
+numbers only in canonical decimal form, such as <code>12</code>, <code>-3</code> or
+<code>12.5</code>. Codes such as <code>007</code>, exponent text such as <code>1e3</code>,
+<code>nan</code> and <code>Infinity</code> remain text. Decimal inputs and formula arithmetic
+remain floating-point; exact financial totals use the totals and aggregate functions.</p>
 </section>
 
 <section id="settings">
@@ -940,8 +956,17 @@ order. Individual column filters, widths and sort order are outside the saved vi
 </ul>
 </section>
 
+<p>Sheet, form and master-detail page reads and saves run in worker threads.
+Inputs and buttons are disabled and grids are inert during database work; other windows
+can keep responding. Database-generated columns are read-only, and dotted column names
+are treated as literal names.</p>
+
 <section id="snapshots">
 <h2>Snapshots (point-in-time)</h2>
+<p>Excel writes a timezone-aware date or time as ISO text with its offset. UUIDs,
+JSON, arrays, binary values and other unsupported values become text. Illegal control
+characters are removed from text, and section titles are made valid worksheet names.
+Grouped exports retain result columns even when their names match grouping metadata.</p>
 <p>Click <strong>Load data</strong> to run the report with its parameters.
 <span class="hlp-btn">Snapshot HTML</span> and <span class="hlp-btn">Snapshot Excel</span>
 save a copy in the <code>snapshots/</code> folder in the user data directory and
@@ -983,7 +1008,7 @@ when DBVisual is closed abruptly are lost.</p>
 <section id="rls">
 <h2>Row-level security (PostgreSQL)</h2>
 <p>For a sheet or form with <strong>Row-level security</strong> enabled, enter
-an email in <strong>Connections → PostgreSQL identity</strong> or in Settings.
+an email in <strong>Settings → Identity / Row-Level Security</strong>.
 DBVisual requires a value to open the editor. Anyone using this installation can
 change the email. DBVisual passes it to PostgreSQL as <code>app.current_user_email</code>
 without verifying who entered it.</p>
@@ -993,8 +1018,15 @@ bypass them. A table owner normally does too unless the table has
 <code>FORCE ROW LEVEL SECURITY</code> enabled.</p>
 </section>
 
+<p>Reports and master-detail do not pass the local RLS identity. Their queries run
+with the saved database role only. A policy that depends on <code>app.current_user_email</code>
+can return no rows or raise an error when that setting is absent. Use an RLS-enabled
+sheet or form when the policy needs the declared identity.</p>
+
 <section id="ai">
 <h2>AI assistant (optional, off by default)</h2>
+<p>The suggested Anthropic model is <code>claude-sonnet-5-5</code> and the Google
+model is <code>gemini-flash-latest</code>. Models can be changed in Settings.</p>
 <p>In <strong>New report</strong>, choose <strong>Custom SQL (read-only)</strong>,
 select a connection and use <strong>Generate with AI</strong> to draft a query.
 Review the SQL before saving the report. In <strong>Database → Create table</strong>,
@@ -1009,11 +1041,17 @@ Row data is never sent. Only a single SELECT (reports) or a single CREATE TABLE
 
 <section id="security">
 <h2>Security &amp; data folder</h2>
+<p>Both startup modes bind only to loopback addresses. Desktop chooses a free port
+unless one is specified; web mode defaults to 8080. Without pywebview, desktop
+startup prints a warning to stderr and starts web mode. The local HTTP server validates
+Host headers. Use 127.0.0.1 or localhost: the installed middleware rejects IPv6 loopback
+headers even though [::1] is configured.</p>
 <ul>
   <li>DBVisual uses the database permissions of its saved connection.
   Choose a database role with the privileges needed for the work.</li>
   <li>DBVisual stores passwords, passphrases, API keys and webhook URLs in the
-  OS keyring or in an encrypted local vault.</li>
+  OS keyring or in an encrypted local vault. The Fernet key is stored beside the vault;
+  this protects against casual inspection, not someone with access to that folder.</li>
   <li><strong>Settings → General</strong> shows the user data folder. It holds
   application definitions, attachments and report snapshots. HTML and Excel
   snapshots can be read by anyone who has the file.</li>
@@ -1041,7 +1079,9 @@ installation and launch instructions in the repository README.</p>
   <li><strong>Another user changed a row.</strong> Compare the original value, your edit
   and the current database value. Choose which value to keep, then retry the save.</li>
   <li><strong>RLS does not filter rows.</strong> Check the database role, the table's
-  policies and the identity set on this installation. See <a href="#rls">Row-level security</a>.</li>
+  policies and the identity set in Settings. Reports and master-detail do not pass the
+  local RLS identity; policies depending on that setting may hide rows or fail.
+  See <a href="#rls">Row-level security</a>.</li>
   <li><strong>Encrypted SQLite is unavailable.</strong> The standard installer supports
   ordinary SQLite files. See <a href="#dbconfig">Database configuration</a> for SQLCipher.</li>
   <li><strong>Where are my files?</strong> Your SQLite database stays at the path in

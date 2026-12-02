@@ -22,6 +22,7 @@ from dbvisual.app.components.common import (
     save_new_definition,
 )
 from dbvisual.app.components.form_field import FormField
+from dbvisual.app.components.editor_busy import editor_io
 from dbvisual.app.components.grid import SheetGrid
 from dbvisual.app.form_service import FieldConfig
 from dbvisual.app.master_detail_service import (
@@ -186,7 +187,7 @@ def master_detail_page() -> None:
 
 
 @ui.page("/master-detail/{definition_id}")
-def master_detail_editor(definition_id: int) -> None:
+async def master_detail_editor(definition_id: int) -> None:
     """Open a master-detail: master form + linked detail grids, atomic save."""
     state = get_state()
 
@@ -205,9 +206,13 @@ def master_detail_editor(definition_id: int) -> None:
             engine, metadata = resolve_saved_engine(conn, state.secrets)
             master_view = build_view(md.master_spec, metadata)
             master_table = get_table(metadata, md.master_spec.main_table)
-            window = fetch_page(engine, metadata, md.master_spec, {}, 0, _MASTER_PAGE)
+            window = await editor_io(fetch_page, engine, metadata, md.master_spec, {}, 0, _MASTER_PAGE)
+            if window is None:
+                return
             masters = window.rows
-            total_masters = count_rows(engine, metadata, md.master_spec, {})
+            total_masters = await editor_io(count_rows, engine, metadata, md.master_spec, {})
+            if total_masters is None:
+                return
         except Exception as exc:
             ui.label(f"Unable to open: {exc}").classes("text-red-600")
             return
@@ -256,7 +261,7 @@ def master_detail_editor(definition_id: int) -> None:
                 return None
             return record.get(master_view.pk_fields[0])
 
-        def render() -> None:
+        async def render() -> None:
             master_box.clear()
             details_box.clear()
             master_fields.clear()
@@ -289,20 +294,27 @@ def master_detail_editor(definition_id: int) -> None:
                     dtable = get_table(metadata, dq.spec.main_table)
                     rows: list[dict[str, Any]] = []
                     if pk_val is not None:
-                        _df, rows = load_details(engine, metadata, dq, pk_val)
+                        loaded = await editor_io(load_details, engine, metadata, dq, pk_val)
+                        if loaded is None:
+                            return
+                        _df, rows = loaded
                     grid = SheetGrid(dview, rows)
                     detail_grids.append((dq, dview, dtable, grid))
             # Reference for has_changes(): the widgets' values right after display.
             st["displayed"] = gather_master()
 
-        def load_window(page: int) -> bool:
+        async def load_window(page: int) -> bool:
             """Replace the masters in memory with page ``page``; False on error."""
             nonlocal masters
             try:
-                fetched = fetch_page(
+                fetched = await editor_io(
+                    fetch_page,
                     engine, metadata, md.master_spec, {}, page, _MASTER_PAGE
                 )
-                st["total"] = count_rows(engine, metadata, md.master_spec, {})
+                total = await editor_io(count_rows, engine, metadata, md.master_spec, {})
+                if fetched is None or total is None:
+                    return False
+                st["total"] = total
             except Exception as exc:
                 ui.notify(f"The records could not be loaded: {exc}", type="negative")
                 return False
@@ -323,34 +335,35 @@ def master_detail_editor(definition_id: int) -> None:
             if not await may_replace_record():
                 return
             if target < 0:
-                if not load_window(page - 1):
+                if not await load_window(page - 1):
                     return
                 target = len(masters) - 1
             elif target >= len(masters):
-                if not load_window(page + 1):
+                if not await load_window(page + 1):
                     return
                 target = 0
             st["is_new"] = False
             st["index"] = max(0, min(len(masters) - 1, target))
-            render()
+            await render()
 
         async def new_master() -> None:
             if not await may_replace_record():
                 return
             st["is_new"] = True
-            render()
+            await render()
 
-        def reload() -> None:
+        async def reload() -> None:
             """Show the current position again from the database after a save."""
             page = st["page"]
             if st["is_new"]:
                 # A new master sorts by its key: show the last page, where a
                 # generated key normally lands.
                 page = max(0, (st["total"]) // _MASTER_PAGE)
-            if not load_window(page):
+            if not await load_window(page):
                 return
             if not masters and page > 0:  # the page emptied (rows were deleted)
-                load_window(page - 1)
+                if not await load_window(page - 1):
+                    return
             was_new = st["is_new"]
             st["is_new"] = not masters
             st["index"] = (
@@ -358,9 +371,9 @@ def master_detail_editor(definition_id: int) -> None:
                 if was_new
                 else min(st["index"], max(0, len(masters) - 1))
             )
-            render()
+            await render()
 
-        def save() -> None:
+        async def save() -> None:
             master_record = gather_master()
             errs = [m for fw in master_fields.values() for m in fw.validate()]
             details: list[DetailChange] = []
@@ -389,7 +402,7 @@ def master_detail_editor(definition_id: int) -> None:
                 ui.notify(f"The changes cannot be saved: {exc}", type="negative")
                 return
             try:
-                execute_save(engine, plan)
+                await editor_io(execute_save, engine, plan)
             except ConflictError:
                 discard.set_visibility(True)
                 ui.notify(
@@ -400,7 +413,7 @@ def master_detail_editor(definition_id: int) -> None:
             except Exception as exc:
                 ui.notify(f"Save cancelled (rollback): {exc}", type="negative")
                 return
-            reload()
+            await reload()
             discard.set_visibility(False)
             ui.notify("Master and detail saved.", type="positive")
 
@@ -429,4 +442,4 @@ def master_detail_editor(definition_id: int) -> None:
             discard.set_visibility(False)
             ui.button("Save all", icon="save", on_click=save).props("color=primary")
 
-        render()
+        await render()

@@ -13,7 +13,7 @@ from dataclasses import field as dc_field
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
-from sqlalchemy import Engine, MetaData, text
+from sqlalchemy import Engine, MetaData
 
 from dbvisual.app.analysis.model import AnalysisSpec
 from dbvisual.app.form_service import resolve_available_values
@@ -24,6 +24,7 @@ from dbvisual.app.sheet_service import (
 from dbvisual.core.compiler import compile_select
 from dbvisual.core.queryspec import Param, QuerySpec
 from dbvisual.core.readonly import (
+    bound_query,
     ensure_readonly,
     readonly_connection,
     readonly_result,
@@ -43,6 +44,7 @@ __all__ = [
     "evaluate_filter",
     "filter_rows",
     "flatten_group_rows",
+    "group_row_keys",
     "full_text_filter",
     "group_with_subtotals",
     "load_report",
@@ -145,7 +147,8 @@ def load_report(
             return Rows([], [])
         with readonly_connection(engine, report.custom_sql) as conn:
             return fetch_limited(
-                conn, text(report.custom_sql), params, limit=limit, cancel=cancel
+                conn, bound_query(report.custom_sql, [p.name for p in report.params]),
+                params, limit=limit, cancel=cancel
             )
     if report.spec is None:
         return Rows([], [])
@@ -430,6 +433,19 @@ def group_with_subtotals(
     return build(rows, group_by, 0)
 
 
+def group_row_keys(detail_fields):
+    """Choose rendering keys that do not collide with any result column."""
+    used = set(detail_fields)
+    keys = {}
+    for name in ("_type", "_level", "_group", "_count"):
+        candidate = name
+        while candidate in used:
+            candidate += "_"
+        used.add(candidate)
+        keys[name] = candidate
+    return keys
+
+
 def flatten_group_rows(
     nodes: list[GroupNode], detail_fields: list[str]
 ) -> list[dict[str, Any]]:
@@ -437,29 +453,31 @@ def flatten_group_rows(
 
     Emits, per node: a ``group`` header row (caption + count), the detail rows
     (deepest level only), then a ``subtotal`` row carrying the aggregates. Each
-    row has ``_type`` (group|detail|subtotal) and ``_level`` for indentation.
+    row has rendering keys for type and indentation. :func:`group_row_keys`
+    chooses their names without colliding with the query's output fields.
     """
+    keys = group_row_keys(detail_fields)
     out: list[dict[str, Any]] = []
     for node in nodes:
         header: dict[str, Any] = {
-            "_type": "group",
-            "_level": node.level,
-            "_group": f"{node.field}: {node.caption}",
-            "_count": node.count,
+            keys["_type"]: "group",
+            keys["_level"]: node.level,
+            keys["_group"]: f"{node.field}: {node.caption}",
+            keys["_count"]: node.count,
         }
         out.append(header)
         if node.groups:
             out.extend(flatten_group_rows(node.groups, detail_fields))
         else:
             for r in node.rows:
-                detail: dict[str, Any] = {"_type": "detail", "_level": node.level + 1}
+                detail: dict[str, Any] = {keys["_type"]: "detail", keys["_level"]: node.level + 1}
                 for f in detail_fields:
                     detail[f] = r.get(f)
                 out.append(detail)
         subtotal: dict[str, Any] = {
-            "_type": "subtotal",
-            "_level": node.level,
-            "_group": f"Subtotal {node.caption}",
+            keys["_type"]: "subtotal",
+            keys["_level"]: node.level,
+            keys["_group"]: f"Subtotal {node.caption}",
         }
         subtotal.update(node.subtotals)
         out.append(subtotal)

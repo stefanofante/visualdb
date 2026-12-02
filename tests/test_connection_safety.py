@@ -93,6 +93,15 @@ def test_in_memory_database_cannot_be_saved_as_connection() -> None:
         existing_database_path(":memory:")
 
 
+@pytest.mark.parametrize("path", [r"\\nas\data\sales 2026.sqlite", "//nas/data/sales 2026.sqlite"])
+def test_existing_sqlite_unc_path_has_no_uri_authority(path):
+    from dbvisual.core.connections import _build_url
+
+    url = _build_url(ConnectionConfig(dialect="sqlite", database=path, must_exist=True))
+    assert url.database == "file:////nas/data/sales%202026.sqlite"
+    assert url.query == {"mode": "rw", "uri": "true"}
+
+
 # -- A07: DuckDB stays inside the opened database -----------------------------
 
 

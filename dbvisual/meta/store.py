@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from platformdirs import user_data_dir
-from sqlalchemy import Engine, create_engine, delete, event, insert, select, update
+from sqlalchemy import Engine, create_engine, delete, event, insert, inspect, select, update
 
 from dbvisual.meta.models import (
     applications,
@@ -49,11 +49,27 @@ class MetadataStore:
         def _enable_foreign_keys(dbapi_conn, _record):
             dbapi_conn.execute("PRAGMA foreign_keys=ON")
 
-        self.create_all()
+        try:
+            self.create_all()
+        except Exception:
+            self.engine.dispose()
+            raise
 
     def create_all(self) -> None:
-        """Create the metadata tables if they do not exist yet."""
-        metadata.create_all(self.engine)
+        """Create or migrate the store atomically, retaining existing rows."""
+        with self.engine.begin() as conn:
+            conn.exec_driver_sql("BEGIN IMMEDIATE")
+            version = conn.exec_driver_sql("PRAGMA user_version").scalar_one()
+            if version > 1:
+                raise ValueError("This metadata store was created by a newer DBVisual version.")
+            metadata.create_all(conn)
+            if version < 1:
+                columns = {c["name"] for c in inspect(conn).get_columns("connections")}
+                if "schemas" not in columns:
+                    conn.exec_driver_sql(
+                        "ALTER TABLE connections ADD COLUMN schemas TEXT NOT NULL DEFAULT '[]'"
+                    )
+                conn.exec_driver_sql("PRAGMA user_version = 1")
 
     # -- connections --------------------------------------------------------
 
@@ -66,6 +82,7 @@ class MetadataStore:
         database: str | None = None,
         username: str | None = None,
         options: dict[str, str] | None = None,
+        schemas: list[str] | None = None,
     ) -> int:
         """Insert a connection and return its new id."""
         with self.engine.begin() as conn:
@@ -79,6 +96,7 @@ class MetadataStore:
                     database=database,
                     username=username,
                     options=json.dumps(options) if options else None,
+                    schemas=json.dumps(self._schemas(schemas)),
                 )
             )
             return int(result.inserted_primary_key[0])
@@ -110,6 +128,8 @@ class MetadataStore:
         """
         if "options" in values and isinstance(values["options"], dict):
             values["options"] = json.dumps(values["options"])
+        if "schemas" in values:
+            values["schemas"] = json.dumps(self._schemas(values["schemas"]))
         with self.engine.begin() as conn:
             result = conn.execute(
                 update(connections)
@@ -491,11 +511,20 @@ class MetadataStore:
     # -- helpers ------------------------------------------------------------
 
     @staticmethod
+    def _schemas(values):
+        if values is None:
+            return []
+        if not isinstance(values, list) or any(not isinstance(v, str) or not v.strip() for v in values):
+            raise ValueError("Schemas must be a list of non-empty names.")
+        return list(dict.fromkeys(v.strip() for v in values))
+
+    @staticmethod
     def _decode_connection(row: Any) -> dict[str, Any]:
         """Convert a connection row mapping into a dict with parsed ``options``."""
         data = dict(row)
         raw = data.get("options")
         data["options"] = json.loads(raw) if raw else {}
+        data["schemas"] = json.loads(data.get("schemas") or "[]")
         return data
 
     @staticmethod

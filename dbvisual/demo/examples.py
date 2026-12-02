@@ -63,7 +63,7 @@ class Entry:
     summary: str
     open_key: str  # the definition opened by **Open**
     analysis: str  # the saved analysis shown when it opens ("" for none)
-    data_key: str  # the sheet opened by **Show data**
+    data_key: str  # the sheet opened by **Open data**
     notebook: bool = False  # **Open** leads to the notebook instead
 
 

@@ -1,9 +1,34 @@
 # Changelog
 
 Before creating a tag, give its changes their published version and release date.
-Use that entry as the GitHub release notes. Published changelogs contain versioned entries only.
+Use that entry as the GitHub release notes. Record development changes under the next version;
+replace its planned status with the release date before tagging.
+
+## [1.2.3.0] – 2026-12-02
+
+The Windows installer is unsigned. Both installer filenames now include the release version.
+
+- Keep encrypted DuckDB readers and writers on independent transactions. Match floating-point
+  optimistic guards at column precision and omit types without safe equality operators.
+- Fix clipboard confirmations, automatic desktop ports, loopback-only binds and the web-mode
+  fallback when pywebview is absent. Validate local Host headers at startup.
+- Export timezone-aware and unsupported database values safely to Excel; preserve literal SQL
+  colons, pasted NULL/boolean values, whole-number validation and SQLite UNC paths.
+- Update Anthropic and Google defaults. Save schema lists, reflect read-only views including
+  DuckDB, and migrate existing metadata stores transactionally.
+- Accept read-only VALUES and DuckDB inspection statements, preserve grouping field names,
+  keep noncanonical numeric text intact, and handle session settings per dialect.
+- Run editor reads and saves in workers with controls disabled. Treat dotted fields literally
+  and generated database columns as read-only.
+- Add Ubuntu Python 3.11/3.13 CI with PostgreSQL/MySQL services, server-type regressions,
+  Ruff error checks and actions pinned to commit SHAs.
+- Correct the offline Help, README, specification, packaging notes and published Wiki status.
+- Known limitation: the installed TrustedHostMiddleware rejects IPv6 loopback Host headers;
+  use 127.0.0.1 or localhost.
 
 ## [1.2.2.0] – 2026-12-01
+
+The Windows installer for this release is unsigned.
 
 - Add persistent Compact/Standard/Large density and System/Light/Dark appearance;
   update open views without losing edits or rerunning notebook cells.
@@ -320,6 +345,7 @@ Use that entry as the GitHub release notes. Published changelogs contain version
   builder, editable sheets, forms, master-detail editing, reports, schema tools,
   saved views, snapshots, webhooks and optional AI assistance.
 
+[1.2.3.0]: https://github.com/stefanofante/visualdb/compare/v1.2.2.0...v1.2.3.0
 [1.2.2.0]: https://github.com/stefanofante/visualdb/compare/v1.2.1.0...v1.2.2.0
 [1.2.1.0]: https://github.com/stefanofante/visualdb/compare/v1.2.0.0...v1.2.1.0
 [1.2.0.0]: https://github.com/stefanofante/visualdb/compare/v1.1.0.0...v1.2.0.0

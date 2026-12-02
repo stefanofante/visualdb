@@ -115,6 +115,15 @@ def test_format_schema() -> None:
     assert "orders(id, customer_id, amount)" in format_schema(_SCHEMA)
 
 
+def test_provider_defaults_use_the_selected_models():
+    from dbvisual.app.ai.provider import DEFAULT_MODELS
+
+    assert DEFAULT_MODELS == {
+        "anthropic": "claude-sonnet-5-5", "google": "gemini-flash-latest",
+        "openai": "gpt-4o-mini", "deepseek": "deepseek-chat",
+    }
+
+
 # --- config: off by default, API key is a secret ---------------------------
 
 

@@ -19,7 +19,7 @@ Files are written under the user data directory in a ``snapshots`` folder.
 from __future__ import annotations
 
 import html
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -33,6 +33,7 @@ from dbvisual.app.numeric import plain_number
 from dbvisual.app.report_service import (
     Agg,
     flatten_group_rows,
+    group_row_keys,
     group_with_subtotals,
 )
 
@@ -155,19 +156,20 @@ def _html_grouped(
         rows, group_by, value_aggs, sort_by=sort_by, descending=descending
     )
     flat = flatten_group_rows(tree, fields)
-    cols = ["_group", *fields, "_count"]
+    keys = group_row_keys(fields)
+    cols = [keys["_group"], *fields, keys["_count"]]
     header = "".join(
-        f"<th>{html.escape('Group' if c == '_group' else 'Count' if c == '_count' else c)}</th>"
+        f"<th>{html.escape('Group' if c == keys['_group'] else 'Count' if c == keys['_count'] else c)}</th>"
         for c in cols
     )
     body = []
     for r in flat:
-        kind = r.get("_type", "detail")
-        indent = "\u2003" * int(r.get("_level", 0))
+        kind = r.get(keys["_type"], "detail")
+        indent = "\u2003" * int(r.get(keys["_level"], 0))
         cells = []
         for c in cols:
-            if c == "_group":
-                val = indent + str(r.get("_group", "")) if "_group" in r else ""
+            if c == keys["_group"]:
+                val = indent + str(r.get(c, "")) if c in r else ""
                 cells.append(f"<td>{html.escape(val)}</td>")
             else:
                 cells.append(f"<td>{_cell(r.get(c))}</td>")
@@ -233,21 +235,32 @@ def write_xlsx_snapshot(
     on sheets named after them and ``About``.
     """
     from openpyxl import Workbook
+    from openpyxl.cell import Cell
+    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
     from openpyxl.styles import Font, PatternFill
+    from openpyxl.workbook.child import INVALID_TITLE_REGEX
 
     wb = Workbook()
     ws = wb.active
     ws.title = "Snapshot"
 
     def append(values, ws=None):
-        from openpyxl.cell import Cell
-
         ws = ws or wb.active
         cells = []
         for value in values:
             # Excel stores numbers as 64-bit floats. A NUMERIC(38, 2) amount or
             # a 20-digit integer is written as text so every digit survives.
             value = plain_number(value)
+            if isinstance(value, (datetime, time)) and value.tzinfo is not None:
+                value = value.isoformat()
+            elif isinstance(value, (bytes, bytearray, memoryview)):
+                value = str(bytes(value))
+            elif value is not None and not isinstance(
+                value, (str, bool, int, float, Decimal, date, time, timedelta)
+            ):
+                value = str(value)
+            if isinstance(value, str):
+                value = ILLEGAL_CHARACTERS_RE.sub("", value)
             cell = Cell(ws, value=value)
             if isinstance(value, str):
                 # Explicit string type: never evaluated as a formula.
@@ -267,14 +280,15 @@ def write_xlsx_snapshot(
         tree = group_with_subtotals(
             rows, group_by, value_aggs or {}, sort_by=sort_by, descending=descending
         )
+        keys = group_row_keys(fields)
         for r in flatten_group_rows(tree, fields):
-            kind = r.get("_type", "detail")
-            indent = "    " * int(r.get("_level", 0))
-            group_txt = (indent + str(r.get("_group", ""))) if "_group" in r else ""
+            kind = r.get(keys["_type"], "detail")
+            indent = "    " * int(r.get(keys["_level"], 0))
+            group_txt = (indent + str(r.get(keys["_group"], ""))) if keys["_group"] in r else ""
             row_values = [group_txt]
             for f in fields:
                 row_values.append(r.get(f))
-            row_values.append(r.get("_count"))
+            row_values.append(r.get(keys["_count"]))
             append(row_values)
             if kind in ("group", "subtotal"):
                 fill = group_fill if kind == "group" else subtotal_fill
@@ -289,7 +303,8 @@ def write_xlsx_snapshot(
             append([r.get(f) for f in fields])
 
     for heading, section_fields, section_rows in sections or []:
-        sheet = wb.create_sheet(heading[:31])
+        sheet_title = INVALID_TITLE_REGEX.sub("_", ILLEGAL_CHARACTERS_RE.sub("", heading))
+        sheet = wb.create_sheet(sheet_title[:31] or "Section")
         append(section_fields, sheet)
         for c in sheet[1]:
             c.font = bold

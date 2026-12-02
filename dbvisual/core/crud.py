@@ -15,19 +15,27 @@ from typing import Any, Literal
 
 from sqlalchemy import (
     Connection,
+    Boolean,
     Date,
     DateTime,
     Engine,
+    Float,
+    JSON,
+    Integer,
+    LargeBinary,
     String,
+    Text,
     Table,
     Time,
     and_,
+    cast,
     delete,
     insert,
     select,
     type_coerce,
     update,
 )
+from sqlalchemy.sql.sqltypes import NullType
 
 from dbvisual.core.events import CrudEvent, emit
 
@@ -64,18 +72,34 @@ class Operation:
 
 
 def typed_values(table: Table, values: dict[str, Any]) -> dict[str, Any]:
-    """Convert ISO date/time text to Python objects for date/time columns.
+    """Validate integers and booleans and convert ISO date/time text for writes.
 
     Values edited in the browser arrive as strings, while the drivers' bind
     processors for DATE/TIME/DATETIME columns require ``date``/``time``/
-    ``datetime`` instances. Other values pass through unchanged. Raises
-    ``ValueError`` for text that is not an ISO date or time.
+    ``datetime`` instances. Boolean text accepts TRUE/FALSE/1/0. Integer
+    columns reject text and fractional values that are not whole numbers.
+    Raises ``ValueError`` for invalid typed input.
     """
     result = dict(values)
     for key, value in values.items():
+        kind = table.c[key].type
+        if isinstance(kind, Integer) and value is not None:
+            try:
+                converted = int(value)
+                if not isinstance(value, str) and converted != value:
+                    raise ValueError
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError(f"{key} must be an integer.") from None
+            result[key] = converted
+            continue
+        if isinstance(kind, Boolean) and isinstance(value, str):
+            booleans = {"true": True, "false": False, "1": True, "0": False}
+            if value.strip().lower() not in booleans:
+                raise ValueError(f"{key} must be a boolean (TRUE, FALSE, 1 or 0).")
+            result[key] = booleans[value.strip().lower()]
+            continue
         if not isinstance(value, str):
             continue
-        kind = table.c[key].type
         for sql_type, convert in ((DateTime, datetime), (Date, date), (Time, time)):
             if isinstance(kind, sql_type):
                 result[key] = convert.fromisoformat(value) if value else None
@@ -114,7 +138,9 @@ def _sqlite_temporal_texts(value: datetime | time) -> list[str]:
     return texts
 
 
-def matching(conn: Connection, table: Table, values: dict[str, Any]) -> list[Any]:
+def matching(
+    conn: Connection, table: Table, values: dict[str, Any], *, guard: bool = True
+) -> list[Any]:
     """Conditions selecting the row whose columns equal ``values``.
 
     Values are compared, not their stored text. SQLite keeps dates and times as
@@ -127,6 +153,16 @@ def matching(conn: Connection, table: Table, values: dict[str, Any]) -> list[Any
     sqlite = conn.dialect.name == "sqlite"
     for name, value in _typed_values(table, values).items():
         column = table.c[name]
+        kind = column.type
+        if guard and (
+            isinstance(kind, NullType)
+            or (isinstance(kind, JSON) and kind.__visit_name__ != "JSONB")
+            or (conn.dialect.name == "oracle" and isinstance(kind, (Text, LargeBinary)))
+            or (conn.dialect.name == "mssql" and (
+                isinstance(kind, Text) or kind.__visit_name__ == "XML"
+            ))
+        ):
+            continue
         if (
             sqlite
             and isinstance(value, (datetime, time))
@@ -135,6 +171,8 @@ def matching(conn: Connection, table: Table, values: dict[str, Any]) -> list[Any
         ):
             texts = _sqlite_temporal_texts(value)
             conditions.append(type_coerce(column, String).in_(texts))
+        elif isinstance(kind, Float) and value is not None:
+            conditions.append(column == cast(value, kind))
         else:
             conditions.append(column == value)  # ``== None`` renders IS NULL
     return conditions
@@ -152,7 +190,7 @@ def _pk_where(conn: Connection, table: Table, pk_values: dict[str, Any]):
         or None in pk_values.values()
     ):
         raise ValueError("A complete primary key is required for a record write.")
-    return and_(*_matches(conn, table, pk_values))
+    return and_(*_matches(conn, table, pk_values, guard=False))
 
 
 def _changed_values(
@@ -173,6 +211,7 @@ def _changed_values(
 
 def _exec_insert(conn: Connection, table: Table, values: dict[str, Any]) -> Any:
     """Insert ``values`` into ``table``; return the primary key when available."""
+    _ensure_writable(table)
     fields = {
         k: v
         for k, v in _typed_values(table, values).items()
@@ -202,6 +241,7 @@ def _exec_update(
     clause (optimistic locking guard) and only the values that differ from it
     are written. If nothing differs, the row is just checked to be unchanged.
     """
+    _ensure_writable(table)
     conditions = [_pk_where(conn, table, pk_values)]
     conditions.extend(_matches(conn, table, expected or {}))
     changed = _changed_values(table, values, expected)
@@ -221,6 +261,7 @@ def _exec_delete(
     conn: Connection, table: Table, pk_values: dict[str, Any], expected=None
 ) -> int:
     """Delete the row identified by ``pk_values``; return affected row count."""
+    _ensure_writable(table)
     stmt = delete(table).where(
         _pk_where(conn, table, pk_values), *_matches(conn, table, expected or {})
     )
@@ -228,6 +269,11 @@ def _exec_delete(
         return len(conn.execute(stmt.returning(*table.primary_key)).all())
     result = conn.execute(stmt)
     return result.rowcount
+
+
+def _ensure_writable(table: Table) -> None:
+    if table.info.get("read_only"):
+        raise ValueError("Database views are read-only.")
 
 
 def insert_record(

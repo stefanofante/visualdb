@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+from datetime import datetime, time, timezone, timedelta
+from uuid import UUID
+
+import pytest
 
 from openpyxl import load_workbook
 
@@ -97,3 +101,32 @@ def test_write_xlsx_grouped_has_subtotals(tmp_path: Path) -> None:
     # a group header row carries the group caption in the first column
     groups = [row[0].value for row in ws.iter_rows(min_row=2)]
     assert any(g and "region: North" in g for g in groups)
+
+
+@pytest.mark.parametrize("value,expected", [
+    (datetime(2026, 12, 2, 10, tzinfo=timezone(timedelta(hours=2))),
+     "2026-12-02T10:00:00+02:00"),
+    (time(10, 30, tzinfo=timezone.utc), "10:30:00+00:00"),
+    (UUID(int=1), "00000000-0000-0000-0000-000000000001"),
+    ({"a": 1}, "{'a': 1}"),
+    ([1, 2], "[1, 2]"),
+    (b"\x00\x01", "b'\\x00\\x01'"),
+    ("before\x00\x01after", "beforeafter"),
+])
+def test_xlsx_represents_server_values_as_safe_text(tmp_path, value, expected):
+    path = write_xlsx_snapshot("Types", ["value"], [{"value": value}],
+                               dir_override=tmp_path)
+    workbook = load_workbook(path)
+    assert workbook.active["A2"].value == expected
+    assert workbook.active["A2"].data_type == "s"
+    workbook.close()
+
+
+def test_xlsx_sanitizes_section_titles(tmp_path):
+    path = write_xlsx_snapshot("Titles", [], [],
+                               sections=[("Sales/purchases: [2026]", ["x"], [{"x": 1}])],
+                               dir_override=tmp_path)
+    workbook = load_workbook(path)
+    assert workbook.sheetnames == ["Snapshot", "Sales_purchases_ _2026_"]
+    assert workbook.worksheets[1]["A2"].value == 1
+    workbook.close()

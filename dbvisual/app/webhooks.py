@@ -9,8 +9,8 @@ Delivery model
     the changes were committed, so a save never waits for the network and a
     bulk edit cannot start hundreds of threads. The queue is bounded: when it
     is full the notification is dropped and logged. Delivery is best effort:
-    a failed POST is retried ``retries`` times and then given up, and whatever
-    is still queued when the process is killed is lost. :meth:`WebhookService.close`
+    ``retries`` is the total number of attempts; the default is one attempt
+    with no retry. Whatever is still queued when the process is killed is lost. :meth:`WebhookService.close`
     gives pending notifications a few seconds at normal shutdown.
 """
 
