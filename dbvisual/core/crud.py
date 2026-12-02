@@ -210,6 +210,7 @@ def _changed_values(
 
 def _exec_insert(conn: Connection, table: Table, values: dict[str, Any]) -> Any:
     """Insert ``values`` into ``table``; return the primary key when available."""
+    _ensure_writable(table)
     fields = {
         k: v
         for k, v in _typed_values(table, values).items()
@@ -239,6 +240,7 @@ def _exec_update(
     clause (optimistic locking guard) and only the values that differ from it
     are written. If nothing differs, the row is just checked to be unchanged.
     """
+    _ensure_writable(table)
     conditions = [_pk_where(conn, table, pk_values)]
     conditions.extend(_matches(conn, table, expected or {}))
     changed = _changed_values(table, values, expected)
@@ -258,6 +260,7 @@ def _exec_delete(
     conn: Connection, table: Table, pk_values: dict[str, Any], expected=None
 ) -> int:
     """Delete the row identified by ``pk_values``; return affected row count."""
+    _ensure_writable(table)
     stmt = delete(table).where(
         _pk_where(conn, table, pk_values), *_matches(conn, table, expected or {})
     )
@@ -265,6 +268,11 @@ def _exec_delete(
         return len(conn.execute(stmt.returning(*table.primary_key)).all())
     result = conn.execute(stmt)
     return result.rowcount
+
+
+def _ensure_writable(table: Table) -> None:
+    if table.info.get("read_only"):
+        raise ValueError("Database views are read-only.")
 
 
 def insert_record(
