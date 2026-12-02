@@ -5,8 +5,7 @@ Use that entry as the GitHub release notes. Published changelogs contain version
 
 ## [1.2.2.0] – 2026-12-01
 
-**Windows code signing.** DBVisual is applying to the [SignPath Foundation](https://signpath.org/)
-for code signing. The Windows installer for this release is unsigned.
+The Windows installer for this release is unsigned.
 
 - Add persistent Compact/Standard/Large density and System/Light/Dark appearance;
   update open views without losing edits or rerunning notebook cells.

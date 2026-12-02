@@ -38,8 +38,7 @@ include Python and the application.
 | Windows 10 or 11, x64 | File ending in `Windows-x64-Setup.exe` | Double-click the installer, then open **DBVisual** from the Start menu. It installs for your Windows user and supplies the WebView2 runtime offline. |
 | macOS, Apple Silicon (M-series) | File ending in `macOS-arm64.dmg` | Open the disk image, drag DBVisual into Applications and open it from there. |
 
-DBVisual is applying to the [SignPath Foundation](https://signpath.org/) for
-Windows code signing. The Windows installer for 1.2.2.0 is unsigned.
+The Windows installer for 1.2.2.0 is unsigned.
 The Mac application has no Apple notarization. Upgrades retain the per-user
 data directory shown in **Settings**.
 
