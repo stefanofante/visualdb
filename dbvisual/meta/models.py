@@ -46,6 +46,7 @@ connections = Table(
     SAColumn("username", String(255), nullable=True),
     # JSON-encoded dict of extra dialect-specific URL options.
     SAColumn("options", Text, nullable=True),
+    SAColumn("schemas", Text, nullable=False, server_default="[]"),
 )
 
 applications = Table(

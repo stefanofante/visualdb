@@ -344,3 +344,18 @@ async def test_about_copy_diagnostics_confirms(user, monkeypatch):
     user.find(kind=ui.button, content="Copy").click()
     await user.should_see("Diagnostics copied to the clipboard.")
     write.assert_called_once()
+
+
+@pytest.mark.anyio
+async def test_connection_dialog_saves_schema_list(user, user_data):
+    _seed(user_data)
+    await user.open("/connections")
+    user.find("New connection").click()
+    inputs = list(user.find(ui.input).elements)
+    next(e for e in inputs if e.props.get("label") == "Connection name").value = "With schemas"
+    next(e for e in inputs if e.props.get("label") == "Database file").value = str(user_data / "shop.db")
+    next(e for e in user.find(ui.textarea).elements if e.props.get("label", "").startswith("Schemas")).value = "main\n"
+    user.find(kind=ui.button, content="Save").click()
+    await user.should_see("With schemas")
+    saved = next(c for c in app_state.get_state().store.list_connections() if c["name"] == "With schemas")
+    assert saved["schemas"] == ["main"]
