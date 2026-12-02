@@ -29,16 +29,18 @@ run in a separate local process.
 
 ## Install the desktop application
 
-Choose your operating system. The packages include Python and the application.
+Open the [latest release](https://github.com/stefanofante/visualdb/releases/latest)
+and choose the file for your operating system under **Assets**. Both packages
+include Python and the application.
 
-| System | Download | Installation |
+| System | File under Assets | Installation |
 | --- | --- | --- |
-| Windows 10 or 11, x64 | [DBVisual-Windows-x64-Setup.exe](https://github.com/stefanofante/visualdb/releases/latest/download/DBVisual-Windows-x64-Setup.exe) | Double-click the installer, then open **DBVisual** from the Start menu. It installs for your Windows user and supplies the WebView2 runtime offline. |
-| macOS, Apple Silicon (M-series) | [DBVisual-macOS-arm64.dmg](https://github.com/stefanofante/visualdb/releases/latest/download/DBVisual-macOS-arm64.dmg) | Open the disk image, drag **DBVisual** to **Applications**, then open it from there. |
+| Windows 10 or 11, x64 | File ending in `Windows-x64-Setup.exe` | Double-click the installer, then open **DBVisual** from the Start menu. It installs for your Windows user and supplies the WebView2 runtime offline. |
+| macOS, Apple Silicon (M-series) | File ending in `macOS-arm64.dmg` | Open the disk image, drag DBVisual into Applications and open it from there. |
 
-The links download the installers from the [latest published release](https://github.com/stefanofante/visualdb/releases/latest).
-The Windows installer has no publisher signature and the Mac application has no
-Apple notarization. Upgrades retain the per-user data directory shown in **Settings**.
+The Windows installer is unsigned.
+The Mac application has no Apple notarization. Upgrades retain the per-user
+data directory shown in **Settings**.
 
 **From a Git checkout in VS Code**, fetch the tags, select the published release
 tag in the branch picker, then run the download helper from the repository root.
@@ -101,7 +103,7 @@ inspect the proposed table, then **Execute** to create and load it.
 After installation (see below), start the app from the entrypoint:
 
 ```powershell
-python main.py --mode desktop      # default: native desktop window (pywebview)
+python main.py --mode desktop      # default preference: native window when pywebview is available
 python main.py --mode web          # local web app at http://127.0.0.1:8080
 ```
 
@@ -111,6 +113,11 @@ Or via the installed command:
 dbvisual --mode desktop
 dbvisual --mode web --host 127.0.0.1 --port 8080
 ```
+
+Desktop mode chooses a free port unless `--port` is supplied. Web mode defaults to 8080.
+Both modes accept only loopback bind addresses. If pywebview is absent, including a typical
+Linux source installation, startup warns on stderr and falls back to web mode. Use
+`127.0.0.1` or `localhost`; the current Host middleware rejects IPv6 loopback headers.
 
 > **Note on NiceGUI and native mode.** NiceGUI is pinned to `>=3,<4` in `pyproject.toml`:
 > with this series `ui.echart` (charts) and `ui.aggrid` (grids) also render correctly in
@@ -207,7 +214,10 @@ Create, edit, test and remove saved connections (type, host, port, database, use
 driver options such as the SQL Server ODBC driver, passphrase for encrypted files),
 and browse their schema. A failed test says whether the driver is missing, the file
 is not a database of that type or the server refused the connection. A saved
-connection never creates a missing file.
+connection never creates a missing file. Existing SQLite UNC paths are preserved.
+**Schemas** accepts one schema name per line; empty uses the default schema. Selected
+schemas have qualified table names. Reflection includes read-only views, including on DuckDB.
+Existing metadata stores are migrated automatically without losing profiles.
 
 ### Sheet (editable Excel-like grid)
 `ui.aggrid` grid rendered from a saved sheet definition. Only `main_table` columns are
@@ -216,6 +226,12 @@ editable; related columns are read-only. Batch save in a single transaction with
 validation rules, computed (formula) columns, a totals row and **attachment** columns
 (files on disk via the local attachment store, metadata JSON in the cell) are set in
 the sheet's **Definition** editor. Totals are exact for integers and decimals.
+Generated database columns are read-only, and names containing dots remain literal.
+TSV copy follows filters and sorting; empty pasted cells become NULL. Boolean text accepts
+TRUE/FALSE/1/0; invalid integer values are rejected. Formula inputs convert canonical decimal
+text only, preserving codes such as `007`; Decimal formula inputs remain floating-point.
+Optimistic guards cast floats to the column type and omit types without safe equality,
+so a concurrent change confined to an omitted column cannot be detected.
 
 ### Form (single-record data entry)
 Prev/next record navigation with date, time and date-time pickers chosen from the
@@ -236,17 +252,25 @@ original, local and database values and asks which to keep. On a form, **Form
 layout** sets each field’s row and width on a twelve-column grid. **Definition**
 opens the complete definition as JSON, checked before it is saved; the in-app
 Help lists the settings. **Back** and the menu ask before discarding unsaved edits.
+Sheet, form and master-detail page reads, counts and saves run in worker threads with
+controls disabled during the operation. Encrypted DuckDB readers use independent connections
+and cannot interfere with an in-progress save.
 
 ### Report (read-only)
-Build a query or supply read-only SQL. Enter report parameters in text fields,
+Build a query or supply read-only SQL. Custom SQL binds only declared parameters outside
+quoted text; colons in JSON literals, PostgreSQL slices and casts need no manual escaping.
+A trailing comment after a semicolon is accepted, as are VALUES and DuckDB's read-only
+PIVOT, SUMMARIZE and DESCRIBE statements. Enter report parameters in text fields,
 separating multiple values with commas. The report loads up to 50,000 rows by
 default and indicates when the query returned more. Search those rows or group
 them at several levels, with subtotals and groups sorted by caption or subtotal.
 Integer and decimal sums retain their precision.
 
 CSV export and HTML or Excel snapshots use the displayed rows. In the plain
-grid this includes column filters and sort order. Grouped output includes the
-group subtotals. **Analyze** opens charts and statistics of the loaded data.
+grid this includes column filters and sort order. Grouped exports include
+subtotals and preserve columns whose names match internal grouping fields. Excel
+writes timezone-aware dates/times as ISO text with offsets, unsupported values as text,
+and removes illegal text controls. **Analyze** opens charts and statistics of the loaded data.
 
 ### Analyze (live charts and statistics)
 **Analyze** on a sheet or report opens charts, statistics and calculated columns
@@ -332,12 +356,16 @@ local identity email. DBVisual passes it in the session setting `app.current_use
 The email is self-declared and not verified: it separates the views of cooperating
 users and does not authenticate a person. Configure a database role subject to the
 applicable policies (not a superuser, `BYPASSRLS` role or table owner).
+Reports and master-detail do not pass the local RLS identity. Policies that depend on
+`app.current_user_email` can return no rows or fail there; use an RLS-enabled sheet or form
+when the policy requires the declared identity. Configure it only in Settings.
 
 ### AI assistant (optional, off by default)
 Natural-language to read-only SQL for Reports via a chosen LLM provider (Claude / OpenAI /
 Gemini / DeepSeek) with a user API key stored as a secret. Generated SQL is always shown for
 review and validated by `ensure_readonly`; it is never executed automatically. The request
-text and schema names are sent to the provider, never row data.
+text and schema names are sent to the provider, never row data. Anthropic defaults to
+`claude-sonnet-5-5` and Google to `gemini-flash-latest`; OpenAI and DeepSeek defaults are unchanged.
 
 ### Settings page (`/settings`)
 Manage application REST tokens, the AI provider and API key, and the identity
@@ -384,7 +412,9 @@ pytest
 
 Server dialect integration tests (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle) are
 **opt-in** and run only when the matching environment variables point at a real database;
-otherwise they are skipped. See "Integration tests" below.
+otherwise they are skipped. CI supplies PostgreSQL and MySQL services on Ubuntu with
+Python 3.11 and 3.13 and runs `ruff check dbvisual --select E9,F` as well as pytest.
+Windows and macOS jobs retain Python 3.12. See "Integration tests" below.
 
 ---
 
@@ -398,7 +428,7 @@ $env:DBVISUAL_TEST_POSTGRES_URL = "postgresql+psycopg://user:pass@localhost/dbna
 $env:DBVISUAL_TEST_MYSQL_URL    = "mysql+pymysql://user:pass@localhost/dbname"
 $env:DBVISUAL_TEST_MSSQL_URL    = "mssql+pyodbc://user:pass@localhost/db?driver=ODBC+Driver+18+for+SQL+Server"
 $env:DBVISUAL_TEST_ORACLE_URL   = "oracle+oracledb://user:pass@localhost/?service_name=XEPDB1"
-pytest tests/test_integration_dialects.py
+python -m pytest -q tests/test_integration_dialects.py tests/test_server_types.py
 ```
 
 Each test works on a randomly named table that it creates and is the only one it

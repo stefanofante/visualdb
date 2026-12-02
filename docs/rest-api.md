@@ -20,7 +20,9 @@ contents or webhook addresses.
 3. Use `http://127.0.0.1:8080/api/v1/apps/{app_id}` as the base URL.
    Supply the token in the HTTP `Authorization` header as `Bearer <token>`.
    Set `Content-Type: application/json` for requests with a body. Desktop mode
-   selects its own port, so use a fixed web-mode port for scripts.
+   selects its own port unless --port is provided, so use a fixed web-mode port for scripts.
+   Both modes accept only loopback addresses; web mode defaults to port 8080.
+   If pywebview is missing, a desktop launch warns on stderr and starts web mode.
 
 The token grants write access to that application's definitions. Grant it to
 trusted local tools: a report definition runs its query when the report is

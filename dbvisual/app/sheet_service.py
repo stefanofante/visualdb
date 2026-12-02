@@ -178,7 +178,7 @@ def resolve_engine(
         return cached[1], cached[2]
     engine = build_engine(config)
     try:
-        metadata = reflect_schema(engine)
+        metadata = reflect_schema(engine, schemas=connection.get("schemas"))
     except Exception:
         engine.dispose()
         raise
@@ -224,7 +224,7 @@ def build_view(spec: QuerySpec, metadata: MetaData) -> SheetView:
     rows but never edited). Columns coming from related tables are read-only.
     """
     table = get_table(metadata, spec.main_table)
-    pk_cols = set(get_primary_key(metadata, spec.main_table))
+    pk_cols = set() if table.info.get("read_only") else set(get_primary_key(metadata, spec.main_table))
     assigned_keys = set()
     columns: list[SheetColumn] = []
     pk_fields: list[str] = []
@@ -238,7 +238,8 @@ def build_view(spec: QuerySpec, metadata: MetaData) -> SheetView:
                 header=col.alias or col.name,
                 table=col.table,
                 column=col.name,
-                editable=is_main and not is_pk and bool(pk_cols),
+                editable=is_main and not is_pk and bool(pk_cols)
+                and getattr(table.c.get(col.name), "computed", None) is None,
             )
         )
         if is_pk:
@@ -246,6 +247,7 @@ def build_view(spec: QuerySpec, metadata: MetaData) -> SheetView:
             key = table.c[col.name]
             if (
                 key is not table.autoincrement_column
+                and key.computed is None
                 and key.default is None
                 and key.server_default is None
             ):

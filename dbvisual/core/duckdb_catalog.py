@@ -47,25 +47,30 @@ class DuckDecimal(Numeric):
         return None
 
 
-def reflect_duckdb(engine, schema):
+def reflect_duckdb(engine, schema, metadata=None):
     """Return the ``MetaData`` of ``schema`` (default: the current schema)."""
-    metadata = MetaData(schema=schema)
+    if metadata is None:
+        metadata = MetaData()
     scope = "database_name = current_database() AND schema_name = coalesce(:schema, current_schema())"
     columns = text("""
         SELECT c.table_name, c.column_name, c.data_type, c.is_nullable,
-               c.numeric_precision, c.numeric_scale, c.column_default
-        FROM duckdb_columns() AS c JOIN duckdb_tables() AS t USING (database_oid, schema_oid, table_oid)
+               c.numeric_precision, c.numeric_scale, c.column_default, t.is_view
+        FROM duckdb_columns() AS c JOIN (
+            SELECT database_oid, schema_oid, table_oid, internal, false AS is_view FROM duckdb_tables()
+            UNION ALL
+            SELECT database_oid, schema_oid, view_oid AS table_oid, internal, true AS is_view FROM duckdb_views()
+        ) AS t USING (database_oid, schema_oid, table_oid)
         WHERE c.database_name = current_database()
           AND c.schema_name = coalesce(:schema, current_schema()) AND NOT t.internal
         ORDER BY c.table_name, c.column_index
     """)
     with engine.connect() as conn:
         tables = {}
-        for name, field, dtype, nullable, precision, scale, default in conn.execute(
+        for name, field, dtype, nullable, precision, scale, default, is_view in conn.execute(
             columns, {"schema": schema}
         ):
             if name not in tables:
-                tables[name] = Table(name, metadata)
+                tables[name] = Table(name, metadata, schema=schema, info={"read_only": is_view})
             cls = engine.dialect.ischema_names.get(dtype.lower())
             if dtype.startswith("DECIMAL"):
                 sa_type = DuckDecimal(precision, scale)

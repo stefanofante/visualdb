@@ -23,8 +23,8 @@ jobs:
         os: [windows-2022, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
       - name: Install the native ODBC driver manager
@@ -41,3 +41,46 @@ jobs:
           python scripts/browser_acceptance.py --browser chromium
       - name: Check release workflows in Chromium
         run: python scripts/browser_release.py
+
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.13']
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: dbvisual
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: dbvisual
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U dbvisual -d dbvisual"
+          --health-interval 10s --health-timeout 5s --health-retries 10
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: dbvisual
+          MYSQL_USER: dbvisual
+          MYSQL_PASSWORD: test
+          MYSQL_ROOT_PASSWORD: test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -ptest"
+          --health-interval 10s --health-timeout 5s --health-retries 15
+    env:
+      DBVISUAL_TEST_POSTGRES_URL: postgresql+psycopg://dbvisual:test@127.0.0.1:5432/dbvisual
+      DBVISUAL_TEST_MYSQL_URL: mysql+pymysql://dbvisual:test@127.0.0.1:3306/dbvisual
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install test dependencies
+        run: python -m pip install ".[dev,postgresql,mysql]" ruff
+      - name: Test source and server dialects
+        run: python -m pytest -q
+      - name: Check Python errors
+        run: ruff check dbvisual --select E9,F

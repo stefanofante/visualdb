@@ -122,7 +122,7 @@ def forms_page() -> None:
 
 
 @ui.page("/forms/{definition_id}")
-def form_editor(definition_id: int) -> None:
+async def form_editor(definition_id: int) -> None:
     """Open a saved form: navigate records, edit, save and delete."""
     state = get_state()
 
@@ -346,7 +346,7 @@ def form_editor(definition_id: int) -> None:
                 return
             if outcome == "cancelled":
                 return
-            pager.refresh()
+            await pager.refresh()
             if outcome == "saved":
                 ui.notify("Changes saved.", type="positive")
 
@@ -383,7 +383,7 @@ def form_editor(definition_id: int) -> None:
             ).props("flat")
 
         controls.set_visibility(False)
-        pager.refresh()
+        await pager.refresh()
 
 
 # -- helpers ----------------------------------------------------------------

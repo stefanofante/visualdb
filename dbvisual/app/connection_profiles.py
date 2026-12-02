@@ -31,7 +31,7 @@ from dbvisual.app.state import AppState
 
 logger = logging.getLogger("dbvisual.connections")
 
-_ROW_FIELDS = ("name", "host", "port", "database", "username", "options")
+_ROW_FIELDS = ("name", "host", "port", "database", "username", "options", "schemas")
 
 
 class ProfileError(RuntimeError):
@@ -238,6 +238,7 @@ def row_values(data: dict[str, Any]) -> dict[str, Any]:
         "database": data.get("database") or None,
         "username": data.get("username") or None,
         "options": data.get("options") or {},
+        "schemas": data.get("schemas") or [],
     }
 
 

@@ -383,6 +383,7 @@ class SheetGrid:
                 "rowSelection": "multiple",
                 "defaultColDef": {"flex": 1, "minWidth": 100},
                 "stopEditingWhenCellsLoseFocus": True,
+                "suppressFieldDotNotation": True,
                 "pinnedBottomRowData": [],
                 ":getRowId": f"(params) => params.data[{json.dumps(self._ID)}]",
             }
@@ -721,7 +722,7 @@ class SheetGrid:
         rows = await self._shown_rows()
         if rows is None:
             return
-        await ui.clipboard.write(self.to_tsv(rows))
+        ui.clipboard.write(self.to_tsv(rows))
         self._exported("Copied", len(rows))
 
     def to_tsv(self, rows: list[dict[str, Any]] | None = None) -> str:
@@ -757,7 +758,7 @@ class SheetGrid:
             row: dict[str, Any] = {c.field: None for c in self.view.columns}
             for field, value in zip(editable, cells):
                 if field in writable:
-                    row[field] = value
+                    row[field] = value if value != "" else None
             self._new_row(row)
             added += 1
         if added:
