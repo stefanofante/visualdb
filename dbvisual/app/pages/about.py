@@ -107,7 +107,7 @@ def about_page() -> None:
                         ui.label(value).classes("text-sm break-all")
 
             async def copy_report() -> None:
-                await ui.clipboard.write(format_report(facts))
+                ui.clipboard.write(format_report(facts))
                 ui.notify("Diagnostics copied to the clipboard.", type="positive")
 
             with ui.row().classes("gap-2"):

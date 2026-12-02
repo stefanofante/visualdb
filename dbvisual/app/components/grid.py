@@ -721,7 +721,7 @@ class SheetGrid:
         rows = await self._shown_rows()
         if rows is None:
             return
-        await ui.clipboard.write(self.to_tsv(rows))
+        ui.clipboard.write(self.to_tsv(rows))
         self._exported("Copied", len(rows))
 
     def to_tsv(self, rows: list[dict[str, Any]] | None = None) -> str:

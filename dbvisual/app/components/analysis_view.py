@@ -689,7 +689,7 @@ class AnalysisView:
         if fmt == "csv":
             ui.download(rows_csv(frozen).encode("utf-8-sig"), f"{name}.csv")
         elif fmt == "tsv":
-            await ui.clipboard.write(rows_tsv(frozen))
+            ui.clipboard.write(rows_tsv(frozen))
         else:
             writer = write_html if fmt == "html" else write_xlsx
             # Written in a worker thread: a large file must not stop the panel,
