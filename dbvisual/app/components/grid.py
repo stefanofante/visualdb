@@ -383,6 +383,7 @@ class SheetGrid:
                 "rowSelection": "multiple",
                 "defaultColDef": {"flex": 1, "minWidth": 100},
                 "stopEditingWhenCellsLoseFocus": True,
+                "suppressFieldDotNotation": True,
                 "pinnedBottomRowData": [],
                 ":getRowId": f"(params) => params.data[{json.dumps(self._ID)}]",
             }
