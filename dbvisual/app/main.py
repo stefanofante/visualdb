@@ -7,6 +7,8 @@ either desktop (native window) or web (127.0.0.1) mode.
 
 from __future__ import annotations
 
+import importlib.util
+import sys
 from ipaddress import ip_address
 from pathlib import Path
 from typing import Literal
@@ -70,7 +72,7 @@ def _end_analyses() -> None:
 def run(
     mode: Mode = "desktop",
     host: str = "127.0.0.1",
-    port: int = 8080,
+    port: int | None = None,
     reload: bool = False,
 ) -> None:
     """Start the NiceGUI event loop.
@@ -78,8 +80,11 @@ def run(
     * ``desktop`` -> native window via pywebview.
     * ``web``     -> browser UI bound to ``host`` (default 127.0.0.1 only).
     """
-    if mode == "web" and host != "localhost" and not ip_address(host).is_loopback:
-        raise ValueError("DBVisual web mode requires a loopback address.")
+    if host != "localhost" and not ip_address(host).is_loopback:
+        raise ValueError("DBVisual requires a loopback address.")
+    if mode == "desktop" and importlib.util.find_spec("webview") is None:
+        print("pywebview is not installed; starting DBVisual in web mode.", file=sys.stderr)
+        mode = "web"
     bootstrap()
     app.on_shutdown(_flush_webhooks)
     app.on_shutdown(_end_analyses)
@@ -90,4 +95,4 @@ def run(
     if mode == "desktop":
         ui.run(native=True, host=host, port=port, **common)
     else:
-        ui.run(host=host, port=port, show=True, **common)
+        ui.run(host=host, port=port if port is not None else 8080, show=True, **common)
