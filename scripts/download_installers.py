@@ -1,5 +1,6 @@
 """Download the public installer assets matching this checkout into installers/vTAG/."""
 
+import argparse
 import hashlib
 import json
 import tempfile
@@ -10,7 +11,23 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = "stefanofante/visualdb"
-ASSETS = ("DBVisual-Windows-x64-Setup.exe", "DBVisual-macOS-arm64.dmg")
+PLATFORM_FILES = {"windows": "Windows-x64-Setup.exe", "macos": "macOS-arm64.dmg"}
+LEGACY_VERSIONS = {"1.2.0.0", "1.2.1.0", "1.2.2.0"}
+
+
+def installer_name(platform: str, version: str) -> str:
+    return f"DBVisual-{version}-{PLATFORM_FILES[platform]}"
+
+
+def select_installers(version: str, available: set[str]) -> list[str]:
+    names = [installer_name(platform, version) for platform in PLATFORM_FILES]
+    if version in LEGACY_VERSIONS and available.isdisjoint(names):
+        names = [f"DBVisual-{suffix}" for suffix in PLATFORM_FILES.values()]
+    if missing := set(names) - available:
+        raise SystemExit(
+            f"Missing installers in release v{version}: {', '.join(sorted(missing))}"
+        )
+    return names
 
 
 def download_asset(asset: dict, destination: Path) -> None:
@@ -38,9 +55,19 @@ def download_asset(asset: dict, destination: Path) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--print-name",
+        choices=PLATFORM_FILES,
+        help="Print the filename for a new build without downloading.",
+    )
+    args = parser.parse_args()
     with (ROOT / "pyproject.toml").open("rb") as stream:
-        version = tomllib.load(stream)["project"]["version"]
-    tag = "v" + version.replace("rc", "-rc.")
+        version = tomllib.load(stream)["project"]["version"].replace("rc", "-rc.")
+    if args.print_name:
+        print(installer_name(args.print_name, version))
+        return
+    tag = "v" + version
     api = f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{tag}"
     try:
         with urlopen(api, timeout=30) as response:
@@ -52,11 +79,10 @@ def main() -> None:
             ) from error
         raise
     assets = {a["name"]: a for a in release["assets"]}
-    if any(name not in assets for name in ASSETS):
-        raise SystemExit(f"Both desktop installers are required in release {tag}.")
+    names = select_installers(version, set(assets))
     folder = ROOT / "installers" / tag
     folder.mkdir(parents=True, exist_ok=True)
-    for name in ASSETS:
+    for name in names:
         print(f"Downloading or verifying {name} ...", flush=True)
         download_asset(assets[name], folder / name)
         print(folder / name)

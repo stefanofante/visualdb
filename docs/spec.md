@@ -735,6 +735,9 @@ status. A saved analysis reopens on current data. See [live analysis](live-analy
 
 ### Packaging
 
+- Both desktop installer filenames include the four-part release version and,
+  for a release candidate, its `-rc.N` suffix. Windows upgrades keep the same
+  application ID and installed executable name.
 - `docs/packaging.md` documents the PyInstaller build (entrypoint `main.py`), the required
   **hidden imports** (DB drivers, `duckdb`, `keyring`, `cryptography`, `openpyxl`, AI modules) and
   the installed-product acceptance checks.

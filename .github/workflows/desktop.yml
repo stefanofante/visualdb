@@ -17,11 +17,11 @@ jobs:
           - os: windows-2022
             architecture: x64
             browser: chromium
-            artifact: DBVisual-Windows-x64-Setup.exe
+            platform: windows
           - os: macos-15
             architecture: arm64
             browser: webkit
-            artifact: DBVisual-macOS-arm64.dmg
+            platform: macos
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -29,6 +29,13 @@ jobs:
         with:
           python-version: '3.12'
           architecture: ${{ matrix.architecture }}
+      - name: Set installer filename
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          printf 'INSTALLER_NAME=' >> "$GITHUB_ENV"
+          python scripts/download_installers.py --print-name "$PLATFORM" >> "$GITHUB_ENV"
       - name: Install the native ODBC driver manager
         if: runner.os == 'macOS'
         run: brew install unixodbc
@@ -61,12 +68,12 @@ jobs:
           mkdir build/dmg
           ditto dist/DBVisual.app build/dmg/DBVisual.app
           ln -s /Applications build/dmg/Applications
-          hdiutil create -volname DBVisual -srcfolder build/dmg -format UDZO dist/DBVisual-macOS-arm64.dmg
-          hdiutil verify dist/DBVisual-macOS-arm64.dmg
+          hdiutil create -volname DBVisual -srcfolder build/dmg -format UDZO "dist/$INSTALLER_NAME"
+          hdiutil verify "dist/$INSTALLER_NAME"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: dist/${{ matrix.artifact }}
+          name: ${{ env.INSTALLER_NAME }}
+          path: dist/${{ env.INSTALLER_NAME }}
           if-no-files-found: error
 
   publish:
