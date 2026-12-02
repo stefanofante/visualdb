@@ -2,6 +2,7 @@
 
 import importlib.util
 import sys
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -12,7 +13,9 @@ from dbvisual.app import cli, main
 @pytest.fixture
 def launched(monkeypatch):
     monkeypatch.setattr(main, "bootstrap", Mock())
-    monkeypatch.setattr(main.app, "on_shutdown", Mock())
+    monkeypatch.setattr(main, "app", SimpleNamespace(
+        on_shutdown=Mock(), user_middleware=[], add_middleware=Mock()
+    ))
     launch = Mock()
     monkeypatch.setattr(main.ui, "run", launch)
     original = importlib.util.find_spec
