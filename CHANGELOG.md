@@ -6,6 +6,17 @@ replace its planned status with the release date before tagging.
 
 ## [1.2.4.0] – 2026-12-03
 
+### Desktop downloads
+
+Choose **DBVisual** for general database work or **DBVisual ACUSTICA** for a ready-to-use acoustic calculation database with 26 forms and 28 reports. Each package installs the complete desktop application.
+
+| Package | Windows x64 | macOS Apple Silicon |
+| --- | --- | --- |
+| **DBVisual · standard** | [Download installer (.exe)](https://github.com/stefanofante/visualdb/releases/download/v1.2.4.0/DBVisual-1.2.4.0-Windows-x64-Setup.exe) | [Download disk image (.dmg)](https://github.com/stefanofante/visualdb/releases/download/v1.2.4.0/DBVisual-1.2.4.0-macOS-arm64.dmg) |
+| **DBVisual ACUSTICA · acoustic database included** | [Download installer (.exe)](https://github.com/stefanofante/visualdb/releases/download/v1.2.4.0/DBVisual-ACUSTICA-1.2.4.0-Windows-x64-Setup.exe) | [Download disk image (.dmg)](https://github.com/stefanofante/visualdb/releases/download/v1.2.4.0/DBVisual-ACUSTICA-1.2.4.0-macOS-arm64.dmg) |
+
+### Changes
+
 - Add offline English, Italian, French, German, Spanish and Portuguese interfaces
   and Help, with persistent System/explicit language selection. Detect the primary
   desktop UI or browser language; unsupported primary languages fall directly to
