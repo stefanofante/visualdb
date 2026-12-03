@@ -28,11 +28,7 @@ def check_layout(base_url: str, browser_name: str) -> None:
         for width, height in [(360, 640), (785, 548), (1366, 768)]:
             page.set_viewport_size({"width": width, "height": height})
             page.goto(base_url + "/schema")
-            expect(
-                page.get_by_role("combobox").or_(
-                    page.get_by_role("link", name="Add a connection to open a database")
-                )
-            ).to_be_visible()
+            expect(page.get_by_role("combobox", name="Open database", exact=True)).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
             page.goto(base_url + "/help")
