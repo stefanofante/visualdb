@@ -36,6 +36,8 @@ Threads
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import asyncio
 import logging
 import secrets
@@ -100,27 +102,24 @@ def open_saved_source(state: AppState, binding: dict[str, Any] | None):
     Raises ``LookupError`` with the reason when it cannot be opened.
     """
     if not binding:
-        raise LookupError(
-            "This notebook has no input yet. Open it from a sheet or a report "
-            "with Open in notebook."
-        )
+        raise LookupError(tr("notebook_runtime.11ab7f108ddb"))
     definition = state.store.get_definition(binding["definition_id"])
     if definition is None or definition["kind"] != binding["kind"]:
         raise LookupError(
-            f"The {binding['kind']} this notebook reads no longer exists."
+            tr("notebook_runtime.0c272a74352a", binding_kind=binding["kind"])
         )
     try:
         if definition["kind"] == "report":
             report = ReportSpec.from_json(definition["queryspec_json"])
             connection = state.store.get_connection(report.connection_id)
             if connection is None:
-                raise LookupError("The connection of the report is not available.")
+                raise LookupError(tr("notebook_runtime.9e333111a339"))
             engine, metadata = resolve_saved_engine(connection, state.secrets)
             return ReportSource(definition, engine, metadata, report)
         sheet = SheetSpec.from_json(definition["queryspec_json"])
         connection = state.store.get_connection(sheet.connection_id)
         if connection is None:
-            raise LookupError("The connection of the sheet is not available.")
+            raise LookupError(tr("notebook_runtime.408c1555f32c"))
         _identity, settings = open_identity(connection, sheet.rls)
         engine, metadata = resolve_saved_engine(
             connection, state.secrets, session_settings=settings
@@ -233,7 +232,7 @@ class NotebookRuntime:
             self._unsubscribe()
             self._unsubscribe = None
         if self._session is not None and self._owns_session:
-            self._session.end("The notebook was closed.")
+            self._session.end(tr("notebook_runtime.a8e263377930"))
         self._session = None
 
     async def _input(self) -> AnalysisSession:
@@ -252,7 +251,9 @@ class NotebookRuntime:
         if session.snapshot is None:
             await session.refresh()
         if session.snapshot is None:
-            raise LookupError(session.stale_reason or "The data could not be read.")
+            raise LookupError(
+                session.stale_reason or tr("notebook_runtime.36f7254f37e0")
+            )
         return session
 
     @property
@@ -267,10 +268,10 @@ class NotebookRuntime:
             return f"{what}{live}"
         binding = self.notebook.source
         if not binding:
-            return "No input: open this notebook from a sheet or report."
+            return tr("notebook_runtime.889c2be36892")
         definition = self.app_state.store.get_definition(binding["definition_id"])
         if definition is None:
-            return f"The {binding['kind']} this notebook reads no longer exists."
+            return tr("notebook_runtime.0c272a74352a", binding_kind=binding["kind"])
         return f"{binding['kind'].capitalize()} “{definition['name']}” (read when a cell asks)"
 
     def _on_input(self, session: AnalysisSession) -> None:
@@ -568,24 +569,27 @@ class NotebookRuntime:
     def _call_from_kernel(self, name: str, args: dict[str, Any]) -> Any:
         loop = self._loop
         if loop is None or loop.is_closed():
-            raise RuntimeError("DBVisual is closing.")
+            raise RuntimeError(tr("notebook_runtime.dbvisual_is_closing_417dd2"))
         future = asyncio.run_coroutine_threadsafe(self._bridge(name, args), loop)
         try:
             return future.result(timeout=CALL_TIMEOUT)
         except TimeoutError:
             future.cancel()
-            raise RuntimeError("DBVisual did not answer in time.") from None
+            raise RuntimeError(
+                tr("notebook_runtime.dbvisual_did_not_answer_in_time_4ba448")
+            ) from None
 
     async def _bridge(self, name: str, args: dict[str, Any]) -> Any:
         current = self._current
         if self.closed or current is None or args.get("_run") != current.id:
             raise RuntimeError(
-                "This run was interrupted or replaced, so its request is ignored."
+                tr("notebook_runtime.this_run_was_interrupted_or_replaced_so_d4b7ff")
             )
         if get_identity() != self.identity:
             raise RuntimeError(
-                "The local identity changed after this notebook was opened. "
-                "Reopen the notebook."
+                tr(
+                    "notebook_runtime.the_local_identity_changed_after_this_notebook_046e73"
+                )
             )
         try:
             if name == "fields":
@@ -598,7 +602,9 @@ class NotebookRuntime:
                 return await self._apply(args)
         except (LookupError, WriteError) as exc:
             raise RuntimeError(str(exc)) from exc
-        raise RuntimeError(f"Unknown request: {name}")
+        raise RuntimeError(
+            tr("notebook_runtime.unknown_request_name_6f7658", name=name)
+        )
 
     async def _fields(self) -> list[dict[str, Any]]:
         session = await self._input()
@@ -700,15 +706,17 @@ class NotebookRuntime:
         if proposal is None:
             raise LookupError("DBVisual is closing.")
         if not proposal.operations:
-            return (
-                f"Nothing to write to “{proposal.table}”: all "
-                f"{proposal.unchanged:,} rows are already stored."
+            return tr(
+                "notebook_runtime.b86ad9522f1c",
+                proposal_table=proposal.table,
+                proposal_unchanged=proposal.unchanged,
             )
         self.proposals.append(proposal)
         self._emit("proposals")
-        return (
-            f"Waiting for your review in DBVisual: {proposal.summary} "
-            f"in “{proposal.table}”. Nothing is written until you confirm."
+        return tr(
+            "notebook_runtime.e3bad6ce8877",
+            proposal_summary=proposal.summary,
+            proposal_table=proposal.table,
         )
 
     # -- the reviewed write -------------------------------------------------------------
@@ -721,9 +729,9 @@ class NotebookRuntime:
         """Write a reviewed proposal; return an error text, or ``None`` when saved."""
         proposal = next((p for p in self.proposals if p.id == proposal_id), None)
         if proposal is None:
-            return "This proposal is no longer available. Run the cell again."
+            return tr("notebook_runtime.951a86887740")
         if get_identity() != self.identity:
-            return "The local identity changed. Reopen the notebook."
+            return tr("identity.0f08a55af357")
         try:
             session = await self._input()
             await run.io_bound(commit, session.source.engine, proposal)

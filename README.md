@@ -233,12 +233,40 @@ text only, preserving codes such as `007`; Decimal formula inputs remain floatin
 Optimistic guards cast floats to the column type and omit types without safe equality,
 so a concurrent change confined to an omitted column cannot be detected.
 
-### Form (single-record data entry)
+### Forms and visual design
 Prev/next record navigation with date, time and date-time pickers chosen from the
 column type. Transactional save with optimistic locking. Input types, **available
 values** (label != value), defaults, per-field validation, cross-field submit rules,
 conditional form rules and attachment fields are set in the form's **Definition**
 editor.
+
+Open **Form → New form**, choose a connection and query fields, then select
+**Record editor** or **Results and dashboard**. Save and open the form, then
+choose **Edit layout**. Drag fields onto the page, place them side
+by side, drag the bottom-right handle to resize, and edit their labels. Add titled
+sections to group fields. Arrow keys move the selected element; Shift+Left/Right
+resizes it. Labelled movement and width buttons provide the same operations.
+
+Result forms combine **Filter**, **Summary**, **Detail table** and **Chart** blocks.
+Choose saved sheets/reports as sources and saved analyses for formulas and charts.
+Link filters to particular blocks, or leave their targets empty to affect all.
+Each block identifies its source, aggregation and filtered row count. **Show source
+rows** and chart-point details explain the contributing records. Blocks use all
+loaded source rows after the form's filters, independently of another editor's page
+or selection. The designer exposes a source row limit (50,000 by default); a limit
+reached is shown as a partial result. Date filters accept ISO `YYYY-MM-DD` text.
+
+**Preview** lets you try the form without changing records. **Save layout** stores
+only the definition and checks for concurrent changes. **Cancel** retains the
+previous definition. Existing record forms retain their field configuration,
+validation, rules and optimistic record-save review. Narrow windows stack elements
+in the author's reading order.
+
+Try **Database → Open database → Open demo database → Sales, costs and margins → Open form: Sales and margins**.
+Choose a period and sales area to compare revenue, production cost and gross margin,
+margin by product and sales detail. These blocks reuse the existing commercial
+formulas. The example is an ordinary saved form under **DBVisual Demo**: use
+**Edit layout** to modify it. Reopening Sample database preserves personal changes.
 
 ### Editing and form layout
 
@@ -248,8 +276,8 @@ answer. Required prompts delay retrieval until filled. **Apply filters** starts 
 first page. Change the page size before applying. Sheets search, total, copy and
 export the loaded page. A table without a primary key has a bounded preview.
 **Save** previews the transaction. If a record changed, the editor shows the
-original, local and database values and asks which to keep. On a form, **Form
-layout** sets each field’s row and width on a twelve-column grid. **Definition**
+original, local and database values and asks which to keep. On a form, **Edit
+layout** opens the visual designer on a twelve-column grid. **Definition**
 opens the complete definition as JSON, checked before it is saved; the in-app
 Help lists the settings. **Back** and the menu ask before discarding unsaved edits.
 Sheet, form and master-detail page reads, counts and saves run in worker threads with
@@ -291,7 +319,7 @@ and clipboard text contain the table. HTML and Excel also record the scope,
 filters, sort order, preview status and statistics.
 
 ### Sample database
-**Sample database**, the last entry of the side menu, copies `DBVisual_Demo.sqlite` into your
+**Database → Open database → Open demo database** copies `DBVisual_Demo.sqlite` into your
 data folder on first use, registers it and lists editable examples,
 each with **Open analysis** or **Open notebook**, and **Open data**: measured T20 with replicate error bars,
 predicted reverberation time of a room with editable formulas (the numbers of a
@@ -368,6 +396,27 @@ text and schema names are sent to the provider, never row data. Anthropic defaul
 `claude-sonnet-5-5` and Google to `gemini-flash-latest`; OpenAI and DeepSeek defaults are unchanged.
 
 ### Settings page (`/settings`)
+
+**Language** offers **System**, **English**, **Italiano**, **Français**, **Deutsch**,
+**Español** and **Português**. Each language keeps its own name. System shows the
+detected language and is the default for new and existing settings files without
+a language choice. Desktop uses the primary Windows/macOS UI language, independently
+of regional number/date formats. Web mode uses the browser's primary language.
+Regional tags use their base language (`de-CH` → Deutsch, `pt-BR` → Português).
+An unsupported or unavailable primary language uses English immediately; Japanese
+followed by Italian therefore uses English. Explicit saved choices take precedence.
+
+Changes apply immediately to mounted pages and detached charts. Open databases,
+drafts, selection, filters and notebook kernels/outputs stay in place; changing
+language alone reads no database rows and executes no cells. The local catalogs
+and translated Help work offline. Real identifiers, data, formulas, Python/SQL and
+user-authored content remain unchanged. Numbers and ISO dates/times retain DBVisual's
+fixed conventions; CSV interpretation and export still follow the explicit options.
+The installer and GitHub Wiki remain in English.
+
+Validate catalogs with `python scripts/check_translations.py`. Run
+`python scripts/browser_designer_localization.py` after installing Playwright and
+Chromium to exercise design, sample calculations and live language changes.
 Manage application REST tokens, the AI provider and API key, and the identity
 email used for PostgreSQL row-level security. **General** sets the preferred
 startup mode and shows the user data folder.
@@ -467,7 +516,7 @@ point, slice, bar or histogram bin to inspect its input rows and exclusions. **S
 settings** remains separate. Resize the divider to compare data and analysis; at
 800 × 600 both stay visible, and phone layouts offer Data/Analysis controls.
 
-**Sample database → Sales, costs and margins** opens editable sales, revenue by
+**Database → Open database → Open demo database → Sales, costs and margins** opens editable sales, revenue by
 sales area, gross margin by product, and purchases by supplier area. January starts
 with EUR 300 North and EUR 200 South. Costs attributed to sales and purchase spending
 are separate. The **Discount impact** Python notebook explores the extra units needed

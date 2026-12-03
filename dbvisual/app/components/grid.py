@@ -17,6 +17,8 @@ called; always go through ``self._ID`` / ``self._ERR`` / ``self._NEW``.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import csv
 import io
 import json
@@ -335,7 +337,7 @@ class SheetGrid:
         ui.add_head_html(_STYLE)
         with ui.row().classes("dbv-grid-tools w-full items-center gap-2"):
             self._search = (
-                ui.input(placeholder="Search...")
+                ui.input(placeholder=tr("grid.search_6d7a30"))
                 .props("dense clearable")
                 .classes("w-64")
             )
@@ -369,10 +371,10 @@ class SheetGrid:
                 )
             groupable = {c.field: c.header for c in self.view.columns}
             self._group = (
-                ui.select(groupable, label="Group by", multiple=True)
+                ui.select(groupable, label=tr("grid.group_by_8f0d8d"), multiple=True)
                 .props("dense outlined")
                 .classes("w-56")
-                .tooltip("Sorts the rows so equal values sit together")
+                .tooltip(tr("grid.sorts_the_rows_so_equal_values_sit_1df5ae"))
             )
             self._group.on_value_change(lambda e: self._apply_grouping(e.value or []))
 
@@ -476,7 +478,7 @@ class SheetGrid:
         selected = await self.grid.get_selected_rows()
         ids = {r[self._ID] for r in selected if self._ID in r}
         if not ids:
-            ui.notify("No row selected.", type="warning")
+            ui.notify(tr("grid.no_row_selected_7b2076"), type="warning")
             return
         for rid in ids:
             if rid in self._existing_ids:
@@ -502,7 +504,7 @@ class SheetGrid:
 
         selected = await self.grid.get_selected_rows()
         if len(selected) != 1:
-            ui.notify("Select exactly one row.", type="warning")
+            ui.notify(tr("grid.select_exactly_one_row_4f64a2"), type="warning")
             return
         row = self._by_id.get(selected[0].get(self._ID))
         if row is None:
@@ -514,7 +516,9 @@ class SheetGrid:
         key = record_key(self.view, row) if row[self._ID] in self._existing_ids else ""
 
         with ui.dialog() as dialog, ui.card().classes("w-[520px] gap-2"):
-            selector = ui.select(choices, value=choices[0], label="Attachment field")
+            selector = ui.select(
+                choices, value=choices[0], label=tr("grid.attachment_field_a94cfd")
+            )
             listing = ui.column().classes("w-full gap-1")
 
             def render() -> None:
@@ -531,20 +535,20 @@ class SheetGrid:
                                 icon="download", on_click=lambda m=meta: _download(m)
                             ).props(
                                 f'flat dense aria-label="Download {meta["filename"]}"'
-                            ).tooltip("Download")
+                            ).tooltip(tr("form_field.download_a479c9"))
                             ui.button(
                                 icon="delete", on_click=lambda m=meta: _remove(m)
                             ).props(
                                 "flat dense color=negative size=sm "
                                 f'aria-label="Remove {meta["filename"]}"'
-                            ).tooltip("Remove (applied on save)")
+                            ).tooltip(tr("form_field.remove_applied_on_save_04f4c6"))
 
             def _download(meta: dict[str, Any]) -> None:
                 try:
                     content = self._attachments.read(key, meta["id"])
                 except (OSError, ValueError):
                     ui.notify(
-                        "This file is no longer in the attachments folder.",
+                        tr("form_field.this_file_is_no_longer_in_the_df7324"),
                         type="warning",
                     )
                     return
@@ -574,7 +578,9 @@ class SheetGrid:
             render()
             ui.upload(on_upload=_on_upload, auto_upload=True).classes("w-full")
             selector.on_value_change(lambda _: render())
-            ui.button("Close", on_click=dialog.close).props("flat")
+            ui.button(tr("analysis_view.close_bbfa77"), on_click=dialog.close).props(
+                "flat"
+            )
         dialog.open()
 
     def collect_changes(
@@ -691,7 +697,9 @@ class SheetGrid:
                 timeout=10, method="filtered_sorted"
             )
         except TimeoutError:
-            ui.notify("The grid did not answer. Try again.", type="warning")
+            ui.notify(
+                tr("grid.the_grid_did_not_answer_try_again_4e9952"), type="warning"
+            )
             return None
         return [
             self._by_id[r[self._ID]] for r in shown if r.get(self._ID) in self._by_id
@@ -768,21 +776,25 @@ class SheetGrid:
 
     def _paste_dialog(self) -> None:
         with ui.dialog() as dialog, ui.card().classes("w-[560px] gap-3"):
-            ui.label("Paste from Excel (TSV)").classes("text-lg font-semibold")
-            ui.label(
-                "Paste the cells copied from Excel. With a header row, columns are "
-                "matched by name; otherwise editable columns are filled in order. "
-                "New rows are inserted on save."
-            ).classes("text-sm text-gray-500")
-            area = ui.textarea(placeholder="col1\tcol2\t...").classes("w-full h-40")
-            header = ui.checkbox("First row is a header", value=True)
+            ui.label(tr("grid.paste_from_excel_tsv_89eaa9")).classes(
+                "text-lg font-semibold"
+            )
+            ui.label(tr("grid.paste_the_cells_copied_from_excel_with_8c2f61")).classes(
+                "text-sm text-gray-500"
+            )
+            area = ui.textarea(placeholder=tr("grid.col1_col2_aba6e1")).classes(
+                "w-full h-40"
+            )
+            header = ui.checkbox(tr("grid.first_row_is_a_header_2f0a21"), value=True)
 
             def do_import() -> None:
                 n = self.import_tsv(area.value or "", has_header=header.value)
                 dialog.close()
-                ui.notify(f"Added {n} rows.", type="positive")
+                ui.notify(tr("grid.added_n_rows_cc94ab", n=n), type="positive")
 
             with ui.row().classes("w-full justify-end gap-2"):
-                ui.button("Import", on_click=do_import).props("color=primary")
-                ui.button("Cancel", on_click=dialog.close).props("flat")
+                ui.button(tr("grid.import_d6fbc9"), on_click=do_import).props(
+                    "color=primary"
+                )
+                ui.button(tr("common.cancel"), on_click=dialog.close).props("flat")
         dialog.open()

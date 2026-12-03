@@ -4,6 +4,24 @@ Before creating a tag, give its changes their published version and release date
 Use that entry as the GitHub release notes. Record development changes under the next version;
 replace its planned status with the release date before tagging.
 
+## [1.2.4.0] – 2026-12-03
+
+- Add offline English, Italian, French, German, Spanish and Portuguese interfaces
+  and Help, with persistent System/explicit language selection. Detect the primary
+  desktop UI or browser language; unsupported primary languages fall directly to
+  English. Update mounted windows without discarding edits, reading rows or rerunning
+  notebook cells. Keep numeric, date/time and explicit CSV conventions unchanged.
+- Add a visual form designer with drag, keyboard movement, resizing, sections,
+  source-linked filters, summaries, detail tables and saved charts. Preserve legacy
+  forms, record-save review and concurrent definition checks. Share read-only preview
+  and final rendering, show source rows and partial-result limits, and supply an
+  editable Sales and margins form through Sample database.
+- Check catalog keys and named parameters in CI and add reproducible Chromium
+  acceptance coverage for forms, numerical source agreement and live language changes.
+
+- Open the personal demo copy from Database → Open database.
+- Translate complete Help paragraphs and align command names with the interface.
+
 ## [1.2.3.0] – 2026-12-02
 
 The Windows installer is unsigned. Both installer filenames now include the release version.
@@ -345,6 +363,7 @@ The Windows installer for this release is unsigned.
   builder, editable sheets, forms, master-detail editing, reports, schema tools,
   saved views, snapshots, webhooks and optional AI assistance.
 
+[1.2.4.0]: https://github.com/stefanofante/visualdb/compare/v1.2.3.0...v1.2.4.0
 [1.2.3.0]: https://github.com/stefanofante/visualdb/compare/v1.2.2.0...v1.2.3.0
 [1.2.2.0]: https://github.com/stefanofante/visualdb/compare/v1.2.1.0...v1.2.2.0
 [1.2.1.0]: https://github.com/stefanofante/visualdb/compare/v1.2.0.0...v1.2.1.0

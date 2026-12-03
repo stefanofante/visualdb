@@ -1,5 +1,10 @@
 """Inspect plotted values and their exact source-result rows."""
 
+from dbvisual.i18n import join_text
+
+from dbvisual.i18n import t as tr
+
+
 from nicegui import ui
 
 from dbvisual.app.analysis.charts import field_name
@@ -56,17 +61,31 @@ def show_point(
     rows = contributor_rows(revision, lineage)
     valid = sum(row["Contribution"] == "Included" for row in rows)
     with ui.dialog() as dialog, ui.card().classes("w-[1100px] max-w-full gap-2"):
-        ui.label("Chart value details").classes("text-lg font-semibold")
+        ui.label(tr("chart_details.chart_value_details_5047bf")).classes(
+            "text-lg font-semibold"
+        )
         ui.label(source or plot.context[0]).classes("text-sm")
         ui.label(
-            " · ".join(
-                f"{key} = {value}"
-                for key, value in point.items()
-                if key in ("series", "x", "y", "share", "bin", "count")
+            join_text(
+                " · ",
+                (
+                    f"{key} = {value}"
+                    for key, value in point.items()
+                    if key in ("series", "x", "y", "share", "bin", "count")
+                ),
             )
         ).classes("font-semibold")
         ui.label(
-            f"{lineage['operation']}({lineage['field']}) · Category = {field_name(analysis.chart.x, analysis)} · {valid} valid contribution(s) of {len(rows)} rows"
+            tr(
+                "chart_details.lineage_operation_lineage_field_category_field_name_6c629c",
+                lineage_operation=lineage["operation"],
+                lineage_field=lineage["field"],
+                field_name_analysis_chart_x_analysis=field_name(
+                    analysis.chart.x, analysis
+                ),
+                valid=valid,
+                len_rows=len(rows),
+            )
         ).classes("text-sm")
         for formula in analysis.formulas:
             ui.label(
@@ -88,14 +107,17 @@ def show_point(
                 for field in revision.fields
             }
             ui.label(
-                "Column totals: "
-                + " · ".join(
-                    f"{f} = {v}"
-                    for f, v in sums.items()
-                    if any(
-                        formula.name == f and formula.unit != "%"
-                        for formula in analysis.formulas
-                    )
+                tr("chart_details.773975b3db25")
+                + join_text(
+                    " · ",
+                    (
+                        f"{f} = {v}"
+                        for f, v in sums.items()
+                        if any(
+                            formula.name == f and formula.unit != "%"
+                            for formula in analysis.formulas
+                        )
+                    ),
                 )
             ).classes("text-sm")
             import ast
@@ -110,7 +132,12 @@ def show_point(
                     ):
                         value = evaluate(formula.expression, sums, missing=True)
                         ui.label(
-                            f"{formula.name} over column sums = {value} {formula.unit}"
+                            tr(
+                                "chart_details.formula_name_over_column_sums_value_formula_746208",
+                                formula_name=formula.name,
+                                value=value,
+                                formula_unit=formula.unit,
+                            )
                         ).classes("text-sm")
                 except (SyntaxError, FormulaError):
                     pass
@@ -130,40 +157,54 @@ def show_point(
                 if key in wanted
             ]
             ui.label(
-                f"Input result rows · read revision {source_input['revision']} · {source_input['description']}"
+                tr(
+                    "chart_details.input_result_rows_read_revision_source_input_5e3899",
+                    source_input_revision=source_input["revision"],
+                    source_input_description=source_input["description"],
+                )
             ).classes("text-sm")
             data_table(linked)
         if locate and revision.stable_keys:
             for index in lineage["indexes"]:
                 key = revision.keys[index]
                 ui.button(
-                    f"Locate {key} in source", on_click=lambda key=key: locate(key)
+                    tr("chart_details.locate_key_in_source_e8b62d", key=key),
+                    on_click=lambda key=key: locate(key),
                 ).props("flat size=sm")
         ui.label(
-            f"Displayed revision {revision.generation} · {revision.describe()}"
+            tr(
+                "chart_details.displayed_revision_revision_generation_revision_describ_c35faf",
+                revision_generation=revision.generation,
+                revision_describe=revision.describe(),
+            )
         ).classes("text-xs")
         if on_settings:
             ui.button(
-                "Series settings", on_click=lambda: on_settings(point_index)
+                tr("analysis_view.series_settings_758634"),
+                on_click=lambda: on_settings(point_index),
             ).props("outline size=sm")
-        ui.button("Close", on_click=dialog.close).props("flat")
+        ui.button(tr("analysis_view.close_bbfa77"), on_click=dialog.close).props("flat")
     dialog.open()
 
 
 def show_data(plot, revision, analysis, *, source="", locate=None):
     with ui.dialog() as dialog, ui.card().classes("w-[1100px] max-w-full gap-2"):
-        ui.label("Chart data").classes("text-lg font-semibold")
+        ui.label(tr("chart_details.chart_data_bb5c1b")).classes("text-lg font-semibold")
         for line in plot.context:
             ui.label(line).classes("text-sm")
         data_table(plot.table)
         for index, row in enumerate(plot.table):
             ui.button(
-                f"Details: {row.get('series')} · {row.get('x', row.get('bin'))}",
+                tr(
+                    "chart_details.details_row_get_series_row_get_x_b5bdd2",
+                    row_get_series=row.get("series"),
+                    row_get_x_row_get_bin=row.get("x", row.get("bin")),
+                ),
                 on_click=lambda index=index: show_point(
                     plot, revision, analysis, index, source=source, locate=locate
                 ),
             ).props("flat size=sm")
-        ui.button("Close", on_click=dialog.close).props("flat")
+        ui.button(tr("analysis_view.close_bbfa77"), on_click=dialog.close).props("flat")
     dialog.open()
 
 

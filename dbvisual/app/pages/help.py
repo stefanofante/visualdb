@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+from dbvisual.i18n import HelpHTML
+
 from collections.abc import Callable
 
 from nicegui import ui
@@ -156,8 +159,7 @@ If you opened <code>/help</code> directly, it takes you to Connections.</p>
 </ol>
 <h3 id="sample">Try the sample database</h3>
 <ol>
-  <li>Open the side menu and choose <strong>Sample database</strong>, its last
-  entry.
+  <li>Choose <strong>Database → Open database → Open demo database</strong>.
   The first time, DBVisual copies <code>DBVisual_Demo.sqlite</code> into your data
   folder and saves a connection named <strong>DBVisual Demo</strong>. No internet
   connection is needed.</li>
@@ -511,8 +513,33 @@ read-only. If someone else changed a row, the save is refused. Review the origin
 </section>
 
 <section id="form-editor">
-<h2>Forms (single-record data entry)</h2>
-<p>Route <code>/forms</code>. One record at a time with navigation.</p>
+<h2>Forms and visual layouts</h2>
+<p>Choose <strong>New form</strong>, a connection and query fields, and a purpose:
+<strong>Record editor</strong> or <strong>Results and dashboard</strong>. Open the
+saved form and select <strong>Edit layout</strong>.</p>
+<h3>Visual form designer</h3>
+<p>Drag an available field onto the page, or click it to add it. Select a block
+to edit its label and properties. Drag blocks next to each other; drag their
+bottom-right handle to resize. Arrow keys move the selected block; Shift with
+Left or Right changes its width. The equivalent Move and Wider/Narrower buttons
+work without dragging. Sections group related fields under a title.</p>
+<p>Add Filter, Summary, Detail table or Chart blocks. Choose a saved sheet or
+report as the data source and an existing saved analysis for formulas and charts.
+Each block displays its source, field, aggregation and row scope. Link each
+filter to its target blocks; an empty target list applies it to all blocks.
+Dates use ISO order. Source parameter binds are optional; ordinary filters
+operate on the loaded source snapshot. The source limit defaults to 50,000 rows;
+if reached, every affected block visibly reports a partial result.</p>
+<p><strong>Show source rows</strong> explains a summary; clicking a chart point
+shows its contributing and excluded records. The detail table displays the same
+filtered snapshot. <strong>Preview</strong> lets you try the form without changing records. <strong>Save layout</strong> saves only the definition and checks for
+concurrent changes. <strong>Cancel</strong> leaves the previous layout intact.
+Narrow windows stack blocks in the author's reading order.</p>
+<p>Try <strong>Database → Open database → Open demo database → Sales, costs and margins → Open form: Sales and
+margins</strong>. Select period start, period end and sales area. Revenue,
+production cost, gross margin, margin by product and sales detail use the same
+sales and the existing revenue and margin formulas. This is a normal saved form
+under DBVisual Demo: open Edit layout to adapt it.</p>
 <h3>List page</h3>
 <ul>
   <li><span class="hlp-btn">New form</span>, then per form
@@ -527,8 +554,8 @@ read-only. If someone else changed a row, the save is refused. Review the origin
   <span class="hlp-btn">Delete</span> opens the review for deleting the current
   record. Choose <strong>Save changes</strong> to confirm or <strong>Keep editing</strong>
   to return to the form.</li>
-  <li><strong>Form layout</strong> sets the row and width of each field. Fields
-  on the same row can share up to 12 columns and stack vertically in a narrow window.</li>
+  <li><strong>Edit layout</strong> opens the visual designer. Fields on the same
+  row can share up to 12 columns and stack vertically in a narrow window.</li>
   <li>Use <a href="#query-filters">filters and page controls</a> to choose the records
   to work with. The record counter shows your position within the loaded page.</li>
   <li><span class="hlp-btn">Webhook</span> - configure webhooks.</li>
@@ -894,6 +921,14 @@ remain floating-point; exact financial totals use the totals and aggregate funct
 </section>
 
 <section id="settings">
+<p><strong>Language</strong> offers System, English, Italiano, Français, Deutsch,
+Español and Português. System shows the detected language. Desktop uses the
+primary operating-system UI language; web mode uses the browser's primary
+language. Regional variants use the base language. Unsupported or undetectable
+primary languages use English immediately, even when a secondary preference is
+supported. A saved explicit choice takes precedence. Changes apply immediately
+to open windows without discarding edits or executing notebook cells. Help is
+available offline. Numbers, ISO dates, times and CSV options do not change.</p>
 <h2>Settings</h2>
 <h3 id="rest-api">Local REST API</h3>
 <p>Choose an <strong>Application</strong> and click <strong>Issue or rotate token</strong>.
@@ -1099,15 +1134,15 @@ def _toolbar(on_back: Callable[[], None]) -> None:
         "w-full shrink-0 flex-nowrap items-center justify-between gap-2 bg-primary "
         "px-4 text-white h-14"
     ):
-        ui.label("DBVisual Help").classes("text-xl font-bold")
+        ui.label(tr("help.dbvisual_help_5a654b")).classes("text-xl font-bold")
         ui.link(
-            "Online user guide",
+            tr("help.online_user_guide_b81fe4"),
             "https://github.com/stefanofante/visualdb/wiki",
             new_tab=True,
         ).classes("text-white underline")
-        ui.button("Back to app", icon="arrow_back", on_click=on_back).props(
-            "outline no-caps color=white"
-        )
+        ui.button(
+            tr("help.back_to_app_8a68b2"), icon="arrow_back", on_click=on_back
+        ).props("outline no-caps color=white")
 
 
 def help_dialog() -> ui.dialog:
@@ -1139,8 +1174,10 @@ def help_page(embedded: bool = False) -> None:
             _toolbar(lambda: ui.navigate.to("/connections"))
     layout = "hlp" if embedded else "hlp standalone"
     ui.html(
-        f'<div class="{layout}"><div class="hlp-shell">'
-        f'<aside class="hlp-sidebar">{_NAV}</aside>'
-        f'<details class="hlp-mobile-index"><summary>Guide topics</summary>{_NAV}</details>'
-        f"{_CONTENT}</div></div>"
+        HelpHTML(
+            f'<div class="{layout}"><div class="hlp-shell">'
+            f'<aside class="hlp-sidebar">{_NAV}</aside>'
+            f'<details class="hlp-mobile-index"><summary>Guide topics</summary>{_NAV}</details>'
+            f"{_CONTENT}</div></div>"
+        )
     ).classes("w-full")

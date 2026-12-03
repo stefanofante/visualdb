@@ -31,6 +31,8 @@ AI DDL
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import csv
 import io
 from collections.abc import Callable, Iterator
@@ -93,7 +95,12 @@ def rows_from_csv(
     for line, row in enumerate(data[1:], 2):
         if len(row) != len(header):
             raise ValueError(
-                f"CSV row {line} has {len(row)} fields; expected {len(header)}."
+                tr(
+                    "schema_service.csv_row_line_has_len_row_fields_4566b8",
+                    line=line,
+                    len_row=len(row),
+                    len_header=len(header),
+                )
             )
     return header, data[1:]
 
@@ -101,7 +108,7 @@ def rows_from_csv(
 def _header(first: list[str]) -> list[str]:
     header = [name.strip() or f"col{i + 1}" for i, name in enumerate(first)]
     if not header or len(set(header)) != len(header):
-        raise ValueError("CSV column names must be unique.")
+        raise ValueError(tr("schema_service.csv_column_names_must_be_unique_e86224"))
     return header
 
 
@@ -180,7 +187,7 @@ def _analyze(
     stream = records()
     first = next(stream, None)
     if first is None:
-        raise ValueError("CSV is empty.")
+        raise ValueError(tr("schema_service.csv_is_empty_936641"))
     header = _header(first[1])
     width = len(header)
     possible: list[set[str]] = [
@@ -197,7 +204,14 @@ def _analyze(
     row_count = 0
     for line, row in stream:
         if len(row) != width:
-            raise ValueError(f"CSV row {line} has {len(row)} fields; expected {width}.")
+            raise ValueError(
+                tr(
+                    "schema_service.csv_row_line_has_len_row_fields_3e60e4",
+                    line=line,
+                    len_row=len(row),
+                    width=width,
+                )
+            )
         row_count += 1
         if len(sample) < _SAMPLE_ROWS:
             sample.append(list(row))
@@ -376,8 +390,10 @@ def csv_create_table_ddl(
     if primary_key is not None:
         if primary_key not in plan.key_candidates:
             raise ValueError(
-                f"Column {primary_key!r} cannot be the primary key: its values, as "
-                "they would be stored, are empty or repeated."
+                tr(
+                    "schema_service.column_primary_key_r_cannot_be_the_292451",
+                    primary_key=primary_key,
+                )
             )
         column = columns[plan.header.index(primary_key)]
         column.primary_key = True
@@ -438,7 +454,14 @@ def insert_csv_rows(
         if line == 1:
             continue  # header
         if len(row) != width:
-            raise ValueError(f"CSV row {line} has {len(row)} fields; expected {width}.")
+            raise ValueError(
+                tr(
+                    "schema_service.csv_row_line_has_len_row_fields_3e60e4",
+                    line=line,
+                    len_row=len(row),
+                    width=width,
+                )
+            )
         try:
             batch.append(
                 {
@@ -452,7 +475,14 @@ def insert_csv_rows(
                 try:
                     to_value(value)
                 except ValueError as exc:
-                    raise ValueError(f"CSV row {line}, column {name!r}: {exc}") from exc
+                    raise ValueError(
+                        tr(
+                            "schema_service.csv_row_line_column_name_r_exc_ffaa38",
+                            line=line,
+                            name=name,
+                            exc=exc,
+                        )
+                    ) from exc
             raise
         if len(batch) >= _IMPORT_BATCH:
             flush()
@@ -567,7 +597,9 @@ def ensure_create_table(sql: str, dialect: str | None = None) -> None:
     try:
         trees = sqlglot.parse(sql, read=_SQLGLOT_DIALECT.get(dialect or "", dialect))
     except SqlglotError as exc:
-        raise ValueError("The assistant's answer is not valid SQL.") from exc
+        raise ValueError(
+            tr("schema_service.the_assistant_s_answer_is_not_valid_0312c7")
+        ) from exc
     tree = trees[0] if len(trees) == 1 else None
     if (
         not isinstance(tree, exp.Create)
@@ -575,8 +607,7 @@ def ensure_create_table(sql: str, dialect: str | None = None) -> None:
         or tree.find(exp.Select, exp.Insert, exp.Delete, exp.Update, exp.Drop)
     ):
         raise ValueError(
-            "The assistant did not return a single CREATE TABLE statement. "
-            "Rephrase the description and try again."
+            tr("schema_service.the_assistant_did_not_return_a_single_666bd2")
         )
 
 

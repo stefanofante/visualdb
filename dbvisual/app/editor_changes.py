@@ -1,5 +1,8 @@
 """Review and reconcile record edits while retaining the transaction's version guards."""
 
+from dbvisual.i18n import t as tr
+
+
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -33,7 +36,11 @@ def read_conflicts(engine: Engine, operations: list[Operation]) -> list[RowConfl
                 continue
             keys = op.pk_values or {}
             if set(keys) != {c.key for c in op.table.primary_key} or not keys:
-                raise ValueError("Resolving a conflict requires the complete key.")
+                raise ValueError(
+                    tr(
+                        "editor_changes.resolving_a_conflict_requires_the_complete_key_ba1132"
+                    )
+                )
             columns = [op.table.c[name] for name in op.expected] or list(
                 op.table.primary_key
             )

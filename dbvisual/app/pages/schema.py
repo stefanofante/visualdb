@@ -8,6 +8,10 @@ separate from the report read-only guard.
 
 from __future__ import annotations
 
+from dbvisual.i18n import join_text
+
+from dbvisual.i18n import t as tr
+
 import atexit
 import shutil
 import tempfile
@@ -87,18 +91,29 @@ def _review_and_execute(
     to stop a long load, which rolls back like any other failed load.
     """
     with ui.dialog() as dialog, ui.card().classes("w-[620px] gap-3"):
-        ui.label("Review and execute").classes("text-lg font-semibold")
+        ui.label(tr("schema.review_and_execute_db72f3")).classes(
+            "text-lg font-semibold"
+        )
         if destructive:
             ui.label(
-                "DESTRUCTIVE operation: irreversible loss of data/structure."
+                tr(
+                    "schema.destructive_operation_irreversible_loss_of_data_structu_9b3ecd"
+                )
             ).classes("text-red-600 font-semibold")
         ui.code(sql, language="sql").classes("w-full")
-        confirm = ui.checkbox("I confirm I have read the SQL") if destructive else None
+        confirm = (
+            ui.checkbox(tr("schema.i_confirm_i_have_read_the_sql_a33c68"))
+            if destructive
+            else None
+        )
 
         async def execute() -> None:
             if destructive and not (confirm and confirm.value):
                 ui.notify(
-                    "Confirmation required for a destructive operation.", type="warning"
+                    tr(
+                        "schema.confirmation_required_for_a_destructive_operation_e89f08"
+                    ),
+                    type="warning",
                 )
                 return
             execute_btn.disable()
@@ -114,7 +129,10 @@ def _review_and_execute(
             except DDLError as exc:
                 kept = getattr(exc, "object_kept", False)
                 if cancel is not None and cancel.cancelled and not kept:
-                    ui.notify("Cancelled. Nothing was created.", type="warning")
+                    ui.notify(
+                        tr("schema.cancelled_nothing_was_created_b654e3"),
+                        type="warning",
+                    )
                 else:
                     ui.notify(
                         str(exc),
@@ -141,10 +159,14 @@ def _review_and_execute(
             busy = ui.spinner(size="sm")
             busy.set_visibility(False)
             stop_btn = ui.button(
-                "Stop", icon="stop", on_click=lambda: cancel and cancel.cancel()
+                tr("schema.stop_9e2534"),
+                icon="stop",
+                on_click=lambda: cancel and cancel.cancel(),
             ).props("outline color=negative")
             stop_btn.set_visibility(False)
-            close_btn = ui.button("Cancel", on_click=dialog.close).props("flat")
+            close_btn = ui.button(tr("common.cancel"), on_click=dialog.close).props(
+                "flat"
+            )
             label = "Execute (confirm)" if destructive else "Execute"
             execute_btn = ui.button(label, on_click=execute).props(
                 "color=negative" if destructive else "color=primary"
@@ -153,7 +175,7 @@ def _review_and_execute(
 
 
 @ui.page("/schema")
-def schema_page(connection_id: int = 0) -> None:
+def schema_page(connection_id: int = 0, demo: bool = False) -> None:
     """The Database tab: pick a connection, browse and edit its schema."""
     state = get_state()
     conns = state.store.list_connections()
@@ -170,39 +192,47 @@ def schema_page(connection_id: int = 0) -> None:
         )
     )
 
+    demo_option = -1
+
+    def database_options():
+        return {
+            **{c["id"]: c["name"] for c in conns},
+            demo_option: tr("database.open_demo"),
+        }
+
     with frame(active="/schema"):
-        ui.label("Database (schema)").classes("text-2xl font-bold")
-        ui.label(
-            "The DDL is always shown and requires explicit confirmation; destructive "
-            "operations require a double confirmation. A user with DDL privileges is needed."
-        ).classes("text-sm text-gray-500")
+        ui.label(tr("schema.database_schema_942d48")).classes("text-2xl font-bold")
+        ui.label(tr("schema.the_ddl_is_always_shown_and_requires_54d868")).classes(
+            "text-sm text-gray-500"
+        )
 
         # Which database is open is always stated here; the same control
         # opens another one, and Close closes this one.
         with ui.row().classes("w-full items-end gap-2 flex-wrap"):
             conn_select = (
                 ui.select(
-                    {c["id"]: c["name"] for c in conns},
-                    label="Open database",
+                    database_options(),
+                    label=tr("connections.open_database_7051b8"),
                     value=selected_id,
                 )
                 .props('outlined options-dense behavior="menu"')
                 .classes("w-96 max-w-full")
-                .tooltip("The database shown below. Choose another to open it instead.")
+                .tooltip(tr("schema.the_database_shown_below_choose_another_to_844038"))
             )
             close_button = ui.button(
-                "Close", icon="close", on_click=lambda: close_database()
+                tr("analysis_view.close_bbfa77"),
+                icon="close",
+                on_click=lambda: close_database(),
             ).props("outline")
             ui.button(
-                "Open another database",
+                tr("schema.open_another_database_2fc078"),
                 icon="folder_open",
                 on_click=lambda: ui.navigate.to("/connections?new=1"),
-            ).props("flat").tooltip(
-                "Add a database file or a server that is not in the list"
-            )
+            ).props("flat").tooltip(tr("schema.add_a_database_file_or_a_server_b67b4a"))
         if not conns:
-            conn_select.set_visibility(False)
-            ui.link("Add a connection to open a database", "/connections")
+            ui.link(
+                tr("schema.add_a_connection_to_open_a_database_8120e1"), "/connections"
+            )
         body = ui.column().classes("w-full gap-3")
         ctx: dict[str, Any] = {}
         opened: dict[str, int | None] = {"id": None}
@@ -224,10 +254,11 @@ def schema_page(connection_id: int = 0) -> None:
                 ctx.clear()
                 if conns:
                     with body:
-                        ui.label("No database is open.").classes("text-lg")
+                        ui.label(tr("schema.no_database_is_open_6b4843")).classes(
+                            "text-lg"
+                        )
                         ui.label(
-                            "Choose one under Open database. To work on a file or a "
-                            "server that is not in the list, use Open another database."
+                            tr("schema.choose_one_under_open_database_to_work_12a861")
                         ).classes("text-sm text-gray-600")
                 return
             conn = state.store.get_connection(int(cid))
@@ -241,7 +272,9 @@ def schema_page(connection_id: int = 0) -> None:
                 tables = list_tables(metadata)
             except Exception as exc:
                 with body:
-                    ui.label(f"Schema error: {exc}").classes("text-red-600")
+                    ui.label(tr("schema.schema_error_exc_9689d1", exc=exc)).classes(
+                        "text-red-600"
+                    )
                 return
             ctx.update(
                 engine=engine,
@@ -262,22 +295,22 @@ def schema_page(connection_id: int = 0) -> None:
             with body:
                 with ui.row().classes("gap-2"):
                     ui.button(
-                        "Create table",
+                        tr("schema.create_table_7d090c"),
                         icon="add_box",
                         on_click=lambda: _create_table_dialog(refresh),
                     ).props("color=primary")
                     ui.button(
-                        "Import CSV",
+                        tr("schema.import_csv_eeec98"),
                         icon="upload_file",
                         on_click=lambda: _import_csv_dialog(refresh),
                     ).props("outline")
                     ui.button(
-                        "Relationship diagram",
+                        tr("schema.relationship_diagram_686662"),
                         icon="account_tree",
                         on_click=lambda: _diagram_dialog(),
                     ).props("outline")
                 if not tables:
-                    ui.label("No tables.").classes("text-gray-500")
+                    ui.label(tr("schema.no_tables_24a979")).classes("text-gray-500")
                 for table in tables:
                     columns = get_columns(metadata, table)
                     fks = detect_foreign_keys(metadata, table)
@@ -288,17 +321,29 @@ def schema_page(connection_id: int = 0) -> None:
                             {"connection_id": ctx["conn"]["id"], "table": table}
                         )
                         ui.button(
-                            "View data",
+                            tr("schema.view_data_9a8de9"),
                             icon="grid_on",
                             on_click=lambda url=url: ui.navigate.to(url),
                         ).props("color=primary")
                         ui.aggrid(
                             {
                                 "columnDefs": [
-                                    {"headerName": "Column", "field": "name"},
-                                    {"headerName": "Type", "field": "type"},
-                                    {"headerName": "Nullable", "field": "nullable"},
-                                    {"headerName": "PK", "field": "pk"},
+                                    {
+                                        "headerName": tr("connections.column_65ba00"),
+                                        "field": "name",
+                                    },
+                                    {
+                                        "headerName": tr("analysis_view.type_3deb74"),
+                                        "field": "type",
+                                    },
+                                    {
+                                        "headerName": tr("connections.nullable_1804c9"),
+                                        "field": "nullable",
+                                    },
+                                    {
+                                        "headerName": tr("connections.pk_e14e74"),
+                                        "field": "pk",
+                                    },
                                 ],
                                 "rowData": [
                                     {
@@ -313,37 +358,44 @@ def schema_page(connection_id: int = 0) -> None:
                         ).classes("h-48")
                         for fk in fks:
                             ui.label(
-                                f"FK: {fk.local_col} → {fk.remote_table}.{fk.remote_col}"
+                                tr(
+                                    "schema.fk_fk_local_col_fk_remote_table_a2150f",
+                                    fk_local_col=fk.local_col,
+                                    fk_remote_table=fk.remote_table,
+                                    fk_remote_col=fk.remote_col,
+                                )
                             ).classes("text-sm font-mono")
                         with ui.row().classes("gap-2"):
                             ui.button(
-                                "Add column",
+                                tr("schema.add_column_e77ea6"),
                                 icon="add",
                                 on_click=lambda t=table: _add_column_dialog(t, refresh),
                             ).props("flat size=sm")
                             ui.button(
-                                "Delete column",
+                                tr("schema.delete_column_a79f24"),
                                 icon="remove",
                                 on_click=lambda t=table, cols=columns: (
                                     _drop_column_dialog(t, cols, refresh)
                                 ),
                             ).props("flat size=sm color=negative")
                             ui.button(
-                                "Export CSV",
+                                tr("reports.export_csv_5755f9"),
                                 icon="download",
                                 on_click=lambda t=table: _export_csv(t, False),
                             ).props("flat size=sm").tooltip(
-                                "Values exactly as stored, for re-import or other tools"
+                                tr(
+                                    "schema.values_exactly_as_stored_for_re_import_2ff715"
+                                )
                             )
                             ui.button(
-                                "Export for spreadsheet",
+                                tr("schema.export_for_spreadsheet_e8763a"),
                                 icon="table_view",
                                 on_click=lambda t=table: _export_csv(t, True),
                             ).props("flat size=sm").tooltip(
-                                "Text that Excel would run as a formula is escaped"
+                                tr("schema.text_that_excel_would_run_as_a_4c7c2b")
                             )
                             ui.button(
-                                "Delete table",
+                                tr("schema.delete_table_f62d29"),
                                 icon="delete",
                                 on_click=lambda t=table: _drop_table(t, refresh),
                             ).props("flat size=sm color=negative")
@@ -353,18 +405,22 @@ def schema_page(connection_id: int = 0) -> None:
         def _create_table_dialog(on_done: Callable[[], None]) -> None:
             engine, dialect = ctx["engine"], ctx["dialect"]
             with ui.dialog() as dlg, ui.card().classes("w-[680px] gap-2"):
-                ui.label("Create table").classes("text-lg font-semibold")
-                name = ui.input("Table name").classes("w-full")
+                ui.label(tr("schema.create_table_7d090c")).classes(
+                    "text-lg font-semibold"
+                )
+                name = ui.input(tr("schema.table_name_92db13")).classes("w-full")
                 rows_box = ui.column().classes("w-full gap-1")
                 col_rows: list[dict[str, Any]] = []
 
                 def add_row(cname: str = "", ctype: str = "text") -> None:
                     with rows_box:
                         with ui.row().classes("items-center gap-2") as row:
-                            n = ui.input("Column", value=cname).classes("w-40")
+                            n = ui.input(
+                                tr("connections.column_65ba00"), value=cname
+                            ).classes("w-40")
                             t = ui.select(logical_types(), value=ctype).classes("w-32")
-                            pk = ui.checkbox("PK")
-                            nn = ui.checkbox("NOT NULL")
+                            pk = ui.checkbox(tr("connections.pk_e14e74"))
+                            nn = ui.checkbox(tr("schema.not_null_bb783b"))
                             entry = {"n": n, "t": t, "pk": pk, "nn": nn, "row": row}
                             ui.button(
                                 icon="close", on_click=lambda e=entry: _remove(e)
@@ -376,9 +432,11 @@ def schema_page(connection_id: int = 0) -> None:
                     col_rows.remove(entry)
 
                 add_row("id", "integer")
-                ui.button("Add column", icon="add", on_click=lambda: add_row()).props(
-                    "flat size=sm"
-                )
+                ui.button(
+                    tr("schema.add_column_e77ea6"),
+                    icon="add",
+                    on_click=lambda: add_row(),
+                ).props("flat size=sm")
 
                 def compose_and_review() -> None:
                     specs = [
@@ -393,7 +451,8 @@ def schema_page(connection_id: int = 0) -> None:
                     ]
                     if not name.value or not specs:
                         ui.notify(
-                            "Name and at least one column are required.", type="warning"
+                            tr("schema.name_and_at_least_one_column_are_b2b8b5"),
+                            type="warning",
                         )
                         return
                     sql = compose_create_table(dialect, TableSpec(name.value, specs))
@@ -402,15 +461,15 @@ def schema_page(connection_id: int = 0) -> None:
 
                 with ui.row().classes("w-full justify-between"):
                     ui.button(
-                        "Generate with AI",
+                        tr("reports.generate_with_ai_d517b5"),
                         icon="auto_awesome",
                         on_click=lambda: _ai_ddl(name, on_done, dlg),
                     ).props("outline")
                     with ui.row().classes("gap-2"):
-                        ui.button("Review DDL", on_click=compose_and_review).props(
-                            "color=primary"
-                        )
-                        ui.button("Cancel", on_click=dlg.close).props("flat")
+                        ui.button(
+                            tr("schema.review_ddl_d27125"), on_click=compose_and_review
+                        ).props("color=primary")
+                        ui.button(tr("common.cancel"), on_click=dlg.close).props("flat")
             dlg.open()
 
         def _ai_ddl(name_input: Any, on_done: Callable[[], None], parent: Any) -> None:
@@ -418,19 +477,20 @@ def schema_page(connection_id: int = 0) -> None:
             key = get_api_key(state.secrets, cfg.provider)
             if not cfg.enabled or not key:
                 ui.notify(
-                    "AI assistant disabled or without API key (Settings).",
+                    tr("schema.ai_assistant_disabled_or_without_api_key_e65b29"),
                     type="warning",
                 )
                 return
             with ui.dialog() as dlg, ui.card().classes("w-[560px] gap-2"):
-                ui.label("Generate DDL with AI").classes("text-lg font-semibold")
+                ui.label(tr("schema.generate_ddl_with_ai_cf111f")).classes(
+                    "text-lg font-semibold"
+                )
                 ui.label(
-                    "Sent to the chosen cloud provider: your description, plus the "
-                    "names of this database's tables and of their primary-key "
-                    "columns (so the new table can reference them). No row data "
-                    "is sent. Only a single CREATE TABLE is accepted back."
+                    tr("schema.sent_to_the_chosen_cloud_provider_your_7c0b77")
                 ).classes("text-xs text-amber-700")
-                prompt = ui.textarea("Describe the table").classes("w-full")
+                prompt = ui.textarea(tr("schema.describe_the_table_eb92d7")).classes(
+                    "w-full"
+                )
 
                 async def go() -> None:
                     engine, metadata = ctx["engine"], ctx["metadata"]
@@ -457,7 +517,9 @@ def schema_page(connection_id: int = 0) -> None:
                         ui.notify(str(exc), type="warning")
                         return
                     except Exception as exc:
-                        ui.notify(f"AI error: {exc}", type="negative")
+                        ui.notify(
+                            tr("schema.ai_error_exc_a78004", exc=exc), type="negative"
+                        )
                         return
                     finally:
                         waiting.set_visibility(False)
@@ -468,17 +530,21 @@ def schema_page(connection_id: int = 0) -> None:
                 with ui.row().classes("w-full items-center justify-end gap-2"):
                     waiting = ui.spinner(size="sm")
                     waiting.set_visibility(False)
-                    ui.button("Cancel", on_click=dlg.close).props("flat")
-                    ui.button("Generate", on_click=go).props("color=primary")
+                    ui.button(tr("common.cancel"), on_click=dlg.close).props("flat")
+                    ui.button(tr("ui.generate_fc45f9"), on_click=go).props(
+                        "color=primary"
+                    )
             dlg.open()
 
         def _add_column_dialog(table: str, on_done: Callable[[], None]) -> None:
             engine, dialect = ctx["engine"], ctx["dialect"]
             with ui.dialog() as dlg, ui.card().classes("w-[480px] gap-2"):
-                ui.label(f"Add column — {table}").classes("text-lg font-semibold")
-                cname = ui.input("Column name").classes("w-full")
+                ui.label(tr("schema.add_column_table_29cc3b", table=table)).classes(
+                    "text-lg font-semibold"
+                )
+                cname = ui.input(tr("schema.column_name_becd6d")).classes("w-full")
                 ctype = ui.select(logical_types(), value="text").classes("w-full")
-                nn = ui.checkbox("NOT NULL")
+                nn = ui.checkbox(tr("schema.not_null_bb783b"))
 
                 def go() -> None:
                     if not cname.value:
@@ -492,17 +558,21 @@ def schema_page(connection_id: int = 0) -> None:
                     _review_and_execute(engine, sql, destructive=False, on_done=on_done)
 
                 with ui.row().classes("w-full justify-end gap-2"):
-                    ui.button("Review DDL", on_click=go).props("color=primary")
-                    ui.button("Cancel", on_click=dlg.close).props("flat")
+                    ui.button(tr("schema.review_ddl_d27125"), on_click=go).props(
+                        "color=primary"
+                    )
+                    ui.button(tr("common.cancel"), on_click=dlg.close).props("flat")
             dlg.open()
 
         def _drop_column_dialog(table: str, columns: Any, on_done) -> None:
             engine, dialect = ctx["engine"], ctx["dialect"]
             with ui.dialog() as dlg, ui.card().classes("w-[420px] gap-2"):
-                ui.label(f"Delete column — {table}").classes("text-lg font-semibold")
-                col = ui.select([c.name for c in columns], label="Column").classes(
-                    "w-full"
+                ui.label(tr("schema.delete_column_table_00a8cf", table=table)).classes(
+                    "text-lg font-semibold"
                 )
+                col = ui.select(
+                    [c.name for c in columns], label=tr("connections.column_65ba00")
+                ).classes("w-full")
 
                 def go() -> None:
                     if not col.value:
@@ -512,8 +582,10 @@ def schema_page(connection_id: int = 0) -> None:
                     _review_and_execute(engine, sql, destructive=True, on_done=on_done)
 
                 with ui.row().classes("w-full justify-end gap-2"):
-                    ui.button("Review DDL", on_click=go).props("color=negative")
-                    ui.button("Cancel", on_click=dlg.close).props("flat")
+                    ui.button(tr("schema.review_ddl_d27125"), on_click=go).props(
+                        "color=negative"
+                    )
+                    ui.button(tr("common.cancel"), on_click=dlg.close).props("flat")
             dlg.open()
 
         def _drop_table(table: str, on_done) -> None:
@@ -531,10 +603,10 @@ def schema_page(connection_id: int = 0) -> None:
             with ui.dialog().props("persistent") as progress, ui.card():
                 with ui.row().classes("items-center gap-3"):
                     ui.spinner(size="sm")
-                    ui.label(f"Exporting {table}…")
-                ui.button("Stop", icon="stop", on_click=token.cancel).props(
-                    "outline color=negative"
-                )
+                    ui.label(tr("schema.exporting_table_c53902", table=table))
+                ui.button(
+                    tr("schema.stop_9e2534"), icon="stop", on_click=token.cancel
+                ).props("outline color=negative")
             progress.open()
             try:
                 count = await run.io_bound(
@@ -548,10 +620,12 @@ def schema_page(connection_id: int = 0) -> None:
                     )
                 )
             except Cancelled:
-                ui.notify("Export cancelled.", type="warning")
+                ui.notify(tr("schema.export_cancelled_8016ab"), type="warning")
                 return
             except Exception as exc:
-                ui.notify(f"Export failed: {exc}", type="negative")
+                ui.notify(
+                    tr("schema.export_failed_exc_dd928b", exc=exc), type="negative"
+                )
                 return
             finally:
                 progress.close()
@@ -559,7 +633,9 @@ def schema_page(connection_id: int = 0) -> None:
             if count is None:  # application shutting down
                 return
             ui.download(target, f"{table}.csv")
-            ui.notify(f"{count:,} rows exported.", type="positive")
+            ui.notify(
+                tr("schema.count_rows_exported_b15359", count=count), type="positive"
+            )
 
         def _format_controls(
             start: CsvFormat, on_change=None
@@ -574,18 +650,22 @@ def schema_page(connection_id: int = 0) -> None:
                     "delimiter": ui.select(
                         csv_format.DELIMITERS,
                         value=start.delimiter,
-                        label="Column delimiter",
+                        label=tr("schema.column_delimiter_99ca74"),
                     ),
                     "decimal": ui.select(
                         csv_format.DECIMALS,
                         value=start.decimal,
-                        label="Decimal separator",
+                        label=tr("schema.decimal_separator_f2ea84"),
                     ),
                     "date": ui.select(
-                        csv_format.DATES, value=start.date, label="Dates"
+                        csv_format.DATES,
+                        value=start.date,
+                        label=tr("schema.dates_842b7b"),
                     ),
                     "time": ui.select(
-                        csv_format.TIMES, value=start.time, label="Times"
+                        csv_format.TIMES,
+                        value=start.time,
+                        label=tr("schema.times_4b0f91"),
                     ),
                 }
             for name, select in selects.items():
@@ -611,15 +691,12 @@ def schema_page(connection_id: int = 0) -> None:
             """The format of an exported file; the application's own by default."""
             with ui.dialog() as dialog, ui.card().classes("w-[560px] max-w-full gap-2"):
                 ui.label(
-                    f"Export {table}"
-                    + (" for a spreadsheet" if for_spreadsheet else "")
+                    tr("schema.57014ff3d31a", table=table)
+                    + (tr("schema.29c26c67953e") if for_spreadsheet else "")
                 ).classes("text-lg font-semibold")
-                ui.label(
-                    "The file is written in DBVisual's own format unless you choose "
-                    "another: comma between columns, point as decimal separator, "
-                    "dates as 2026-12-31. Choose the format of the program that "
-                    "will read the file."
-                ).classes("text-sm text-gray-600")
+                ui.label(tr("schema.the_file_is_written_in_dbvisual_s_0c2f38")).classes(
+                    "text-sm text-gray-600"
+                )
                 chosen = _format_controls(csv_format.DEFAULT)
                 problem = (
                     ui.label("").props('role="alert"').classes("text-sm text-red-700")
@@ -632,12 +709,12 @@ def schema_page(connection_id: int = 0) -> None:
                         problem.set_text(str(exc))
 
                 with ui.row().classes("w-full justify-end gap-2"):
-                    ui.button("Cancel", on_click=lambda: dialog.submit(None)).props(
-                        "flat"
-                    )
-                    ui.button("Export", icon="download", on_click=accept).props(
-                        "color=primary"
-                    )
+                    ui.button(
+                        tr("common.cancel"), on_click=lambda: dialog.submit(None)
+                    ).props("flat")
+                    ui.button(
+                        tr("schema.export_f3e4fa"), icon="download", on_click=accept
+                    ).props("color=primary")
             answer = await dialog
             dialog.delete()
             return answer
@@ -646,14 +723,13 @@ def schema_page(connection_id: int = 0) -> None:
             engine, dialect = ctx["engine"], ctx["dialect"]
             no_key = "No key (browse only)"
             with ui.dialog() as dlg, ui.card().classes("w-[860px] max-w-full gap-2"):
-                ui.label("Import CSV").classes("text-lg font-semibold")
-                ui.label(
-                    "Creates a new table from a UTF-8 CSV with a header row. Each "
-                    "column gets the type all its values can be read as: whole "
-                    "number, decimal number, date, time, otherwise text. Check the "
-                    "preview before you continue."
-                ).classes("text-sm text-gray-600")
-                tname = ui.input("New table name").classes("w-full")
+                ui.label(tr("schema.import_csv_eeec98")).classes(
+                    "text-lg font-semibold"
+                )
+                ui.label(tr("schema.creates_a_new_table_from_a_utf_ad2ae2")).classes(
+                    "text-sm text-gray-600"
+                )
+                tname = ui.input(tr("schema.new_table_name_088ad7")).classes("w-full")
                 holder: dict[str, str] = {}
                 plans: dict[str, Any] = {}  # the current analysis of the uploaded text
                 generation = 0
@@ -713,12 +789,11 @@ def schema_page(connection_id: int = 0) -> None:
                         else (candidates[0] if candidates else no_key),
                     )
                     key_note.set_text(
-                        f"{plan.row_count:,} rows. "
+                        tr("schema.ed3c4944ef3d", plan_row_count=plan.row_count)
                         + (
-                            "Pick the column that identifies a row."
+                            tr("schema.47ba72e590f4")
                             if candidates
-                            else "No column has a distinct value on every row, so "
-                            "the table can be browsed but not edited in a sheet."
+                            else tr("schema.8269c219f2a6")
                         )
                     )
                     preview.clear()
@@ -737,15 +812,21 @@ def schema_page(connection_id: int = 0) -> None:
                                 {
                                     "name": line["name"],
                                     "type": csv_format.TYPE_LABELS[line["type"]],
-                                    "written": " | ".join(
-                                        raw or "(empty)"
-                                        for raw, _value in line["values"]
+                                    "written": join_text(
+                                        " | ",
+                                        (
+                                            raw or "(empty)"
+                                            for raw, _value in line["values"]
+                                        ),
                                     ),
-                                    "read": " | ".join(
-                                        "(empty)"
-                                        if value is None
-                                        else csv_format.app_text(value)
-                                        for _raw, value in line["values"]
+                                    "read": join_text(
+                                        " | ",
+                                        (
+                                            "(empty)"
+                                            if value is None
+                                            else csv_format.app_text(value)
+                                            for _raw, value in line["values"]
+                                        ),
                                     ),
                                 }
                                 for line in plan.preview()
@@ -765,7 +846,10 @@ def schema_page(connection_id: int = 0) -> None:
                     except UnicodeError:
                         if upload_ticket != upload_generation:
                             return
-                        ui.notify("Use a UTF-8 encoded CSV file.", type="warning")
+                        ui.notify(
+                            tr("schema.use_a_utf_8_encoded_csv_file_bc4a53"),
+                            type="warning",
+                        )
                         return
                     if upload_ticket != upload_generation:
                         return
@@ -777,13 +861,17 @@ def schema_page(connection_id: int = 0) -> None:
                     await analyse()
 
                 ui.upload(on_upload=_on_upload, auto_upload=True).classes("w-full")
-                ui.label("How the file is written").classes("text-sm font-semibold")
+                ui.label(tr("schema.how_the_file_is_written_be8d63")).classes(
+                    "text-sm font-semibold"
+                )
                 chosen = _format_controls(csv_format.DEFAULT, lambda: analyse())
                 as_text = (
-                    ui.select([], label="Keep as text", multiple=True)
+                    ui.select({}, label=tr("schema.keep_as_text_64e100"), multiple=True)
                     .props("dense outlined use-chips options-dense")
                     .classes("w-full")
-                    .tooltip("Columns to store exactly as written, such as codes")
+                    .tooltip(
+                        tr("schema.columns_to_store_exactly_as_written_such_2e2202")
+                    )
                 )
                 as_text.on_value_change(lambda _e: analyse())
                 problem = (
@@ -791,15 +879,18 @@ def schema_page(connection_id: int = 0) -> None:
                 )
                 preview = ui.column().classes("w-full")
                 key_select = ui.select(
-                    [no_key], value=no_key, label="Primary key"
+                    [no_key], value=no_key, label=tr("schema.primary_key_f4bbf8")
                 ).classes("w-full")
                 key_note = ui.label(
-                    "A primary key lets sheets and forms edit and page the rows."
+                    tr("schema.a_primary_key_lets_sheets_and_forms_100918")
                 ).classes("text-sm text-gray-600")
 
                 def go() -> None:
                     if not tname.value or "text" not in holder:
-                        ui.notify("Table name and CSV are required.", type="warning")
+                        ui.notify(
+                            tr("schema.table_name_and_csv_are_required_1898ba"),
+                            type="warning",
+                        )
                         return
                     table_name, csv_text = tname.value, holder["text"]
                     key = None if key_select.value == no_key else key_select.value
@@ -809,8 +900,7 @@ def schema_page(connection_id: int = 0) -> None:
                         plan = None
                     if plan is None:
                         ui.notify(
-                            "The file cannot be read with these options. See the "
-                            "message above the preview.",
+                            tr("schema.the_file_cannot_be_read_with_these_3eacd8"),
                             type="warning",
                         )
                         return
@@ -834,12 +924,14 @@ def schema_page(connection_id: int = 0) -> None:
                         ),
                         # Only ever drops the table this import has just created.
                         undo_sql=compose_drop_table(dialect, table_name),
-                        done_message=f"Table {table_name} created and loaded.",
+                        done_message=tr("schema.b880555f7d2c", table_name=table_name),
                     )
 
                 with ui.row().classes("w-full justify-end gap-2"):
-                    ui.button("Cancel", on_click=dlg.close).props("flat")
-                    review = ui.button("Review DDL", on_click=go).props("color=primary")
+                    ui.button(tr("common.cancel"), on_click=dlg.close).props("flat")
+                    review = ui.button(
+                        tr("schema.review_ddl_d27125"), on_click=go
+                    ).props("color=primary")
                     review.disable()
             dlg.open()
 
@@ -864,15 +956,43 @@ def schema_page(connection_id: int = 0) -> None:
             lines = ["graph LR"]
             lines += [f'  {ids[t]}["{label(t)}"]' for t in tables if t in linked]
             lines += [f"  {ids[a]} --> {ids[b]}" for a, b in edges]
-            diagram = "\n".join(lines)
+            diagram = join_text("\n", lines)
             with ui.dialog() as dlg, ui.card().classes("w-[640px] gap-2"):
-                ui.label("Relationship diagram").classes("text-lg font-semibold")
+                ui.label(tr("schema.relationship_diagram_686662")).classes(
+                    "text-lg font-semibold"
+                )
                 if edges:
                     ui.mermaid(diagram)
                 else:
-                    ui.label("No foreign keys are declared between these tables.")
-                ui.button("Close", on_click=dlg.close).props("flat")
+                    ui.label(
+                        tr("schema.no_foreign_keys_are_declared_between_these_37e88c")
+                    )
+                ui.button(tr("analysis_view.close_bbfa77"), on_click=dlg.close).props(
+                    "flat"
+                )
             dlg.open()
 
-        conn_select.on_value_change(lambda _e: load())
+        async def open_demo():
+            from dbvisual.app.components.demo_chooser import open_sample_database
+
+            def select_demo(connection_id):
+                conns[:] = state.store.list_connections()
+                conn_select.set_options(database_options(), value=connection_id)
+
+            conn_select.disable()
+            try:
+                await open_sample_database(ui.navigate.to, select_demo)
+            finally:
+                if conn_select.value == demo_option:
+                    conn_select.value = opened["id"]
+                conn_select.enable()
+
+        def select_database(event):
+            if event.value == demo_option:
+                return open_demo()
+            load()
+
+        conn_select.on_value_change(select_database)
+        if demo:
+            ui.timer(0, open_demo, once=True)
         load()  # also with nothing open: the page then says so

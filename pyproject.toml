@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dbvisual"
-version = "1.2.3.0"
+version = "1.2.4.0"
 description = "Local, self-contained visual builder for forms, sheets and reports over existing databases."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -55,6 +55,7 @@ include = ["dbvisual*"]
 [tool.setuptools.package-data]
 # The sample database of "Open sample database" (see dbvisual/demo).
 "dbvisual.demo" = ["assets/*.sqlite"]
+"dbvisual.locales" = ["*.json", "*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

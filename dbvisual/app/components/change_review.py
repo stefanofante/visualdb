@@ -1,5 +1,10 @@
 """Preview a transaction, then resolve concurrent edits using current database values."""
 
+from dbvisual.i18n import join_text
+
+from dbvisual.i18n import t as tr
+
+
 from typing import Literal
 
 from nicegui import ui
@@ -31,16 +36,20 @@ async def review_changes(engine, operations, commit) -> Outcome:
     the values just displayed, so a further concurrent change is caught again.
     """
     if not operations:
-        ui.notify("No changes to save.")
+        ui.notify(tr("change_review.no_changes_to_save_cfe5b8"))
         return "cancelled"
     with (
         ui.dialog().props("persistent") as dialog,
         ui.card().classes("w-[760px] max-w-full"),
     ):
-        ui.label("Review pending changes").classes("text-xl font-bold")
+        ui.label(tr("change_review.review_pending_changes_4ec3ec")).classes(
+            "text-xl font-bold"
+        )
         with ui.column().classes("max-h-[65vh] w-full overflow-auto"):
             for op in operations:
-                key = ", ".join(f"{k}={v}" for k, v in (op.pk_values or {}).items())
+                key = join_text(
+                    ", ", (f"{k}={v}" for k, v in (op.pk_values or {}).items())
+                )
                 ui.label(f"{op.kind.title()} · {op.table.name} {key}").classes(
                     "font-semibold"
                 )
@@ -57,10 +66,14 @@ async def review_changes(engine, operations, commit) -> Outcome:
                             f"{name}   {display((original if op.kind == 'delete' else local).get(name))}"
                         )
         with ui.row():
-            ui.button("Save changes", on_click=lambda: dialog.submit(True))
-            ui.button("Keep editing", on_click=lambda: dialog.submit(False)).props(
-                "flat"
+            ui.button(
+                tr("change_review.save_changes_179359"),
+                on_click=lambda: dialog.submit(True),
             )
+            ui.button(
+                tr("change_review.keep_editing_d4d9e3"),
+                on_click=lambda: dialog.submit(False),
+            ).props("flat")
     if not await dialog:
         return "cancelled"
     pending = list(operations)
@@ -72,13 +85,17 @@ async def review_changes(engine, operations, commit) -> Outcome:
                 return "cancelled"
             if not committed:
                 ui.notify(
-                    "Rows saved. Some unreferenced attachment files could not be removed.",
+                    tr(
+                        "change_review.rows_saved_some_unreferenced_attachment_files_could_a52fa4"
+                    ),
                     type="warning",
                 )
             if skipped:
                 ui.notify(
-                    f"{skipped} change(s) were not applied: the record was deleted "
-                    "or you kept the database version.",
+                    tr(
+                        "change_review.skipped_change_s_were_not_applied_the_a93002",
+                        skipped=skipped,
+                    ),
                     type="warning",
                 )
             return "saved"
@@ -88,16 +105,19 @@ async def review_changes(engine, operations, commit) -> Outcome:
                 return "cancelled"
             if not conflicts:
                 ui.notify(
-                    "The database changed. Review and save again.", type="warning"
+                    tr(
+                        "change_review.the_database_changed_review_and_save_again_3d4667"
+                    ),
+                    type="warning",
                 )
                 return "cancelled"
         with (
             ui.dialog().props("persistent") as dlg,
             ui.card().classes("w-[900px] max-w-full"),
         ):
-            ui.label("Resolve changes made by another user").classes(
-                "text-xl font-bold"
-            )
+            ui.label(
+                tr("change_review.resolve_changes_made_by_another_user_3e88d6")
+            ).classes("text-xl font-bold")
             choices, deletes = {}, {}
             with ui.column().classes("max-h-[65vh] w-full overflow-auto"):
                 for conflict in conflicts:
@@ -106,11 +126,17 @@ async def review_changes(engine, operations, commit) -> Outcome:
                         "font-semibold"
                     )
                     if current is None:
-                        ui.label("This record was deleted. Continuing omits this edit.")
+                        ui.label(
+                            tr(
+                                "change_review.this_record_was_deleted_continuing_omits_this_1116af"
+                            )
+                        )
                         continue
                     if op.kind == "delete":
                         deletes[conflict.index] = ui.checkbox(
-                            "Delete the displayed database version"
+                            tr(
+                                "change_review.delete_the_displayed_database_version_6daaba"
+                            )
                         )
                     with ui.grid(columns=5).classes("w-full items-center"):
                         for label in [
@@ -130,15 +156,27 @@ async def review_changes(engine, operations, commit) -> Outcome:
                                 ui.label(display(value)).classes("break-all")
                             if op.kind == "update" and db != old and local != db:
                                 choices[conflict.index, field] = ui.select(
-                                    ["Database", "Local"], value="Database"
+                                    {
+                                        "Database": tr("change_review.database_61074f"),
+                                        "Local": tr("change_review.local_dc99d5"),
+                                    },
+                                    value="Database",
                                 )
                             else:
-                                ui.label("Local" if local != old else "Database")
+                                ui.label(
+                                    tr("change_review.local_dc99d5")
+                                    if local != old
+                                    else tr("change_review.database_61074f")
+                                )
             with ui.row():
-                ui.button("Apply choices and retry", on_click=lambda: dlg.submit(True))
-                ui.button("Keep editing", on_click=lambda: dlg.submit(False)).props(
-                    "flat"
+                ui.button(
+                    tr("change_review.apply_choices_and_retry_7ec737"),
+                    on_click=lambda: dlg.submit(True),
                 )
+                ui.button(
+                    tr("change_review.keep_editing_d4d9e3"),
+                    on_click=lambda: dlg.submit(False),
+                ).props("flat")
         if not await dlg:
             return "cancelled"
         resolved = dict(enumerate(pending))
@@ -156,5 +194,8 @@ async def review_changes(engine, operations, commit) -> Outcome:
         skipped += len(resolved) - len(pending)
     # Every conflicting change was dropped: the database already holds what the
     # user chose to keep, and no transaction ran.
-    ui.notify("Nothing was written: the database versions were kept.", type="warning")
+    ui.notify(
+        tr("change_review.nothing_was_written_the_database_versions_were_53b4b8"),
+        type="warning",
+    )
     return "unchanged"

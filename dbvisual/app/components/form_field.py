@@ -12,6 +12,10 @@ the picker popups only write into that text, so a value can always be typed.
 
 from __future__ import annotations
 
+from dbvisual.i18n import join_text
+
+from dbvisual.i18n import t as tr
+
 import re
 from datetime import date, datetime, time
 from typing import Any, Callable
@@ -133,13 +137,13 @@ class FormField:
             if self._kind in ("date", "datetime"):
                 with ui.menu().props("no-parent-event") as date_menu:
                     ui.date(mask=mask).bind_value(self._widget)
-                pickers.append(("event", "Pick a date", date_menu))
+                pickers.append(("event", tr("ui.629b7ca5d394"), date_menu))
             if self._kind in ("time", "datetime"):
                 with ui.menu().props("no-parent-event") as time_menu:
                     ui.time(mask=mask).props("with-seconds format24h").bind_value(
                         self._widget
                     )
-                pickers.append(("schedule", "Pick a time", time_menu))
+                pickers.append(("schedule", tr("ui.e4db8c2a8db3"), time_menu))
             with self._widget.add_slot("append"):
                 for icon, tip, menu in pickers:
                     ui.icon(icon).on("click", menu.open).classes(
@@ -173,7 +177,7 @@ class FormField:
                             on_click=lambda m=meta: self._download(m),
                         ).props(
                             f'flat dense aria-label="Download {meta["filename"]}"'
-                        ).tooltip("Download")
+                        ).tooltip(tr("form_field.download_a479c9"))
                     if not self.editable:
                         continue
                     ui.button(
@@ -182,14 +186,14 @@ class FormField:
                     ).props(
                         "flat dense color=negative size=sm "
                         f'aria-label="Remove {meta["filename"]}"'
-                    ).tooltip("Remove (applied on save)")
+                    ).tooltip(tr("form_field.remove_applied_on_save_04f4c6"))
 
     def _download(self, meta: dict[str, Any]) -> None:
         try:
             content = self._attachments.read(self._record_key, meta["id"])
         except (OSError, ValueError):
             ui.notify(
-                "This file is no longer in the attachments folder.", type="warning"
+                tr("form_field.this_file_is_no_longer_in_the_df7324"), type="warning"
             )
             return
         ui.download(content, meta["filename"])
@@ -248,8 +252,8 @@ class FormField:
                 example = {"date": "2026-03-01", "time": "14:30:00"}.get(
                     self._kind, "2026-03-01T14:30:00"
                 )
-                msgs = [*msgs, f"Use the format {example}."]
-        self._error.set_text("; ".join(msgs))
+                msgs = [*msgs, tr("validation.iso_format", example=example)]
+        self._error.set_text(join_text("; ", msgs))
         if self._widget is not None:
             if msgs:
                 self._widget.props("error")

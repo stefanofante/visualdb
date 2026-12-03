@@ -280,7 +280,7 @@ def test_the_first_use_copies_and_registers_and_later_uses_change_nothing(
         if entry.analysis:
             assert entry.analysis in installed.analyses[entry.open_key], entry.title
     app_id = state.store.get_or_create_application(APPLICATION)
-    assert len(state.store.list_definitions(app_id)) == 15
+    assert len(state.store.list_definitions(app_id)) == 17
     assert load_notebook(NOTEBOOK).source == {
         "kind": "report",
         "definition_id": installed.definitions["tn_report"],
@@ -301,7 +301,7 @@ def test_the_first_use_copies_and_registers_and_later_uses_change_nothing(
     assert again.connection_id == installed.connection_id
     assert again.definitions == installed.definitions
     assert len(state.store.list_connections()) == 1
-    assert len(state.store.list_definitions(app_id)) == 15
+    assert len(state.store.list_definitions(app_id)) == 17
     check = sqlite3.connect(path)
     assert check.execute("select name from ac_room where room_id = 1").fetchone() == (
         "My lecture room",
@@ -410,7 +410,7 @@ def test_an_interrupted_setup_is_completed_without_touching_existing_work(
 
     done = install(state)
 
-    assert not done.created and len(done.definitions) == 15
+    assert not done.created and len(done.definitions) == 17
     assert len(state.store.list_connections()) == 1
     check = sqlite3.connect(path)
     assert check.execute("select name from ac_room where room_id = 2").fetchone() == (
@@ -426,23 +426,19 @@ def test_an_interrupted_setup_is_completed_without_touching_existing_work(
 
 
 @pytest.mark.anyio
-async def test_the_sample_database_is_the_last_entry_of_the_side_menu(
-    user, user_data
-) -> None:
+async def test_open_demo_database_selects_the_personal_copy(user, user_data) -> None:
     from nicegui import ui
+    from dbvisual.app.app_settings import get_setting
 
     app_main.bootstrap(user_data / "meta.db", use_keyring=False, data_dir=user_data)
-    # It is not an everyday action of the Connections page.
-    await user.open("/connections")
-    await user.should_see("New connection")
-    await user.should_not_see("Open sample database")
-    # It is in the menu of every page, after the pages themselves.
-    for page in ("/connections", "/sheets", "/about"):
-        await user.open(page)
-        labels = [e.text for e in user.find(kind=ui.button).elements if e.text]
-        assert "Sample database" in labels, (page, labels)
-
-    user.find("Sample database").click()
+    await user.open("/about")
+    await user.should_not_see("Sample database")
+    await user.open("/schema")
+    selector = user.find(kind=ui.select, content="Open database").elements.pop()
+    assert "Open demo database" in selector.options.values()
+    selector.value = next(
+        key for key, name in selector.options.items() if name == "Open demo database"
+    )
     # The setup runs in a worker thread; the chooser opens when it is done.
     await user.should_see("Your own copy of DBVisual_Demo.sqlite", retries=100)
     for entry in ENTRIES:
@@ -450,6 +446,7 @@ async def test_the_sample_database_is_the_last_entry_of_the_side_menu(
     assert personal_copy().is_file()
     state = app_state.get_state()
     assert [c["name"] for c in state.store.list_connections()] == ["DBVisual Demo"]
+    assert get_setting("open_connection_id") == state.store.list_connections()[0]["id"]
 
 
 # -- room treatment: the workbook case, without a notebook --------------------------------

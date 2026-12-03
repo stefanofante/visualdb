@@ -95,7 +95,13 @@ def check_menu(app, page, expect):
     previous = page.locator("#dbv-menu-status").inner_text()
     before = page.locator(".dbv-page").bounding_box()
     entries = page.locator("[data-menu-help]")
-    assert entries.count() == 11
+    navigation = page.get_by_role("navigation", name="Main navigation")
+    links = navigation.get_by_role("link")
+    expect(navigation.get_by_text("Sample database", exact=True)).to_have_count(0)
+    expect(links.first).to_be_visible()
+    for link in links.all():
+        assert link.get_attribute("data-menu-help")
+    assert entries.count() == links.count()
     for item in entries.all():
         description = item.get_attribute("data-menu-help")
         assert description and description.endswith(".")
@@ -384,11 +390,9 @@ def check_formula_workflow(app, page, expect):
 
 
 def open_example(app, page, label):
-    open_page(page, app.url + "/connections")
-    button = page.get_by_role("button", name="Sample database", exact=True)
-    if not button.is_visible():
-        page.get_by_role("button", name="Menu", exact=True).click()
-    button.click()
+    open_page(page, app.url + "/schema")
+    page.get_by_label("Open database", exact=True).click()
+    page.get_by_role("option", name="Open demo database", exact=True).click()
     chooser = page.get_by_role("dialog").filter(has_text="Sample database")
     chooser.get_by_role("button", name=label, exact=True).click()
 

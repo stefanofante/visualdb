@@ -15,6 +15,8 @@ report queries with ``ensure_readonly``, table proposals with
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import json
 import re
 import urllib.request
@@ -200,7 +202,9 @@ def get_provider(
     try:
         cls = _PROVIDERS[name]
     except KeyError as exc:
-        raise ValueError(f"Unknown AI provider: {name!r}") from exc
+        raise ValueError(
+            tr("provider.unknown_ai_provider_name_r_d28e10", name=name)
+        ) from exc
     return cls(api_key=api_key, model=model, http=http, system=system)
 
 

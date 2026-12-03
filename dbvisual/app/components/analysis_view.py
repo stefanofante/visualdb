@@ -14,6 +14,9 @@ place, which keeps the zoom and the keyboard focus during ordinary updates.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+from dbvisual.i18n import join_text, render_value, source_text
+
 from collections.abc import Callable
 from typing import Any
 
@@ -42,58 +45,58 @@ from dbvisual.app.exports import spreadsheet_csv
 from dbvisual.app.formula import function_names
 
 _SCOPES = {
-    "all": "All filtered rows",
-    "page": "Current page",
-    "selected": "Selected rows",
+    "all": tr("help.534f71f234de"),
+    "page": tr("help.af778b34c402"),
+    "selected": tr("help.c0ae28393604"),
 }
 _TYPES = {
-    "column": "Columns",
-    "bar": "Horizontal bars",
-    "line": "Line / time series",
-    "scatter": "XY scatter",
-    "histogram": "Histogram",
-    "pie": "Pie",
+    "column": tr("grid.columns"),
+    "bar": tr("analysis_view.77a97ac18c74"),
+    "line": tr("analysis_view.d7956ea6626c"),
+    "scatter": tr("analysis_view.1a98c3ae7b69"),
+    "histogram": tr("analysis_view.f16459104f92"),
+    "pie": tr("analysis_view.9318d4f63aef"),
 }
 _AGGREGATES = {
-    "none": "As is",
-    "sum": "Sum",
-    "mean": "Mean",
-    "median": "Median",
-    "min": "Minimum",
-    "max": "Maximum",
-    "count": "Count",
+    "none": tr("analysis_view.64ba22c9cb51"),
+    "sum": tr("form_layout.sum_fc9ce1"),
+    "mean": tr("analysis_view.51cda54aed23"),
+    "median": tr("analysis_view.b887ba2a5f48"),
+    "min": tr("form_layout.minimum_5d398e"),
+    "max": tr("form_layout.maximum_a8df2f"),
+    "count": tr("form_layout.count_66e129"),
 }
 _TRENDS = {
-    "none": "None",
-    "linear": "Linear",
-    "logarithmic": "Logarithmic",
-    "exponential": "Exponential",
-    "power": "Power",
-    "polynomial": "Polynomial",
-    "moving_average": "Moving average",
+    "none": tr("analysis_view.6eef6648406c"),
+    "linear": tr("analysis_view.af502f2b37ee"),
+    "logarithmic": tr("analysis_view.65fa51781bbb"),
+    "exponential": tr("analysis_view.34533450ac1f"),
+    "power": tr("analysis_view.7548ab52c3d1"),
+    "polynomial": tr("analysis_view.61b50dc48288"),
+    "moving_average": tr("analysis_view.b708a10dd5c1"),
 }
-_UNCERTAINTIES = {"none": "None", **METHOD_LABELS}
+_UNCERTAINTIES = {"none": tr("analysis_view.6eef6648406c"), **METHOD_LABELS}
 _LABEL_MODES = {
-    "none": "None",
-    "all": "All points",
-    "last": "Last point",
-    "extrema": "Highest and lowest",
-    "pinned": "Chosen points",
+    "none": tr("analysis_view.6eef6648406c"),
+    "all": tr("analysis_view.d2434690eefa"),
+    "last": tr("analysis_view.a67437e52dfa"),
+    "extrema": tr("analysis_view.ad39b9515886"),
+    "pinned": tr("analysis_view.ba4513f956ab"),
 }
 _LABEL_CONTENT = {
-    "value": "Value",
-    "category": "Category",
-    "percent": "Percentage of the total",
-    "category_value_percent": "Category, value and percentage",
-    "field": "A field",
+    "value": tr("analysis_view.value_8dce17"),
+    "category": tr("analysis_view.a3c686e711e4"),
+    "percent": tr("analysis_view.244889dc5e01"),
+    "category_value_percent": tr("analysis_view.dbcf4305c9bf"),
+    "field": tr("analysis_view.b5a4ade3c91a"),
 }
 _ELEMENTS = {
-    "title": "Chart title",
-    "legend": "Legend",
-    "gridlines": "Gridlines",
-    "labels": "Data labels",
-    "trend": "Trend lines",
-    "error_bars": "Error bars",
+    "title": tr("analysis_view.chart_title_eb16e0"),
+    "legend": tr("analysis_view.5846955db6be"),
+    "gridlines": tr("analysis_view.2ba2d05a78e7"),
+    "labels": tr("analysis_view.data_labels_325506"),
+    "trend": tr("analysis_view.b04e530b54f2"),
+    "error_bars": tr("analysis_view.aaf9e163903b"),
 }
 
 
@@ -161,19 +164,24 @@ class AnalysisView:
 
     def _build(self) -> None:
         with ui.column().classes("w-full gap-2") as self.root:
-            with ui.expansion("Analysis settings", icon="settings").classes(
-                "w-full"
-            ) as self._analysis_settings:
+            with ui.expansion(
+                tr("analysis_view.analysis_settings_27c338"), icon="settings"
+            ).classes("w-full") as self._analysis_settings:
                 with ui.row().classes("w-full items-center gap-2 flex-wrap"):
                     self._name_input = (
-                        ui.input("Analysis", value=self.analysis.name)
+                        ui.input(
+                            tr("analysis_host.analysis_62c7fc"),
+                            value=self.analysis.name,
+                        )
                         .props("dense outlined")
                         .classes("w-56")
                     )
                     self._name_input.on("blur", self._rename)
                     self._scope = (
                         ui.select(
-                            _SCOPES, value=self.analysis.scope, label="Rows analysed"
+                            _SCOPES,
+                            value=self.analysis.scope,
+                            label=tr("analysis_view.rows_analysed_b16203"),
                         )
                         .props("dense outlined")
                         .classes("w-48")
@@ -181,7 +189,7 @@ class AnalysisView:
                     self._scope.on_value_change(self._set_scope)
                     self._interval = (
                         ui.number(
-                            "Reread every (s)",
+                            tr("analysis_view.reread_every_s_e22a42"),
                             value=self.analysis.refresh_seconds,
                             min=0,
                             max=3600,
@@ -190,17 +198,21 @@ class AnalysisView:
                         .props("dense outlined")
                         .classes("w-36")
                         .tooltip(
-                            "How often changes made elsewhere are looked for; 0 = never"
+                            tr(
+                                "analysis_view.how_often_changes_made_elsewhere_are_looked_e84023"
+                            )
                         )
                     )
                     self._interval.on_value_change(self._set_interval)
                     if self._on_save is not None:
                         ui.button(
-                            "Save analysis", icon="save", on_click=self._save
+                            tr("analysis_view.save_analysis_7f7bed"),
+                            icon="save",
+                            on_click=self._save,
                         ).props("outline size=sm")
-                    with ui.dropdown_button("Export rows", icon="download").props(
-                        "outline size=sm"
-                    ):
+                    with ui.dropdown_button(
+                        tr("help.4a54df8f6d16"), icon="download"
+                    ).props("outline size=sm"):
                         with ui.column().classes("gap-0 p-2 min-w-[260px]"):
                             # What will be exported, before the user chooses a format.
                             self._export_scope = (
@@ -219,28 +231,34 @@ class AnalysisView:
                                 ).props("flat no-caps align=left").classes("w-full")
                     if self._on_open_window is not None and not self.detached:
                         ui.button(
-                            "Open in another window",
+                            tr("analysis_view.open_in_another_window_64a95e"),
                             icon="open_in_new",
                             on_click=self._on_open_window,
                         ).props("outline size=sm")
                     if self._on_open_notebook is not None:
                         ui.button(
-                            "Open in notebook",
+                            tr("analysis_host.open_in_notebook_2d050a"),
                             icon="terminal",
                             on_click=self._on_open_notebook,
                         ).props("outline size=sm").tooltip(
-                            "Read these rows from a Python notebook"
+                            tr(
+                                "analysis_view.read_these_rows_from_a_python_notebook_b7abe5"
+                            )
                         )
                     if self._on_close is not None:
                         ui.button(
-                            "Back to data", icon="arrow_back", on_click=self._on_close
+                            tr("analysis_view.back_to_data_23fd3b"),
+                            icon="arrow_back",
+                            on_click=self._on_close,
                         ).props("flat size=sm")
             with ui.row().classes("w-full items-center gap-2"):
                 self._status = ui.label("").props('role="status"').classes("text-sm")
-                self._preview = ui.badge("Preview", color="orange").tooltip(
-                    "Includes edits that are not saved yet"
+                self._preview = ui.badge(
+                    tr("designer.preview"), color="orange"
+                ).tooltip(
+                    tr("analysis_view.includes_edits_that_are_not_saved_yet_ac56a5")
                 )
-                self._stale = ui.badge("Stale", color="red")
+                self._stale = ui.badge(tr("help.189cc40c2206"), color="red")
                 self._busy = ui.spinner(size="xs")
                 self._refreshed = ui.label("").classes(
                     "text-xs text-gray-500 hidden lg:block"
@@ -248,9 +266,19 @@ class AnalysisView:
             # Why a scope cannot be used with this result (LA-02).
             self._scope_note = ui.label("").classes("text-xs text-amber-700")
             with ui.tabs().classes("w-full") as tabs:
-                charts = ui.tab("Charts", icon="insights")
-                statistics = ui.tab("Statistics", icon="functions")
-                formulas = ui.tab("Formulas", icon="calculate")
+                charts = ui.tab(
+                    "Charts", label=tr("analysis_view.charts_8610e3"), icon="insights"
+                )
+                statistics = ui.tab(
+                    "Statistics",
+                    label=tr("analysis_view.statistics_2086b2"),
+                    icon="functions",
+                )
+                formulas = ui.tab(
+                    "Formulas",
+                    label=tr("analysis_view.formulas_23837e"),
+                    icon="calculate",
+                )
             with ui.tab_panels(tabs, value=charts).classes("w-full"):
                 with ui.tab_panel(charts).classes("p-0 gap-2"):
                     self._build_chart_tab()
@@ -285,7 +313,13 @@ class AnalysisView:
             ui.notify(problem, type="negative", multi_line=True)
         else:
             self.session.dirty = False
-            ui.notify(f"Analysis “{self.analysis.name}” saved.", type="positive")
+            ui.notify(
+                tr(
+                    "analysis_view.analysis_self_analysis_name_saved_6af956",
+                    self_analysis_name=self.analysis.name,
+                ),
+                type="positive",
+            )
 
     # -- charts ---------------------------------------------------------------
 
@@ -293,21 +327,35 @@ class AnalysisView:
         self._chart_summary = ui.label("").classes("text-xs max-h-20 overflow-auto")
         self._chart_box = ui.column().classes("w-full")
         ui.button(
-            "Show chart data", icon="table_chart", on_click=self._show_chart_data
+            tr("analysis_view.show_chart_data_b2ee09"),
+            icon="table_chart",
+            on_click=self._show_chart_data,
         ).props("outline size=sm")
-        with ui.expansion("Chart context", icon="info").classes("w-full"):
+        with ui.expansion(
+            tr("analysis_view.chart_context_3ca71a"), icon="info"
+        ).classes("w-full"):
             self._chart_context = ui.column().classes("w-full gap-0")
-        with ui.expansion("Chart settings", icon="settings").classes("w-full"):
+        with ui.expansion(
+            tr("analysis_view.chart_settings_ae445d"), icon="settings"
+        ).classes("w-full"):
             chart = self.analysis.chart
             with ui.row().classes("w-full items-end gap-2 flex-wrap"):
                 self._type = (
-                    ui.select(_TYPES, value=chart.type, label="Chart type")
+                    ui.select(
+                        _TYPES,
+                        value=chart.type,
+                        label=tr("analysis_view.chart_type_25590b"),
+                    )
                     .props("dense outlined")
                     .classes("w-44")
                 )
                 self._type.on_value_change(lambda e: self._set_chart("type", e.value))
                 self._x = (
-                    ui.select([], label="X axis / category", clearable=True)
+                    ui.select(
+                        {},
+                        label=tr("analysis_view.x_axis_category_4434e4"),
+                        clearable=True,
+                    )
                     .props("dense outlined")
                     .classes("w-44")
                 )
@@ -315,7 +363,11 @@ class AnalysisView:
                     lambda e: self._set_chart("x", self._ref(e.value))
                 )
                 self._split = (
-                    ui.select([], label="Split into series by", clearable=True)
+                    ui.select(
+                        {},
+                        label=tr("analysis_view.split_into_series_by_267ba0"),
+                        clearable=True,
+                    )
                     .props("dense outlined")
                     .classes("w-44")
                 )
@@ -323,19 +375,23 @@ class AnalysisView:
                     lambda e: self._set_chart("split_by", self._ref(e.value))
                 )
                 self._pie = (
-                    ui.select({}, label="Pie shows")
+                    ui.select({}, label=tr("analysis_view.pie_shows_45eabd"))
                     .props("dense outlined")
                     .classes("w-44")
                 )
                 self._pie.on_value_change(
                     lambda e: self._set_chart("pie_series", e.value)
                 )
-                with ui.button("Chart elements", icon="tune").props("outline size=sm"):
+                with ui.button(
+                    tr("analysis_view.chart_elements_6d5ffc"), icon="tune"
+                ).props("outline size=sm"):
                     with (
                         ui.menu().props("auto-close=false"),
                         ui.column().classes("p-3 gap-1"),
                     ):
-                        ui.label("Show").classes("text-sm font-semibold")
+                        ui.label(tr("analysis_view.show_d97d1e")).classes(
+                            "text-sm font-semibold"
+                        )
                         for key, label in _ELEMENTS.items():
                             ui.switch(
                                 label, value=getattr(chart.elements, key)
@@ -343,39 +399,51 @@ class AnalysisView:
                                 lambda e, key=key: self._set_element(key, e.value)
                             )
                         ui.separator()
-                        ui.label("Axes").classes("text-sm font-semibold")
+                        ui.label(tr("analysis_view.axes_d75f36")).classes(
+                            "text-sm font-semibold"
+                        )
                         for axis, caption in (("x_axis", "X"), ("y_axis", "Y")):
                             current = getattr(chart, axis)
                             with ui.row().classes("items-center gap-2"):
-                                ui.input(f"{caption} title", value=current.title).props(
-                                    "dense"
-                                ).classes("w-32").on(
+                                ui.input(
+                                    tr(
+                                        "analysis_view.caption_title_9d905b",
+                                        caption=caption,
+                                    ),
+                                    value=current.title,
+                                ).props("dense").classes("w-32").on(
                                     "blur",
                                     lambda e, axis=axis: self._set_axis(
                                         axis, "title", e.sender.value
                                     ),
                                 )
-                                ui.input(f"{caption} unit", value=current.unit).props(
-                                    "dense"
-                                ).classes("w-20").on(
+                                ui.input(
+                                    tr(
+                                        "analysis_view.caption_unit_4093cc",
+                                        caption=caption,
+                                    ),
+                                    value=current.unit,
+                                ).props("dense").classes("w-20").on(
                                     "blur",
                                     lambda e, axis=axis: self._set_axis(
                                         axis, "unit", e.sender.value
                                     ),
                                 )
-                                ui.switch("Log", value=current.log).on_value_change(
+                                ui.switch(
+                                    tr("analysis_view.log_8bf95e"), value=current.log
+                                ).on_value_change(
                                     lambda e, axis=axis: self._set_axis(
                                         axis, "log", e.value
                                     )
                                 )
-                        ui.input("Chart title", value=chart.title).props(
-                            "dense"
-                        ).classes("w-full").on(
+                        ui.input(
+                            tr("analysis_view.chart_title_eb16e0"), value=chart.title
+                        ).props("dense").classes("w-full").on(
                             "blur",
                             lambda e: self._set_chart("title", e.sender.value or ""),
                         )
                         ui.number(
-                            "Histogram bins",
+                            tr("analysis_view.histogram_bins_032802"),
                             value=chart.bins,
                             min=1,
                             max=500,
@@ -388,14 +456,22 @@ class AnalysisView:
         self._notes = ui.column().classes("w-full gap-0")
         with ui.row().classes("gap-2"):
             ui.button(
-                "Chart data (CSV)", icon="download", on_click=self._export_chart_data
-            ).props("flat size=sm").tooltip("The points drawn, for the scope shown")
-            ui.button("Image (SVG)", icon="image", on_click=self._export_svg).props(
-                "flat size=sm"
+                tr("analysis_view.chart_data_csv_8bc674"),
+                icon="download",
+                on_click=self._export_chart_data,
+            ).props("flat size=sm").tooltip(
+                tr("analysis_view.the_points_drawn_for_the_scope_shown_f4a15a")
             )
-            ui.button("Image (PNG)", icon="image", on_click=self._export_png).props(
-                "flat size=sm"
-            )
+            ui.button(
+                tr("analysis_view.image_svg_78dc10"),
+                icon="image",
+                on_click=self._export_svg,
+            ).props("flat size=sm")
+            ui.button(
+                tr("analysis_view.image_png_fbdecf"),
+                icon="image",
+                on_click=self._export_png,
+            ).props("flat size=sm")
 
     async def _set_chart(self, attribute: str, value: Any) -> None:
         if getattr(self.analysis.chart, attribute) != value:
@@ -419,29 +495,35 @@ class AnalysisView:
         with self._series_box:
             for series in self.analysis.chart.series:
                 with ui.row().classes("items-end gap-2 flex-wrap"):
-                    ui.select(fields, value=self._name(series.y), label="Value").props(
-                        "dense outlined"
-                    ).classes("w-44").on_value_change(
+                    ui.select(
+                        fields,
+                        value=self._name(series.y),
+                        label=tr("analysis_view.value_8dce17"),
+                    ).props("dense outlined").classes("w-44").on_value_change(
                         lambda e, s=series: self._set_series_field(s, e.value)
                     )
                     ui.select(
-                        _AGGREGATES, value=series.aggregate, label="Summarise"
+                        _AGGREGATES,
+                        value=series.aggregate,
+                        label=tr("analysis_view.summarise_03bf67"),
                     ).props("dense outlined").classes("w-32").on_value_change(
                         lambda e, s=series: self._set_series(s, "aggregate", e.value)
                     )
                     ui.button(
-                        "Series settings",
+                        tr("analysis_view.series_settings_758634"),
                         icon="settings",
                         on_click=lambda s=series: self._series_dialog(s),
                     ).props("flat size=sm")
                     ui.button(
                         icon="close", on_click=lambda s=series: self._remove_series(s)
                     ).props('flat dense size=sm aria-label="Remove series"').tooltip(
-                        "Remove series"
+                        tr("analysis_view.remove_series_345ae1")
                     )
-            ui.button("Add series", icon="add", on_click=self._add_series).props(
-                "flat size=sm"
-            )
+            ui.button(
+                tr("analysis_view.add_series_ddde1c"),
+                icon="add",
+                on_click=self._add_series,
+            ).props("flat size=sm")
 
     async def _add_series(self) -> None:
         snapshot = self.session.snapshot
@@ -502,90 +584,122 @@ class AnalysisView:
             ui.select(
                 fields,
                 value=self._name(getattr(target, attribute)),
-                label=label,
+                label=source_text(label),
                 clearable=True,
             ).props("dense outlined").classes("w-40").on_value_change(
                 lambda e: apply(target, attribute, e.value)
             )
 
         with ui.dialog() as dialog, ui.card().classes("w-[560px] max-w-full gap-2"):
-            ui.label(f"Series “{series.name or self._name(series.y)}”").classes(
-                "text-lg font-semibold"
+            ui.label(
+                tr(
+                    "analysis_view.series_series_name_or_self_name_series_efcc44",
+                    series_name_or_self__name_series_y=series.name
+                    or self._name(series.y),
+                )
+            ).classes("text-lg font-semibold")
+            ui.input(tr("analysis_view.legend_name_bd64fc"), value=series.name).props(
+                "dense"
+            ).classes("w-full").on(
+                "blur", lambda e: apply(series, "name", e.sender.value or "")
             )
-            ui.input("Legend name", value=series.name).props("dense").classes(
-                "w-full"
-            ).on("blur", lambda e: apply(series, "name", e.sender.value or ""))
-            ui.label("Trend").classes("text-sm font-semibold")
+            ui.label(tr("analysis_view.trend_dae07c")).classes("text-sm font-semibold")
             with ui.row().classes("items-end gap-2 flex-wrap"):
-                ui.select(_TRENDS, value=trend.kind, label="Type").props(
-                    "dense outlined"
-                ).classes("w-44").on_value_change(
+                ui.select(
+                    _TRENDS, value=trend.kind, label=tr("analysis_view.type_3deb74")
+                ).props("dense outlined").classes("w-44").on_value_change(
                     lambda e: apply(trend, "kind", e.value)
                 )
-                ui.number("Polynomial degree", value=trend.degree, min=1, max=6).props(
-                    "dense"
-                ).classes("w-32").on_value_change(
+                ui.number(
+                    tr("analysis_view.polynomial_degree_d6affd"),
+                    value=trend.degree,
+                    min=1,
+                    max=6,
+                ).props("dense").classes("w-32").on_value_change(
                     lambda e: e.value and apply(trend, "degree", int(e.value))
                 )
                 ui.number(
-                    "Period (observations)", value=trend.period, min=2, max=1000
+                    tr("analysis_view.period_observations_43d86c"),
+                    value=trend.period,
+                    min=2,
+                    max=1000,
                 ).props("dense").classes("w-40").on_value_change(
                     lambda e: e.value and apply(trend, "period", int(e.value))
                 )
-                ui.switch("Equation", value=trend.show_equation).on_value_change(
+                ui.switch(
+                    tr("analysis_view.equation_295e0d"), value=trend.show_equation
+                ).on_value_change(
                     lambda e: apply(trend, "show_equation", bool(e.value))
                 )
-                ui.switch("R²", value=trend.show_r2).on_value_change(
-                    lambda e: apply(trend, "show_r2", bool(e.value))
-                )
-            ui.label("Uncertainty").classes("text-sm font-semibold")
+                ui.switch(
+                    tr("analysis_view.r_f6c77a"), value=trend.show_r2
+                ).on_value_change(lambda e: apply(trend, "show_r2", bool(e.value)))
+            ui.label(tr("analysis_view.uncertainty_88b2df")).classes(
+                "text-sm font-semibold"
+            )
             ui.label(
-                "State what the interval means. Nothing is assumed: a value without "
-                "an uncertainty is drawn without a bar."
+                tr("analysis_view.state_what_the_interval_means_nothing_is_71c899")
             ).classes("text-xs text-gray-600")
             with ui.row().classes("items-end gap-2 flex-wrap"):
-                ui.select(_UNCERTAINTIES, value=unc.kind, label="Meaning").props(
-                    "dense outlined"
-                ).classes("w-72").on_value_change(lambda e: apply(unc, "kind", e.value))
-                ui.number("Amount or %", value=unc.amount).props("dense").classes(
-                    "w-28"
-                ).on_value_change(lambda e: apply(unc, "amount", e.value))
+                ui.select(
+                    _UNCERTAINTIES,
+                    value=unc.kind,
+                    label=tr("analysis_view.meaning_19cd7d"),
+                ).props("dense outlined").classes("w-72").on_value_change(
+                    lambda e: apply(unc, "kind", e.value)
+                )
+                ui.number(tr("analysis_view.amount_or_3232b8"), value=unc.amount).props(
+                    "dense"
+                ).classes("w-28").on_value_change(
+                    lambda e: apply(unc, "amount", e.value)
+                )
                 ui.number(
-                    "Confidence level", value=unc.level, min=0.5, max=0.999, step=0.01
+                    tr("analysis_view.confidence_level_b76fc5"),
+                    value=unc.level,
+                    min=0.5,
+                    max=0.999,
+                    step=0.01,
                 ).props("dense").classes("w-32").on_value_change(
                     lambda e: e.value and apply(unc, "level", float(e.value))
                 )
-                ui.switch("Band on lines", value=unc.band).on_value_change(
-                    lambda e: apply(unc, "band", bool(e.value))
-                )
+                ui.switch(
+                    tr("analysis_view.band_on_lines_44186e"), value=unc.band
+                ).on_value_change(lambda e: apply(unc, "band", bool(e.value)))
             with ui.row().classes("items-end gap-2 flex-wrap"):
                 field_select(unc, "minus", "± / minus field")
                 field_select(unc, "plus", "Plus field")
                 field_select(unc, "lower", "Lower endpoint")
                 field_select(unc, "upper", "Upper endpoint")
-            ui.label("Data labels").classes("text-sm font-semibold")
+            ui.label(tr("analysis_view.data_labels_325506")).classes(
+                "text-sm font-semibold"
+            )
             with ui.row().classes("items-end gap-2 flex-wrap"):
-                ui.select(_LABEL_MODES, value=labels.mode, label="Label").props(
-                    "dense outlined"
-                ).classes("w-44").on_value_change(
+                ui.select(
+                    _LABEL_MODES, value=labels.mode, label=tr("designer.label")
+                ).props("dense outlined").classes("w-44").on_value_change(
                     lambda e: apply(labels, "mode", e.value)
                 )
-                ui.select(_LABEL_CONTENT, value=labels.content, label="Shows").props(
-                    "dense outlined"
-                ).classes("w-48").on_value_change(
+                ui.select(
+                    _LABEL_CONTENT,
+                    value=labels.content,
+                    label=tr("analysis_view.shows_e7f76b"),
+                ).props("dense outlined").classes("w-48").on_value_change(
                     lambda e: apply(labels, "content", e.value)
                 )
                 field_select(labels, "field", "Field")
-                ui.number("Decimals", value=labels.decimals, min=0, max=12).props(
-                    "dense"
-                ).classes("w-24").on_value_change(
+                ui.number(
+                    tr("analysis_view.decimals_2a4e3c"),
+                    value=labels.decimals,
+                    min=0,
+                    max=12,
+                ).props("dense").classes("w-24").on_value_change(
                     lambda e: apply(
                         labels, "decimals", None if e.value is None else int(e.value)
                     )
                 )
-                ui.switch("Unit", value=labels.show_unit).on_value_change(
-                    lambda e: apply(labels, "show_unit", bool(e.value))
-                )
+                ui.switch(
+                    tr("analysis_view.unit_f6b935"), value=labels.show_unit
+                ).on_value_change(lambda e: apply(labels, "show_unit", bool(e.value)))
             pins = ui.column().classes("w-full gap-1")
 
             async def toggle_pin() -> None:
@@ -604,9 +718,9 @@ class AnalysisView:
                     if pin_key is not None:
                         pinned = any(p.key == pin_key for p in labels.pins)
                         ui.button(
-                            "Remove the label from this point"
+                            tr("analysis_view.c43bd3056019")
                             if pinned
-                            else "Keep a label on this point",
+                            else tr("analysis_view.1e499385abc8"),
                             icon="push_pin",
                             on_click=toggle_pin,
                         ).props("outline size=sm")
@@ -616,15 +730,22 @@ class AnalysisView:
                     )
                     if labels.pins and not stable:
                         ui.label(
-                            "This result has no unique key, so a pinned label is tied "
-                            "to the group or series shown and may not survive a reload."
+                            tr("analysis_view.this_result_has_no_unique_key_so_b202c9")
                         ).classes("text-xs text-amber-700")
                     for pin in labels.pins:
                         with ui.row().classes("items-center gap-2"):
-                            ui.label(f"Pinned {pin.key}").classes("text-sm")
+                            ui.label(
+                                tr(
+                                    "analysis_view.pinned_pin_key_d48f7f",
+                                    pin_key=pin.key,
+                                )
+                            ).classes("text-sm")
                             for axis in ("dx", "dy"):
                                 ui.number(
-                                    f"Move {axis[1].upper()} (px)",
+                                    tr(
+                                        "analysis_view.move_axis_1_upper_px_19a762",
+                                        axis_1_upper=axis[1].upper(),
+                                    ),
                                     value=getattr(pin, axis),
                                 ).props("dense").classes("w-28").on_value_change(
                                     lambda e, pin=pin, axis=axis: apply(
@@ -634,7 +755,9 @@ class AnalysisView:
 
             render_pins()
             with ui.row().classes("w-full justify-end"):
-                ui.button("Close", on_click=dialog.close).props("flat")
+                ui.button(
+                    tr("analysis_view.close_bbfa77"), on_click=dialog.close
+                ).props("flat")
         dialog.open()
 
     def _on_chart_click(self, event) -> None:
@@ -683,9 +806,14 @@ class AnalysisView:
         """Export the rows of the revision on screen, frozen at this moment."""
         frozen = freeze(self.session)
         if frozen is None:
-            ui.notify("There is no result to export yet.", type="warning")
+            ui.notify(
+                tr("analysis_view.there_is_no_result_to_export_yet_e34321"),
+                type="warning",
+            )
             return
-        name = "".join(c if c.isalnum() or c in "-_" else "_" for c in frozen.title)
+        name = join_text(
+            "", (c if c.isalnum() or c in "-_" else "_" for c in frozen.title)
+        )
         if fmt == "csv":
             ui.download(rows_csv(frozen).encode("utf-8-sig"), f"{name}.csv")
         elif fmt == "tsv":
@@ -704,12 +832,21 @@ class AnalysisView:
     async def _export_chart_data(self) -> None:
         snapshot = self.session.snapshot
         if snapshot is None or not snapshot.plot.table:
-            ui.notify("There is no chart data to export.", type="warning")
+            ui.notify(
+                tr("analysis_view.there_is_no_chart_data_to_export_c58985"),
+                type="warning",
+            )
             return
         columns = list(dict.fromkeys(k for row in snapshot.plot.table for k in row))
         text = spreadsheet_csv(columns, columns, snapshot.plot.table)
         ui.download(text.encode("utf-8-sig"), "chart-data.csv")
-        ui.notify(f"Exported: {snapshot.revision.describe()}", type="positive")
+        ui.notify(
+            tr(
+                "analysis_view.exported_snapshot_revision_describe_2947c1",
+                snapshot_revision_describe=snapshot.revision.describe(),
+            ),
+            type="positive",
+        )
 
     async def _export_png(self) -> None:
         await self._export_image("png")
@@ -724,11 +861,13 @@ class AnalysisView:
 
         snapshot = self._displayed
         if snapshot is None or not snapshot.plot.option:
-            ui.notify("There is no chart to export.", type="warning")
+            ui.notify(
+                tr("analysis_view.there_is_no_chart_to_export_1afbdf"), type="warning"
+            )
             return
         option = deepcopy(snapshot.plot.option)
         lines = [textwrap.fill(line, 100) for line in snapshot.plot.context]
-        caption = "\n".join(lines)
+        caption = join_text("\n", lines)
         caption_height = 18 * (caption.count("\n") + 1) + 30
         option["graphic"] = [
             {
@@ -774,7 +913,11 @@ class AnalysisView:
         stats = self.analysis.statistics
         with ui.row().classes("w-full items-end gap-2 flex-wrap"):
             self._stat_fields = (
-                ui.select([], label="Fields (empty = all numeric)", multiple=True)
+                ui.select(
+                    {},
+                    label=tr("analysis_view.fields_empty_all_numeric_6ef035"),
+                    multiple=True,
+                )
                 .props("dense outlined use-chips")
                 .classes("w-72")
             )
@@ -784,7 +927,9 @@ class AnalysisView:
                 )
             )
             self._stat_groups = (
-                ui.select([], label="Per group of", multiple=True)
+                ui.select(
+                    {}, label=tr("analysis_view.per_group_of_b3016a"), multiple=True
+                )
                 .props("dense outlined use-chips")
                 .classes("w-64")
             )
@@ -795,12 +940,12 @@ class AnalysisView:
             )
             self._percentiles = (
                 ui.input(
-                    "Percentiles (%)",
-                    value=", ".join(f"{p * 100:g}" for p in stats.percentiles),
+                    tr("analysis_view.percentiles_a8827e"),
+                    value=join_text(", ", (f"{p * 100:g}" for p in stats.percentiles)),
                 )
                 .props("dense outlined")
                 .classes("w-40")
-                .tooltip("Interpolated at position (n − 1)·p of the sorted values")
+                .tooltip(tr("analysis_view.interpolated_at_position_n_1_p_of_8d49c4"))
             )
             self._percentiles.on("blur", self._set_percentiles)
         self._stats_box = ui.column().classes("w-full gap-3 overflow-auto")
@@ -822,7 +967,8 @@ class AnalysisView:
                 raise ValueError
         except ValueError:
             ui.notify(
-                "Enter percentiles between 0 and 100, e.g. 25, 75.", type="warning"
+                tr("analysis_view.enter_percentiles_between_0_and_100_e_23d62d"),
+                type="warning",
             )
             return
         if values != self.analysis.statistics.percentiles:
@@ -843,9 +989,13 @@ class AnalysisView:
         with self._stats_box:
             ui.label(snapshot.revision.describe()).classes("text-sm text-gray-600")
             for group in snapshot.statistics:
-                ui.label(f"{group.caption} · {group.rows:,} rows").classes(
-                    "text-sm font-semibold"
-                )
+                ui.label(
+                    tr(
+                        "analysis_view.group_caption_group_rows_rows_f59fd0",
+                        group_caption=group.caption,
+                        group_rows=group.rows,
+                    )
+                ).classes("text-sm font-semibold")
                 rows = [
                     [
                         s.field,
@@ -868,7 +1018,7 @@ class AnalysisView:
                 columns = [
                     {
                         "name": f"c{i}",
-                        "label": h,
+                        "label": source_text(h) if not h.startswith("P") else h,
                         "field": f"c{i}",
                         "align": "left" if i < 2 else "right",
                     }
@@ -883,21 +1033,20 @@ class AnalysisView:
 
     def _build_formula_tab(self) -> None:
         ui.label(
-            "A calculated column is an expression over the fields of a row. It can be "
-            "filtered, charted and exported; it is never written to the database."
+            tr("analysis_view.a_calculated_column_is_an_expression_over_544ef8")
         ).classes("text-sm text-gray-600")
         self._formula_box = ui.column().classes("w-full gap-1")
         ui.button(
-            "Add calculated column",
+            tr("analysis_view.add_calculated_column_ce4990"),
             icon="add",
             on_click=lambda: self._formula_dialog(None),
         ).props("outline size=sm")
         ui.separator()
-        ui.label("Vary an input").classes("text-sm font-semibold")
+        ui.label(tr("analysis_view.vary_an_input_5a67d4")).classes(
+            "text-sm font-semibold"
+        )
         ui.label(
-            "Recomputes one calculated column while a single numeric input changes; "
-            "the other inputs keep the values of the baseline row. This is a "
-            "deterministic sensitivity, not a statistical interval."
+            tr("analysis_view.recomputes_one_calculated_column_while_a_single_61923a")
         ).classes("text-xs text-gray-600")
         self._sensitivity_controls = ui.row().classes(
             "w-full items-end gap-2 flex-wrap"
@@ -909,7 +1058,9 @@ class AnalysisView:
         self._formula_box.clear()
         with self._formula_box:
             if not self.analysis.formulas:
-                ui.label("No calculated columns yet.").classes("text-sm text-gray-500")
+                ui.label(tr("analysis_view.no_calculated_columns_yet_56b0ff")).classes(
+                    "text-sm text-gray-500"
+                )
             for formula in self.analysis.formulas:
                 with ui.row().classes("items-center gap-2 flex-wrap"):
                     unit = f" [{formula.unit}]" if formula.unit else ""
@@ -924,7 +1075,12 @@ class AnalysisView:
                         elif invalid:
                             index, reason = next(iter(invalid.items()))
                             ui.label(
-                                f"{len(invalid)} invalid row(s); row {index + 1}: {reason}"
+                                tr(
+                                    "analysis_view.len_invalid_invalid_row_s_row_index_4ed6b3",
+                                    len_invalid=len(invalid),
+                                    index_1=index + 1,
+                                    reason=reason,
+                                )
                             ).classes("text-xs text-amber-700")
                     ui.button(
                         icon="edit", on_click=lambda f=formula: self._formula_dialog(f)
@@ -966,17 +1122,24 @@ class AnalysisView:
         )
         with ui.dialog() as dialog, ui.card().classes("w-[620px] max-w-full gap-2"):
             ui.label(
-                "Edit calculated column" if existing else "Add calculated column"
+                tr("analysis_view.f7020ae8b68b")
+                if existing
+                else tr("analysis_view.add_calculated_column_ce4990")
             ).classes("text-lg font-semibold")
             with ui.row().classes("w-full gap-2"):
                 name = ui.input(
-                    "Name", value=existing.name if existing else ""
+                    tr("analysis_view.name_709a23"),
+                    value=existing.name if existing else "",
                 ).classes("grow")
                 unit = ui.input(
-                    "Unit (optional)", value=existing.unit if existing else ""
+                    tr("analysis_view.unit_optional_84ed6b"),
+                    value=existing.unit if existing else "",
                 ).classes("w-32")
             expression = (
-                ui.textarea("Expression", value=existing.expression if existing else "")
+                ui.textarea(
+                    tr("analysis_view.expression_97b695"),
+                    value=existing.expression if existing else "",
+                )
                 .props("outlined autogrow input-class=font-mono spellcheck=false")
                 .classes("w-full")
             )
@@ -986,7 +1149,11 @@ class AnalysisView:
             }
             choices |= {f.name: f"{f.name}  (calculated)" for f in others}
             picker = (
-                ui.select(choices, label="Insert a field", with_input=True)
+                ui.select(
+                    choices,
+                    label=tr("analysis_view.insert_a_field_dd32f3"),
+                    with_input=True,
+                )
                 .props("dense outlined")
                 .classes("w-full")
             )
@@ -998,9 +1165,9 @@ class AnalysisView:
 
             picker.on_value_change(insert)
             ui.label(
-                "Operators + - * / // % **, comparisons, a if test else b. Functions: "
-                + ", ".join(function_names())
-                + ". An empty input gives an empty result."
+                tr("analysis_view.6fed68083491")
+                + join_text(", ", function_names())
+                + tr("analysis_view.ff9654c35819")
             ).classes("text-xs text-gray-600")
             result = ui.label("").props('role="status"').classes("text-sm")
             preview_box = ui.column().classes("w-full")
@@ -1073,13 +1240,14 @@ class AnalysisView:
                 label = (name.value or "").strip()
                 if not label.isidentifier():
                     ui.notify(
-                        "Use letters, digits and _ for the name (it is used in formulas).",
+                        tr("analysis_view.use_letters_digits_and_for_the_name_8b237b"),
                         type="warning",
                     )
                     return
                 if label in source_fields or any(f.name == label for f in others):
                     ui.notify(
-                        "That name is already used by another field.", type="warning"
+                        tr("analysis_view.that_name_is_already_used_by_another_03d473"),
+                        type="warning",
                     )
                     return
                 _values, problem = preview(
@@ -1103,8 +1271,10 @@ class AnalysisView:
                 await self._changed()
 
             with ui.row().classes("w-full justify-end gap-2"):
-                ui.button("Cancel", on_click=dialog.close).props("flat")
-                ui.button("Save column", on_click=save).props("color=primary")
+                ui.button(tr("common.cancel"), on_click=dialog.close).props("flat")
+                ui.button(tr("analysis_view.save_column_27b3a0"), on_click=save).props(
+                    "color=primary"
+                )
         dialog.open()
 
     def _render_sensitivity_controls(self) -> None:
@@ -1113,9 +1283,9 @@ class AnalysisView:
         self._sensitivity_controls.clear()
         with self._sensitivity_controls:
             if not formulas:
-                ui.label("Add a calculated column first.").classes(
-                    "text-sm text-gray-500"
-                )
+                ui.label(
+                    tr("analysis_view.add_a_calculated_column_first_6c0a5d")
+                ).classes("text-sm text-gray-500")
                 return
             committed = self.session.committed
             inputs = list(committed.fields) if committed else []
@@ -1123,7 +1293,7 @@ class AnalysisView:
                 ui.select(
                     formulas,
                     value=current.formula_id if current else None,
-                    label="Output",
+                    label=tr("analysis_view.output_4bed33"),
                 )
                 .props("dense outlined")
                 .classes("w-44")
@@ -1132,24 +1302,33 @@ class AnalysisView:
                 ui.select(
                     inputs,
                     value=self._name(current.input) if current else None,
-                    label="Input to vary",
+                    label=tr("analysis_view.input_to_vary_87a662"),
                 )
                 .props("dense outlined")
                 .classes("w-44")
             )
             low = (
-                ui.number("From", value=current.lower if current else None)
+                ui.number(
+                    tr("analysis_view.from_3f6605"),
+                    value=current.lower if current else None,
+                )
                 .props("dense")
                 .classes("w-24")
             )
             high = (
-                ui.number("To", value=current.upper if current else None)
+                ui.number(
+                    tr("analysis_view.to_ae79ea"),
+                    value=current.upper if current else None,
+                )
                 .props("dense")
                 .classes("w-24")
             )
             count = (
                 ui.number(
-                    "Points", value=current.points if current else 11, min=2, max=1001
+                    tr("analysis_view.points_4b2a6a"),
+                    value=current.points if current else 11,
+                    min=2,
+                    max=1001,
                 )
                 .props("dense")
                 .classes("w-24")
@@ -1162,11 +1341,14 @@ class AnalysisView:
                     or high.value is None
                 ):
                     ui.notify(
-                        "Choose the output, the input and its bounds.", type="warning"
+                        tr("analysis_view.choose_the_output_the_input_and_its_7e694d"),
+                        type="warning",
                     )
                     return
                 if not low.value < high.value:
-                    ui.notify("“From” must be below “To”.", type="warning")
+                    ui.notify(
+                        tr("analysis_view.from_must_be_below_to_b0f8d6"), type="warning"
+                    )
                     return
                 self.analysis.sensitivity = Sensitivity(
                     formula_id=target.value,
@@ -1181,8 +1363,12 @@ class AnalysisView:
                 self.analysis.sensitivity = None
                 await self._changed()
 
-            ui.button("Show", on_click=apply).props("outline size=sm")
-            ui.button("Clear", on_click=clear).props("flat size=sm")
+            ui.button(tr("analysis_view.show_d97d1e"), on_click=apply).props(
+                "outline size=sm"
+            )
+            ui.button(tr("analysis_view.clear_719ea3"), on_click=clear).props(
+                "flat size=sm"
+            )
 
     def _render_sensitivity(self) -> None:
         self._sensitivity_box.clear()
@@ -1218,8 +1404,13 @@ class AnalysisView:
         unit_out = formula.unit
         with self._sensitivity_box:
             ui.label(
-                f"{formula.name} against {varied}; other inputs from the baseline row "
-                f"{keys[index] or index + 1} ({varied} = {baseline.get(varied)})."
+                tr(
+                    "analysis_view.formula_name_against_varied_other_inputs_from_39d79c",
+                    formula_name=formula.name,
+                    varied=varied,
+                    keys_index_or_index_1=keys[index] or index + 1,
+                    baseline_get_varied=baseline.get(varied),
+                )
             ).classes("text-sm")
             ui.echart(
                 {
@@ -1243,8 +1434,13 @@ class AnalysisView:
             if invalid:
                 x, reason = invalid[0]
                 ui.label(
-                    f"{len(invalid)} point(s) could not be computed and are not drawn "
-                    f"(at {varied} = {x:g}: {reason})"
+                    tr(
+                        "analysis_view.len_invalid_point_s_could_not_be_d0d18b",
+                        len_invalid=len(invalid),
+                        varied=varied,
+                        x=x,
+                        reason=reason,
+                    )
                 ).classes("text-xs text-amber-700")
 
     # -- updates --------------------------------------------------------------
@@ -1263,8 +1459,10 @@ class AnalysisView:
         self._stale.tooltip(session.stale_reason or "")
         if session.ended:
             self._status.set_text(
-                f"The live link ended: {session.stale_reason} Reopen the saved analysis "
-                "from its sheet or report."
+                tr(
+                    "analysis_view.the_live_link_ended_session_stale_reason_b4f091",
+                    session_stale_reason=session.stale_reason,
+                )
             )
             self._status.classes(replace="text-sm text-red-700")
             self._preview.set_visibility(False)
@@ -1276,14 +1474,17 @@ class AnalysisView:
         revision, plot = snapshot.revision, snapshot.plot
         self._displayed = snapshot
         self._chart_summary.set_text(
-            " · ".join(
-                line
-                for line in plot.context
-                if line.startswith(
-                    ("Source =", "Category / X =", "Parameters:", "100% =")
-                )
-                or ": Value =" in line
-                or "rows contribute" in line
+            join_text(
+                " · ",
+                (
+                    line
+                    for line in plot.context
+                    if render_value(line, "en").startswith(
+                        ("Source =", "Category / X =", "Parameters:", "100% =")
+                    )
+                    or ": Value =" in render_value(line, "en")
+                    or "rows contribute" in render_value(line, "en")
+                ),
             )
         )
         self._display_history[snapshot.revision.generation] = snapshot
@@ -1303,14 +1504,17 @@ class AnalysisView:
         self._preview.set_visibility(revision.preview)
         self._export_scope.set_text(scope_summary(revision))
         self._scope_note.set_text(
-            "This result has no unique key, so its selected rows cannot be told "
-            "apart. Include the primary key of the main table in the query, or "
-            "analyse all filtered rows."
+            tr("analysis_view.de26f79ae392")
             if revision.scope == "selected" and not revision.stable_keys
             else ""
         )
         if session.last_refresh:
-            self._refreshed.set_text(f"Reread at {session.last_refresh:%H:%M:%S}")
+            self._refreshed.set_text(
+                tr(
+                    "analysis_view.reread_at_session_last_refresh_h_m_fe3893",
+                    session_last_refresh=session.last_refresh,
+                )
+            )
         if self._name_input.value != self.analysis.name:
             self._name_input.value = self.analysis.name
         if self._scope.value != self.analysis.scope:

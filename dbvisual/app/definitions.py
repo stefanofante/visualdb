@@ -19,6 +19,9 @@ where both stores are available.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+from dbvisual.i18n import source_text, validation_message, join_text
+
 import logging
 from typing import Any
 
@@ -47,10 +50,10 @@ MODELS: dict[str, type[BaseModel]] = {
 }
 
 KIND_LABELS = {
-    "sheet": "sheet",
-    "form": "form",
-    "report": "report",
-    "master_detail": "master-detail",
+    "sheet": tr("sheets.sheet_542ebc"),
+    "form": tr("forms.form_d00b39"),
+    "report": tr("reports.report_a27297"),
+    "master_detail": tr("definitions.0cbe62385195"),
 }
 
 # Route prefix of the page that opens each kind.
@@ -74,24 +77,38 @@ def parse_specification(kind: str, data: dict[str, Any] | str) -> Any:
     try:
         model = MODELS[kind]
     except KeyError:
-        raise DefinitionError(f"Unknown definition kind {kind!r}.") from None
+        raise DefinitionError(
+            tr("definitions.unknown_definition_kind_kind_r_a8a2b8", kind=kind)
+        ) from None
     try:
         if isinstance(data, str):
             return model.model_validate_json(data)
         return model.model_validate(data)
     except ValidationError as exc:
-        details = "; ".join(
-            f"{'.'.join(str(part) for part in err['loc']) or 'specification'}: "
-            f"{err['msg']}"
-            for err in exc.errors()[:5]
+        details = join_text(
+            "; ",
+            (
+                (".".join(str(part) for part in err["loc"]) or "specification")
+                + ": "
+                + validation_message(err)
+                for err in exc.errors()[:5]
+            ),
         )
-        raise DefinitionError(f"Invalid {kind} specification. {details}") from None
+        raise DefinitionError(
+            tr(
+                "definitions.invalid_kind_specification_details_a8ac11",
+                kind=kind,
+                details=details,
+            )
+        ) from None
 
 
 def _check_query(spec: QuerySpec, where: str, extra_params: set[str] = frozenset()):
     """Validate one query-spec; ``where`` names it in error messages."""
     if not spec.main_table.strip():
-        raise DefinitionError(f"{where}: choose a main table.")
+        raise DefinitionError(
+            tr("definitions.where_choose_a_main_table_ac52e1", where=where)
+        )
     try:
         names = output_names(spec)
     except ValueError as exc:
@@ -99,25 +116,34 @@ def _check_query(spec: QuerySpec, where: str, extra_params: set[str] = frozenset
     related = [rel.table for rel in spec.related]
     if spec.main_table in related or len(set(related)) != len(related):
         raise DefinitionError(
-            f"{where}: each related table may be joined once and cannot be the "
-            "main table."
+            tr("definitions.where_each_related_table_may_be_joined_abef0f", where=where)
         )
     joined = {spec.main_table, *related}
     for ref in [*spec.columns, *(flt.column for flt in spec.filters)]:
         if ref.table not in joined:
             raise DefinitionError(
-                f"{where}: column {ref.table}.{ref.name} belongs to a table that "
-                "is not part of the query."
+                tr(
+                    "definitions.where_column_ref_table_ref_name_belongs_7c08b4",
+                    where=where,
+                    ref_table=ref.table,
+                    ref_name=ref.name,
+                )
             )
     declared = [p.name for p in spec.params]
     if len(set(declared)) != len(declared):
-        raise DefinitionError(f"{where}: parameter names must be unique.")
+        raise DefinitionError(
+            tr("definitions.where_parameter_names_must_be_unique_a91150", where=where)
+        )
     known = set(declared) | set(extra_params)
     for flt in spec.filters:
         if flt.param not in known:
             raise DefinitionError(
-                f"{where}: the filter on {flt.column.name} uses the undeclared "
-                f"parameter {flt.param!r}."
+                tr(
+                    "definitions.where_the_filter_on_flt_column_name_7eeee4",
+                    where=where,
+                    flt_column_name=flt.column.name,
+                    flt_param=flt.param,
+                )
             )
     return names
 
@@ -126,7 +152,11 @@ def _require_fields(fields: list[str], names: list[str], what: str) -> None:
     unknown = [f for f in fields if f not in names]
     if unknown:
         raise DefinitionError(
-            f"{what} refers to unknown field(s): {', '.join(unknown)}."
+            tr(
+                "definitions.what_refers_to_unknown_field_s_join_b25b6f",
+                what=what,
+                join_unknown=", ".join(unknown),
+            )
         )
 
 
@@ -137,7 +167,13 @@ def _check_sheet(model: SheetSpec) -> None:
     _require_fields(list(model.totals), [*names, *model.formulas], "totals")
     for field, rule in model.rules.items():
         for problem in rule_problems(rule):
-            raise DefinitionError(f"Rule for {field}: {problem}")
+            raise DefinitionError(
+                tr(
+                    "definitions.rule_for_field_problem_0a6d6c",
+                    field=field,
+                    problem=problem,
+                )
+            )
     _check_analyses(model.analyses, [*names, *model.formulas])
 
 
@@ -148,21 +184,69 @@ def _check_analyses(analyses: list, source_fields: list[str] | None) -> None:
         raise DefinitionError(str(exc)) from None
 
 
-def _check_form(model: FormSpec) -> None:
+def _check_form(model: FormSpec, store: MetadataStore) -> None:
     names = _check_query(model.spec, "Query")
     configured = [fc.field for fc in model.fields]
     _require_fields(configured, names, "fields")
     if len(set(configured)) != len(configured):
-        raise DefinitionError("Each form field may be configured once.")
+        raise DefinitionError(
+            tr("definitions.each_form_field_may_be_configured_once_71d8d4")
+        )
     for fc in model.fields:
         for problem in rule_problems(fc.rule):
-            raise DefinitionError(f"Rule for {fc.field}: {problem}")
-    if any(sum(f.width for f in row) > 12 for row in layout_rows(model.fields)):
-        raise DefinitionError("A form row is wider than 12 columns.")
+            raise DefinitionError(
+                tr(
+                    "definitions.rule_for_fc_field_problem_8eda1e",
+                    fc_field=fc.field,
+                    problem=problem,
+                )
+            )
+    if model.layout is None and any(
+        sum(f.width for f in row) > 12 for row in layout_rows(model.fields)
+    ):
+        raise DefinitionError(tr("definitions.a_form_row_is_wider_than_12_0b3458"))
+    _require_fields(
+        [e.field for e in model.layout or [] if e.kind == "field"], names, "layout"
+    )
+    for element in model.layout or []:
+        if element.kind not in {"summary", "table", "chart"}:
+            continue
+        analyses, source_names = [], names
+        if element.source_definition_id is not None:
+            row = store.get_definition(element.source_definition_id)
+            if not row or row["kind"] not in {"sheet", "report"}:
+                raise DefinitionError(
+                    source_text("The source sheet or report is no longer available.")
+                )
+            source = MODELS[row["kind"]].model_validate_json(row["queryspec_json"])
+            analyses = source.analyses
+            source_names = output_names(source.spec) if source.spec else None
+            if source_names is not None and row["kind"] == "sheet":
+                source_names = [*source_names, *source.formulas]
+        analysis = next((a for a in analyses if a.id == element.analysis_id), None)
+        if element.analysis_id and analysis is None:
+            raise DefinitionError(
+                source_text(
+                    "The saved analysis used by this block is no longer available."
+                )
+            )
+        if analysis is None and analyses:
+            analysis = analyses[0]
+        if element.kind == "chart" and analysis is None:
+            raise DefinitionError(
+                source_text("Choose a saved analysis for this chart.")
+            )
+        if element.kind == "summary" and source_names is not None:
+            fields = source_names + (
+                [f.name for f in analysis.formulas] if analysis else []
+            )
+            _require_fields([element.field], fields, "summary")
     for rule in model.submit_rules:
         _require_fields(rule.fields, names, "A submit rule")
         if rule.kind == "expression" and not (rule.expression or "").strip():
-            raise DefinitionError("An expression submit rule needs an expression.")
+            raise DefinitionError(
+                tr("definitions.an_expression_submit_rule_needs_an_expression_70dad9")
+            )
     for form_rule in model.form_rules:
         _require_fields([form_rule.when_field, form_rule.target], names, "A form rule")
 
@@ -170,10 +254,14 @@ def _check_form(model: FormSpec) -> None:
 def _check_report(model: ReportSpec, store: MetadataStore) -> None:
     names = [p.name for p in model.params]
     if len(set(names)) != len(names):
-        raise DefinitionError("Report parameter names must be unique.")
+        raise DefinitionError(
+            tr("definitions.report_parameter_names_must_be_unique_a01a09")
+        )
     if model.source == "custom":
         if not (model.custom_sql or "").strip():
-            raise DefinitionError("A custom report needs its SQL query.")
+            raise DefinitionError(
+                tr("definitions.a_custom_report_needs_its_sql_query_128432")
+            )
         connection = store.get_connection(model.connection_id) or {}
         dialect = connection.get("dialect")
         try:
@@ -187,7 +275,9 @@ def _check_report(model: ReportSpec, store: MetadataStore) -> None:
         _check_analyses(model.analyses, None)
         return
     if model.spec is None:
-        raise DefinitionError("A query-builder report needs its query.")
+        raise DefinitionError(
+            tr("definitions.a_query_builder_report_needs_its_query_a15dbd")
+        )
     fields = _check_query(model.spec, "Query", extra_params=set(names))
     _check_analyses(model.analyses, fields)
 
@@ -209,19 +299,24 @@ def _check_master_detail(model: MasterDetailSpec) -> None:
             for flt in detail.spec.filters
         ):
             raise DefinitionError(
-                f"{where}: its parameter must filter the foreign key "
-                f"{detail.fk_column} with 'eq'."
+                tr(
+                    "definitions.where_its_parameter_must_filter_the_foreign_52132c",
+                    where=where,
+                    detail_fk_column=detail.fk_column,
+                )
             )
 
 
 def check_definition(kind: str, model: Any, store: MetadataStore) -> None:
     """Raise :class:`DefinitionError` unless ``model`` can be opened and used."""
     if store.get_connection(model.connection_id) is None:
-        raise DefinitionError("Choose an existing local connection.")
+        raise DefinitionError(
+            tr("definitions.choose_an_existing_local_connection_f1dcda")
+        )
     if kind == "sheet":
         _check_sheet(model)
     elif kind == "form":
-        _check_form(model)
+        _check_form(model, store)
     elif kind == "report":
         _check_report(model, store)
     elif kind == "master_detail":

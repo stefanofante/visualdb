@@ -12,6 +12,8 @@ same session identity and row-level security.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 from typing import Any
 
 from sqlalchemy import Engine, MetaData
@@ -132,7 +134,7 @@ class SheetSource:
             if not page.has_next:
                 break
             index += 1
-        ui.notify("This record is no longer in the source query.", type="warning")
+        ui.notify(tr("sources.this_record_is_no_longer_in_the_6d52a5"), type="warning")
 
     def load(self, cancel: CancelToken) -> Rows:
         values = collect_params(self._spec.params, self._pager.values)

@@ -8,7 +8,12 @@ locking, and supports attachment fields.
 
 from __future__ import annotations
 
+from dbvisual.i18n import join_text
+
+from dbvisual.i18n import t as tr
+
 from typing import Any
+from dataclasses import replace
 
 from nicegui import ui
 
@@ -22,7 +27,8 @@ from dbvisual.app.components.common import (
 from dbvisual.app.components.definition_json import edit_definition_json
 from dbvisual.app.components.editor_query import EditorPager
 from dbvisual.app.components.form_field import FormField
-from dbvisual.app.components.form_layout import edit_layout, layout_rows
+from dbvisual.app.components.form_layout import edit_layout
+from dbvisual.app.components.form_canvas import ResultForm, render_fields
 from dbvisual.app.components.query_picker import QueryPicker
 from dbvisual.app.components.webhooks_ui import open_webhooks_dialog
 from dbvisual.app.editor_changes import save_reviewed
@@ -64,10 +70,20 @@ def _auto_fields(spec_columns: list[Any]) -> list[FieldConfig]:
 def _create_dialog(on_saved) -> None:
     """Open the query-builder dialog to create a new form."""
     with ui.dialog() as dialog, ui.card().classes("w-[620px] max-w-full gap-3"):
-        ui.label("New form").classes("text-lg font-semibold")
-        name = ui.input("Form name").classes("w-full")
+        ui.label(tr("forms.new_form_e4111b")).classes("text-lg font-semibold")
+        name = ui.input(tr("forms.form_name_b93262")).classes("w-full")
+        mode = ui.select(
+            {
+                "record": tr("forms.record_editor_d7024d"),
+                "results": tr("forms.results_and_dashboard_753712"),
+            },
+            value="record",
+            label=tr("forms.form_purpose_35459a"),
+        ).classes("w-full")
         app_select, new_app = application_inputs()
-        rls_box = ui.checkbox("Row-level security (PostgreSQL only)").classes("w-full")
+        rls_box = ui.checkbox(
+            tr("forms.row_level_security_postgresql_only_770bc4")
+        ).classes("w-full")
         rls_note = ui.label(RLS_ROLE_NOTE).classes("text-xs text-amber-700")
 
         def on_connection(conn: dict[str, Any] | None) -> None:
@@ -93,6 +109,8 @@ def _create_dialog(on_saved) -> None:
                 spec=spec,
                 fields=_auto_fields(spec.columns),
                 rls=bool(rls_box.value),
+                mode=mode.value,
+                layout=[] if mode.value == "results" else None,
             )
             problem = save_new_definition(
                 app_select, new_app, "form", name.value, form_spec
@@ -104,8 +122,8 @@ def _create_dialog(on_saved) -> None:
             on_saved()
 
         with ui.row().classes("w-full justify-end gap-2"):
-            ui.button("Cancel", on_click=dialog.close).props("flat")
-            ui.button("Save", on_click=save).props("color=primary")
+            ui.button(tr("common.cancel"), on_click=dialog.close).props("flat")
+            ui.button(tr("common.save"), on_click=save).props("color=primary")
     dialog.open()
 
 
@@ -114,11 +132,13 @@ def forms_page() -> None:
     """List saved forms with create / open / rename / delete actions."""
     with frame(active="/forms"):
         with ui.row().classes("w-full items-center justify-between"):
-            ui.label("Forms").classes("text-2xl font-bold")
+            ui.label(tr("forms.forms_4bec95")).classes("text-2xl font-bold")
             ui.button(
-                "New form", icon="add", on_click=lambda: _create_dialog(refresh)
+                tr("forms.new_form_e4111b"),
+                icon="add",
+                on_click=lambda: _create_dialog(refresh),
             ).props("color=primary")
-        refresh = definition_list("form", "No saved forms.")
+        refresh = definition_list("form", tr("forms.no_saved_forms_c2f399"))
 
 
 @ui.page("/forms/{definition_id}")
@@ -129,12 +149,24 @@ async def form_editor(definition_id: int) -> None:
     with frame(active="/forms"):
         definition = state.store.get_definition(definition_id)
         if definition is None or definition["kind"] != "form":
-            ui.label("Form not found.").classes("text-red-600")
+            ui.label(tr("forms.form_not_found_642902")).classes("text-red-600")
             return
         form_spec = FormSpec.from_json(definition["queryspec_json"])
+        if form_spec.mode == "results":
+            editor_title(definition["name"], "/forms", tr("forms.forms_4bec95"))
+            ui.button(
+                tr("designer.edit_layout"),
+                icon="dashboard",
+                on_click=lambda: edit_layout(definition, form_spec),
+            ).props("outline")
+            result_form = ResultForm(form_spec, state)
+            await result_form.refresh()
+            return
         conn = state.store.get_connection(form_spec.connection_id)
         if conn is None:
-            ui.label("Connection not available.").classes("text-red-600")
+            ui.label(tr("forms.connection_not_available_4af052")).classes(
+                "text-red-600"
+            )
             return
 
         try:
@@ -144,9 +176,19 @@ async def form_editor(definition_id: int) -> None:
             )
             engine = engine.execution_options(dbvisual_definition_id=definition_id)
             view = build_view(form_spec.spec, metadata)
+            locked = {fc.field for fc in form_spec.fields if fc.read_only}
+            view.columns = [
+                replace(column, editable=False) if column.field in locked else column
+                for column in view.columns
+            ]
+            view.assigned_keys -= locked
         except Exception as exc:
-            ui.label(f"Unable to open the form: {exc}").classes("text-red-600")
-            ui.link("Identity / Row-Level Security", "/settings#identity")
+            ui.label(tr("forms.unable_to_open_the_form_exc_fc7f3c", exc=exc)).classes(
+                "text-red-600"
+            )
+            ui.link(
+                tr("forms.identity_row_level_security_7c31ff"), "/settings#identity"
+            )
             return
 
         table = get_table(metadata, form_spec.spec.main_table)
@@ -166,7 +208,7 @@ async def form_editor(definition_id: int) -> None:
         fields: dict[str, FormField] = {}
         lookup_errors: set[str] = set()
 
-        editor_title(definition["name"], "/forms", "Forms")
+        editor_title(definition["name"], "/forms", tr("forms.forms_4bec95"))
 
         def dirty():
             return bool(fields) and gather() != st.get("displayed")
@@ -176,7 +218,7 @@ async def form_editor(definition_id: int) -> None:
             if not identity_changed(conn, form_spec.rls, identity):
                 return False
             ui.notify(
-                "The local identity changed. Reopen this form to continue.",
+                tr("forms.the_local_identity_changed_reopen_this_form_17e500"),
                 type="warning",
             )
             return True
@@ -210,12 +252,16 @@ async def form_editor(definition_id: int) -> None:
                 if await pager.allow_navigation():
                     edit_definition_json(definition, ui.navigate.reload)
 
-            ui.button("Form layout", icon="dashboard", on_click=open_layout).props(
-                "flat"
+            ui.button(
+                tr("designer.edit_layout"), icon="dashboard", on_click=open_layout
+            ).props("flat")
+            ui.button(
+                tr("forms.definition_bf1be2"),
+                icon="data_object",
+                on_click=open_definition,
+            ).props("flat").tooltip(
+                tr("forms.input_types_dropdown_values_defaults_validation_and_a1d25b")
             )
-            ui.button("Definition", icon="data_object", on_click=open_definition).props(
-                "flat"
-            ).tooltip("Input types, dropdown values, defaults, validation and rules")
         ui.add_css(
             ".dbv-form-row{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));width:100%;gap:0.5rem}.dbv-form-field{grid-column:span var(--width);min-width:0}@media(max-width:640px){.dbv-form-field{grid-column:1/-1}}"
         )
@@ -228,7 +274,7 @@ async def form_editor(definition_id: int) -> None:
             return records[st["index"]]
 
         def gather() -> dict[str, Any]:
-            return {f: fw.value for f, fw in fields.items()}
+            return {**current_record(), **{f: fw.value for f, fw in fields.items()}}
 
         def apply_rules() -> None:
             state_map = evaluate_form_rules(form_spec.form_rules, gather())
@@ -249,37 +295,36 @@ async def form_editor(definition_id: int) -> None:
             total = len(records)
             shown = 0 if st["is_new"] else st["index"] + 1
             pos.set_text(
-                f"Record {shown} of {total}" + (" (new)" if st["is_new"] else "")
+                tr("forms.74a34bee5590", shown=shown, total=total)
+                + (tr("forms.ebe1ab13f315") if st["is_new"] else "")
             )
             with fields_box:
-                for group in layout_rows(form_spec.fields):
-                    with ui.element("div").classes("dbv-form-row"):
-                        for fc in group:
-                            editable = fc.field in view.writable_fields(st["is_new"])
-                            options = _options_for(
-                                engine, metadata, form_spec, fc, view, lookup_errors
-                            )
-                            fw = FormField(
-                                fc,
-                                editable=editable,
-                                col_type=col_types.get(fc.field, ""),
-                                options=options,
-                                on_change=apply_rules,
-                                attachments=draft,
-                                record_key=str(pk_val),
-                                app_id=definition["app_id"],
-                            )
-                            fw.container.classes("dbv-form-field").style(
-                                f"--width:{fc.width}"
-                            )
-                            fw.value = record.get(fc.field)
-                            fields[fc.field] = fw
+                rendered, slots = render_fields(
+                    form_spec,
+                    record,
+                    view,
+                    col_types,
+                    is_new=st["is_new"],
+                    options=lambda fc: _options_for(
+                        engine, metadata, form_spec, fc, view, lookup_errors
+                    ),
+                    on_change=apply_rules,
+                    attachments=draft,
+                    record_key=str(pk_val),
+                    app_id=definition["app_id"],
+                )
+                fields.update(rendered)
+                if any(
+                    e.kind in {"summary", "table", "chart", "filter"}
+                    for e in form_spec.layout or []
+                ):
+                    result_form = ResultForm(form_spec, state, slots=slots)
+                    ui.timer(0, result_form.refresh, once=True)
             st["displayed"] = gather()
             apply_rules()
             if lookup_errors:
                 ui.notify(
-                    "Choices could not be loaded for: "
-                    + ", ".join(sorted(lookup_errors)),
+                    tr("forms.cf1738aa33fc") + join_text(", ", sorted(lookup_errors)),
                     type="warning",
                 )
                 lookup_errors.clear()
@@ -306,16 +351,18 @@ async def form_editor(definition_id: int) -> None:
             if stale_identity():
                 return
             if not st["is_new"] and not dirty():
-                ui.notify("No changes to save.", type="info")
+                ui.notify(tr("change_review.no_changes_to_save_cfe5b8"), type="info")
                 return
             record = gather()
             errs = [m for fw in fields.values() for m in fw.validate()]
             if errs:
-                ui.notify("Fix the highlighted errors.", type="negative")
+                ui.notify(
+                    tr("forms.fix_the_highlighted_errors_4c0ecf"), type="negative"
+                )
                 return
             violations = check_submit_rules(form_spec.submit_rules, record)
             if violations:
-                ui.notify("; ".join(violations), type="negative")
+                ui.notify(join_text("; ", violations), type="negative")
                 return
             original = st["original"]
             try:
@@ -328,7 +375,10 @@ async def form_editor(definition_id: int) -> None:
                     update_originals=[] if st["is_new"] else [original],
                 )
             except ValueError as exc:
-                ui.notify(f"A date or time field is not valid: {exc}", type="negative")
+                ui.notify(
+                    tr("forms.a_date_or_time_field_is_not_f49b84", exc=exc),
+                    type="negative",
+                )
                 return
             await review(ops)
 
@@ -342,13 +392,13 @@ async def form_editor(definition_id: int) -> None:
                     ),
                 )
             except Exception as exc:
-                ui.notify(f"Save failed: {exc}", type="negative")
+                ui.notify(tr("forms.save_failed_exc_17ffd9", exc=exc), type="negative")
                 return
             if outcome == "cancelled":
                 return
             await pager.refresh()
             if outcome == "saved":
-                ui.notify("Changes saved.", type="positive")
+                ui.notify(tr("forms.changes_saved_5ffbaf"), type="positive")
 
         async def delete() -> None:
             if stale_identity():
@@ -365,17 +415,23 @@ async def form_editor(definition_id: int) -> None:
                 )
 
         with ui.row().classes("items-center gap-2") as controls:
-            icon_button("chevron_left", "Previous record", lambda: go(-1))
-            icon_button("chevron_right", "Next record", lambda: go(1)).mark(
-                "next-record"
+            icon_button(
+                "chevron_left", tr("forms.previous_record_c6d212"), lambda: go(-1)
             )
-            ui.button("New", icon="add", on_click=new_record).props("outline")
-            ui.button("Save", icon="save", on_click=save).props("color=primary")
-            ui.button("Delete", icon="delete", on_click=delete).props(
-                "flat color=negative"
+            icon_button(
+                "chevron_right", tr("forms.next_record_daadf0"), lambda: go(1)
+            ).mark("next-record")
+            ui.button(tr("forms.new_6403f2"), icon="add", on_click=new_record).props(
+                "outline"
+            )
+            ui.button(tr("common.save"), icon="save", on_click=save).props(
+                "color=primary"
             )
             ui.button(
-                "Webhook",
+                tr("analysis_host.delete_f6fdbe"), icon="delete", on_click=delete
+            ).props("flat color=negative")
+            ui.button(
+                tr("webhooks_ui.webhook_3ac282"),
                 icon="webhook",
                 on_click=lambda: open_webhooks_dialog(
                     definition["id"], form_spec.spec.main_table
