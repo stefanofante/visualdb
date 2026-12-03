@@ -1,0 +1,36 @@
+name: Publish ACUSTICA installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [release]
+    paths:
+      - 'editions/acustica/**'
+      - '.github/workflows/acustica.yml'
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.ref == 'refs/heads/release'
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress; exit $LASTEXITCODE }
+      - name: Build and verify Windows x64 package
+        run: python editions/acustica/build.py
+      - name: Attach installer to the versioned release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
+          $file = "dist/DBVisual-ACUSTICA-$v-r2-win-x64-setup.exe"
+          gh release upload "v$v" $file --repo "$env:GITHUB_REPOSITORY" --clobber

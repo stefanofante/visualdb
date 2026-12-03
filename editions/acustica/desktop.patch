@@ -1,0 +1,143 @@
+--- a/dbvisual/meta/secrets.py
++++ b/dbvisual/meta/secrets.py
+@@ -18,7 +18,7 @@
+ 
+ from dbvisual.meta.local_files import atomic_write
+ 
+-_APP_NAME = "dbvisual"
++_APP_NAME = "DBVisual-ACUSTICA"
+ _KEYRING_SERVICE = "dbvisual"
+ 
+ 
+--- a/dbvisual/meta/store.py
++++ b/dbvisual/meta/store.py
+@@ -24,7 +24,7 @@
+     webhooks,
+ )
+ 
+-_APP_NAME = "dbvisual"
++_APP_NAME = "DBVisual-ACUSTICA"
+ 
+ 
+ def default_db_path() -> Path:
+--- a/dbvisual/app/localization.py
++++ b/dbvisual/app/localization.py
+@@ -21,12 +21,12 @@
+ def configure(mode):
+     global _mode, _native
+     _mode = mode
+-    _native = i18n.system_ui_languages() if mode == "desktop" else []
++    _native = i18n.system_ui_languages()
+ 
+ 
+ def detected(client):
+     return i18n.language_from_primary(
+-        _native if _mode == "desktop" else _clients.get(client, [])
++        _native or _clients.get(client, [])
+     )
+ 
+ 
+--- a/dbvisual/app/shell.py
++++ b/dbvisual/app/shell.py
+@@ -174,7 +174,7 @@
+             menu = ui.button(
+                 tr("shell.menu_57f5f5"), icon="menu", on_click=toggle_menu
+             ).props('outline no-caps color=white aria-controls="app-navigation"')
+-            ui.label(tr("shell.dbvisual_6f887b")).classes("text-xl font-bold")
++            ui.link("DBVisual ACUSTICA", "/acustica").classes("text-white").classes("text-xl font-bold")
+         with ui.row().classes("items-center gap-3"):
+             ui.label(tr("shell.local_visual_db_builder_15e86f")).classes(
+                 "hidden sm:block text-sm opacity-80"
+--- a/dbvisual/app/app_settings.py
++++ b/dbvisual/app/app_settings.py
+@@ -26,7 +26,7 @@
+ 
+ from dbvisual.meta.local_files import atomic_write
+ 
+-_APP_NAME = "dbvisual"
++_APP_NAME = "DBVisual-ACUSTICA"
+ logger = logging.getLogger("dbvisual.settings")
+ 
+ 
+--- a/dbvisual/app/components/common.py
++++ b/dbvisual/app/components/common.py
+@@ -190,7 +190,7 @@
+                     ui.row().classes("w-full items-center justify-between"),
+                 ):
+                     with ui.column().classes("gap-0"):
+-                        ui.label(d["name"]).classes("font-semibold")
++                        ui.label(__import__("lingua_acustica").label(d["name"])).classes("font-semibold")
+                         ui.label(apps.get(d["app_id"], "—")).classes(
+                             "text-sm text-gray-500"
+                         )
+--- a/dbvisual/app/pages/forms.py
++++ b/dbvisual/app/pages/forms.py
+@@ -15,6 +15,7 @@
+ from typing import Any
+ from dataclasses import replace
+ 
++from lingua_acustica import label as ac_title, field as ac_field, built_in as ac_builtin
+ from nicegui import ui
+ 
+ from dbvisual.app.components.change_review import review_changes
+@@ -152,8 +153,12 @@
+             ui.label(tr("forms.form_not_found_642902")).classes("text-red-600")
+             return
+         form_spec = FormSpec.from_json(definition["queryspec_json"])
++        if ac_builtin(definition["name"]):
++            for config in form_spec.fields:
++                if config.label == config.field.replace("_"," ").capitalize():
++                    config.label = ac_field(config.field)
+         if form_spec.mode == "results":
+-            editor_title(definition["name"], "/forms", tr("forms.forms_4bec95"))
++            editor_title(ac_title(definition["name"]), "/forms", tr("forms.forms_4bec95"))
+             ui.button(
+                 tr("designer.edit_layout"),
+                 icon="dashboard",
+@@ -208,7 +213,7 @@
+         fields: dict[str, FormField] = {}
+         lookup_errors: set[str] = set()
+ 
+-        editor_title(definition["name"], "/forms", tr("forms.forms_4bec95"))
++        editor_title(ac_title(definition["name"]), "/forms", tr("forms.forms_4bec95"))
+ 
+         def dirty():
+             return bool(fields) and gather() != st.get("displayed")
+--- a/dbvisual/app/pages/reports.py
++++ b/dbvisual/app/pages/reports.py
+@@ -21,6 +21,7 @@
+ from datetime import datetime
+ from typing import Any
+ 
++from lingua_acustica import label as ac_title, field as ac_field, built_in as ac_builtin
+ from nicegui import run, ui
+ 
+ from dbvisual.app.ai.ui import ai_generate_dialog, ai_settings_dialog
+@@ -181,7 +182,7 @@
+             ).classes("text-red-600")
+             return
+ 
+-        editor_title(definition["name"], "/reports", tr("reports.reports_88bc3f"))
++        editor_title(ac_title(definition["name"]), "/reports", tr("reports.reports_88bc3f"))
+         # ``row_key`` is the hidden column carrying each row's position in
+         # ``rows``; it is how rows read back from the browser are matched to the
+         # server copies (which keep exact decimals and real dates).
+@@ -348,6 +349,7 @@
+                             *(
+                                 {
+                                     "field": f,
++                                    "headerName": ac_field(f) if ac_builtin(definition["name"]) else f,
+                                     "sortable": True,
+                                     "filter": True,
+                                     "resizable": True,
+--- a/dbvisual/app/pages/connections.py
++++ b/dbvisual/app/pages/connections.py
+@@ -548,7 +548,7 @@
+ @ui.page("/")
+ def index() -> None:
+     """Redirect the root to the connections page."""
+-    ui.navigate.to("/connections")
++    ui.navigate.to("/acustica")
+ 
+ 
+ @ui.page("/connections")
