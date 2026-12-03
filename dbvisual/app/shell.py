@@ -102,7 +102,6 @@ _NAV: list[tuple[str, str, str, str]] = [
         "View the application version, license, and diagnostics.",
     ),
 ]
-_SAMPLE_HELP = "Open editable examples and explore their data."
 
 
 def _menu_help(element, description):
@@ -232,29 +231,6 @@ def frame(active: str = "") -> Iterator[None]:
                         link.props('aria-current="page"')
                     ui.icon(icon).props('aria-hidden="true"')
                     ui.label(source_text(label))
-            # Occasional, not daily: the examples live at the end of the menu.
-            ui.separator().classes("my-1")
-
-            async def sample_database() -> None:
-                # Imported here: the chooser itself uses this module's ``leave``.
-                from dbvisual.app.components.demo_chooser import open_sample_database
-
-                await open_sample_database(
-                    leave,
-                    ui.navigate.reload if active == "/connections" else None,
-                )
-
-            sample = (
-                ui.button(
-                    tr("shell.sample_database_cba744"),
-                    icon="science",
-                    on_click=sample_database,
-                )
-                .props("flat no-caps align=left")
-                .classes("w-full dbv-nav-action")
-                .tooltip(tr("shell.ready_to_use_examples_on_a_database_ee78eb"))
-            )
-            _menu_help(sample, _SAMPLE_HELP)
 
     with ui.column().classes("dbv-page w-full min-w-0 p-2 gap-3 sm:p-6 sm:gap-4"):
         yield

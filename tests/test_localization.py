@@ -179,3 +179,44 @@ def test_csv_decimal_and_ambiguous_dates_follow_explicit_options(language):
         assert format_value(date(2026, 4, 3), european) == "03/04/2026"
     finally:
         i18n._language.reset(token)
+
+
+def test_packaged_help_translates_whole_blocks_and_preserves_inline_code():
+    import re
+    from dbvisual.app.pages.help import _CONTENT, _NAV
+
+    english = _NAV + _CONTENT
+    blocks = list(i18n._HELP_BLOCK.finditer(english))
+    for block in blocks:
+        template, _ = i18n.help_template(block["body"])
+        assert template in i18n.source_keys(), template
+    for language in i18n.LANGUAGES:
+        html = i18n.HelpHTML(english).localized_html(language)
+        assert re.findall(r"<code>.*?</code>", html, re.S) == re.findall(
+            r"<code>.*?</code>", english, re.S
+        )
+        assert re.findall(r'href="[^"]+"', html) == re.findall(r'href="[^"]+"', english)
+        assert i18n.catalog(language)["database.open_demo"] in html
+        assert "Anthropic" in html
+        assert not re.search(r"\{tag\d+\}", html)
+    italian = i18n.HelpHTML(english).localized_html("it")
+    assert "Le loro domande corrono" not in italian
+    assert "con il ruolo della connessione salvata" in italian
+
+
+def test_database_engines_file_formats_and_language_names_keep_their_spelling():
+    names = {
+        "Python",
+        "Markdown",
+        "DuckDB",
+        "Excel",
+        "DBVisual Demo",
+        "SQLite",
+        "PostgreSQL",
+        "Oracle",
+        "HTML",
+    }
+    for key, name in i18n.catalog("en").items():
+        if name in names:
+            for language in i18n.LANGUAGES:
+                assert i18n.catalog(language)[key] == name, (language, key)

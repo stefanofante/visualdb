@@ -4,7 +4,7 @@ Before creating a tag, give its changes their published version and release date
 Use that entry as the GitHub release notes. Record development changes under the next version;
 replace its planned status with the release date before tagging.
 
-## [1.2.4.0] - 
+## [1.2.4.0] - planned
 
 - Add offline English, Italian, French, German, Spanish and Portuguese interfaces
   and Help, with persistent System/explicit language selection. Detect the primary
@@ -18,6 +18,13 @@ replace its planned status with the release date before tagging.
   editable Sales and margins form through Sample database.
 - Check catalog keys and named parameters in CI and add reproducible Chromium
   acceptance coverage for forms, numerical source agreement and live language changes.
+
+- Open the personal demo copy from Database → Open database.
+- Translate complete Help paragraphs and align command names with the interface.
+
+## [1.2.3.0] – 2026-12-02
+
+The Windows installer is unsigned. Both installer filenames now include the release version.
 
 - Keep encrypted DuckDB readers and writers on independent transactions. Match floating-point
   optimistic guards at column precision and omit types without safe equality operators.
@@ -356,7 +363,8 @@ The Windows installer for this release is unsigned.
   builder, editable sheets, forms, master-detail editing, reports, schema tools,
   saved views, snapshots, webhooks and optional AI assistance.
 
-[1.2.3.0]: https://github.com/stefanofante/visualdb/compare/v1.2.2.0...HEAD
+[1.2.4.0]: https://github.com/stefanofante/visualdb/compare/v1.2.3.0...HEAD
+[1.2.3.0]: https://github.com/stefanofante/visualdb/compare/v1.2.2.0...v1.2.3.0
 [1.2.2.0]: https://github.com/stefanofante/visualdb/compare/v1.2.1.0...v1.2.2.0
 [1.2.1.0]: https://github.com/stefanofante/visualdb/compare/v1.2.0.0...v1.2.1.0
 [1.2.0.0]: https://github.com/stefanofante/visualdb/compare/v1.1.0.0...v1.2.0.0

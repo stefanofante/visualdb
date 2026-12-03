@@ -233,6 +233,12 @@ def _connection_dialog(on_saved, existing: dict[str, Any] | None = None) -> None
             if editing
             else tr("connections.new_connection_ac979f")
         ).classes("text-lg font-semibold")
+        if not editing:
+            ui.button(
+                tr("database.open_demo"),
+                icon="folder_open",
+                on_click=lambda: ui.navigate.to("/schema?demo=1"),
+            ).props("flat")
         fields["dialect"] = ui.select(
             {v: k for k, v in _DIALECTS.items()},
             label=tr("connections.database_type_dfbea0"),

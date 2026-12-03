@@ -5,7 +5,9 @@ ordinary strings. Source-text lookup is restricted to explicitly marked text.
 
 `Message` retains its key and parameters until the UI serializes it for a client.
 `join_text` preserves these markers through composed captions. `HelpHTML` translates
-readable manual nodes while preserving markup and code. Neither calls a network
+whole paragraphs, headings, list items and table cells. Keep inline links, formatting
+and code samples in their named placeholders. Each translation can move those
+placeholders to fit the sentence. Neither calls a network
 service. Run `python scripts/check_translations.py` and the localization tests after
 editing catalogs. Every language must have the same keys and named parameters.
 

@@ -384,11 +384,9 @@ def check_formula_workflow(app, page, expect):
 
 
 def open_example(app, page, label):
-    open_page(page, app.url + "/connections")
-    button = page.get_by_role("button", name="Sample database", exact=True)
-    if not button.is_visible():
-        page.get_by_role("button", name="Menu", exact=True).click()
-    button.click()
+    open_page(page, app.url + "/schema")
+    page.get_by_label("Open database", exact=True).click()
+    page.get_by_role("option", name="Open demo database", exact=True).click()
     chooser = page.get_by_role("dialog").filter(has_text="Sample database")
     chooser.get_by_role("button", name=label, exact=True).click()
 
