@@ -7,6 +7,8 @@ human review — it is never executed automatically.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 from collections.abc import Callable
 
 from nicegui import run, ui
@@ -28,11 +30,7 @@ from dbvisual.app.sheet_service import resolve_saved_engine
 from dbvisual.app.state import get_state
 from dbvisual.core.introspect import get_columns, list_tables
 
-_PRIVACY = (
-    "When using the AI, the DB structure (table and column names) and the request "
-    "text are sent to the chosen cloud provider. Per-token cost is borne by the "
-    "user. Feature disabled by default."
-)
+_PRIVACY = tr("ui.712bd9aac02a")
 
 
 def ai_settings_dialog() -> None:
@@ -41,17 +39,18 @@ def ai_settings_dialog() -> None:
     cfg = get_ai_config()
 
     with ui.dialog() as dialog, ui.card().classes("w-[560px] gap-3"):
-        ui.label("AI assistant settings").classes("text-lg font-semibold")
+        ui.label(tr("ui.ai_assistant_settings_527142")).classes("text-lg font-semibold")
         ui.label(_PRIVACY).classes("text-xs text-amber-700")
-        enabled = ui.switch("Enable AI assistant", value=cfg.enabled)
+        enabled = ui.switch(tr("ui.enable_ai_assistant_56b573"), value=cfg.enabled)
         provider = ui.select(
-            PROVIDER_LABELS, label="Provider", value=cfg.provider
+            PROVIDER_LABELS, label=tr("ui.provider_7ceee3"), value=cfg.provider
         ).classes("w-full")
         model = ui.input(
-            "Model", value=cfg.model or DEFAULT_MODELS.get(cfg.provider, "")
+            tr("ui.model_68c2cc"),
+            value=cfg.model or DEFAULT_MODELS.get(cfg.provider, ""),
         ).classes("w-full")
         api_key = ui.input(
-            "API key (secret)",
+            tr("ui.api_key_secret_1131ee"),
             value=get_api_key(state.secrets, cfg.provider) or "",
             password=True,
         ).classes("w-full")
@@ -73,11 +72,11 @@ def ai_settings_dialog() -> None:
             if api_key.value:
                 save_api_key(state.secrets, provider.value, api_key.value)
             dialog.close()
-            ui.notify("AI settings saved.", type="positive")
+            ui.notify(tr("ui.ai_settings_saved_5c3128"), type="positive")
 
         with ui.row().classes("w-full justify-end gap-2"):
-            ui.button("Save", on_click=save).props("color=primary")
-            ui.button("Cancel", on_click=dialog.close).props("flat")
+            ui.button(tr("common.save"), on_click=save).props("color=primary")
+            ui.button(tr("common.cancel"), on_click=dialog.close).props("flat")
     dialog.open()
 
 
@@ -86,25 +85,27 @@ def ai_generate_dialog(connection_id: int, on_sql: Callable[[str], None]) -> Non
     state = get_state()
     cfg = get_ai_config()
     if not cfg.enabled:
-        ui.notify("AI assistant disabled (AI settings).", type="warning")
+        ui.notify(tr("ui.ai_assistant_disabled_ai_settings_f2ef0b"), type="warning")
         return
     key = get_api_key(state.secrets, cfg.provider)
     if not key:
-        ui.notify("No API key configured for the provider.", type="warning")
+        ui.notify(
+            tr("ui.no_api_key_configured_for_the_provider_5fd210"), type="warning"
+        )
         return
 
     with ui.dialog() as dialog, ui.card().classes("w-[560px] gap-3"):
-        ui.label("Generate SQL with AI").classes("text-lg font-semibold")
+        ui.label(tr("ui.generate_sql_with_ai_94984b")).classes("text-lg font-semibold")
         ui.label(_PRIVACY).classes("text-xs text-amber-700")
         prompt = ui.textarea(
-            "Describe in natural language what you want to extract"
+            tr("ui.describe_in_natural_language_what_you_want_c09f30")
         ).classes("w-full")
         preview = ui.label("").classes("text-xs text-red-600")
 
         async def generate() -> None:
             conn = state.store.get_connection(connection_id)
             if conn is None:
-                preview.set_text("Connection not found.")
+                preview.set_text(tr("ui.connection_not_found_989377"))
                 return
 
             def ask() -> tuple[str, str]:
@@ -119,7 +120,7 @@ def ai_generate_dialog(connection_id: int, on_sql: Callable[[str], None]) -> Non
                     engine.dialect.name
                 )
 
-            preview.set_text("Waiting for the provider…")
+            preview.set_text(tr("ui.waiting_for_the_provider_199a5b"))
             try:
                 answer = await run.io_bound(ask)
                 if answer is None:  # application shutting down
@@ -128,15 +129,17 @@ def ai_generate_dialog(connection_id: int, on_sql: Callable[[str], None]) -> Non
                 # Reject anything but a single SELECT before it is shown.
                 ensure_readonly(sql, dialect)
             except Exception as exc:
-                preview.set_text(f"Error: {exc}")
+                preview.set_text(tr("ui.error_exc_ffab91", exc=exc))
                 return
             on_sql(sql)
             dialog.close()
-            ui.notify("SQL generated: review it before running.", type="positive")
+            ui.notify(
+                tr("ui.sql_generated_review_it_before_running_a38cac"), type="positive"
+            )
 
         with ui.row().classes("w-full justify-end gap-2"):
-            ui.button("Generate", icon="auto_awesome", on_click=generate).props(
-                "color=primary"
-            )
-            ui.button("Cancel", on_click=dialog.close).props("flat")
+            ui.button(
+                tr("ui.generate_fc45f9"), icon="auto_awesome", on_click=generate
+            ).props("color=primary")
+            ui.button(tr("common.cancel"), on_click=dialog.close).props("flat")
     dialog.open()

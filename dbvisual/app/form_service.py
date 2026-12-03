@@ -8,9 +8,11 @@ writable. All DB access goes through ``dbvisual.core``.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import Engine, MetaData, Table, select
 
 from dbvisual.app.formula import FormulaError, evaluate
@@ -77,6 +79,37 @@ class FieldConfig(BaseModel):
     default: Any = None
     available: AvailableValues = Field(default_factory=AvailableValues)
     rule: FieldRule = Field(default_factory=FieldRule)
+    read_only: bool = False
+
+
+class FormElement(BaseModel):
+    """One stable, language-independent element of a saved visual form layout."""
+
+    id: str = Field(min_length=1)
+    kind: Literal["field", "section", "filter", "summary", "table", "chart"]
+    row: int = Field(default=0, ge=0, le=10000)
+    column: int = Field(default=0, ge=0, le=11)
+    width: int = Field(default=12, ge=1, le=12)
+    label: str = ""
+    field: str = ""
+    source_definition_id: int | None = Field(default=None, gt=0)
+    analysis_id: str | None = None
+    aggregation: Literal["sum", "avg", "count", "min", "max"] = "sum"
+    filter_operator: Literal["eq", "ge", "le", "contains"] = "eq"
+    filter_type: Literal["string", "date", "number", "choice"] = "string"
+    parameter: str = ""
+    targets: list[str] = Field(default_factory=list)
+    default: Any = None
+
+    @model_validator(mode="after")
+    def valid_element(self):
+        if self.column + self.width > 12:
+            raise ValueError(
+                tr("form_service.an_element_extends_beyond_the_twelve_column_231cef")
+            )
+        if self.kind in {"field", "filter", "summary"} and not self.field:
+            raise ValueError(tr("form_service.choose_a_field_for_this_element_cf826d"))
+        return self
 
 
 class SubmitRule(BaseModel):
@@ -85,7 +118,7 @@ class SubmitRule(BaseModel):
     kind: Literal["at_least_one", "all_or_none", "expression"]
     fields: list[str] = Field(default_factory=list)
     expression: str | None = None
-    message: str = "The record does not satisfy a submit rule."
+    message: str = tr("form_service.0a3f9c26c746")
 
 
 class FormRule(BaseModel):
@@ -109,6 +142,34 @@ class FormSpec(BaseModel):
     # Pass the local identity to PostgreSQL for row-level security policies.
     # Ignored on other databases.
     rls: bool = False
+    mode: Literal["record", "results"] = "record"
+    layout: list[FormElement] | None = None
+    layout_version: Literal[1] = 1
+    source_limit: int = Field(default=50000, ge=1, le=200000)
+
+    @model_validator(mode="after")
+    def valid_layout(self):
+        if self.layout is None:
+            return self
+        ids = [element.id for element in self.layout]
+        if len(set(ids)) != len(ids):
+            raise ValueError(
+                tr("form_service.layout_element_ids_must_be_unique_86c960")
+            )
+        data_ids = {
+            element.id
+            for element in self.layout
+            if element.kind in {"summary", "table", "chart"}
+        }
+        fields = [element.field for element in self.layout if element.kind == "field"]
+        if len(set(fields)) != len(fields):
+            raise ValueError(tr("form_service.a_field_can_appear_only_once_in_dd35dc"))
+        for element in self.layout:
+            if element.kind == "filter" and set(element.targets) - data_ids:
+                raise ValueError(
+                    tr("form_service.a_filter_target_must_name_an_existing_df534b")
+                )
+        return self
 
     def to_json(self) -> str:
         return self.model_dump_json()

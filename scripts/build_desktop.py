@@ -30,6 +30,8 @@ def main() -> None:
         # The sample database, at the path importlib.resources looks for it.
         "--add-data",
         f"{DEMO_ASSETS}{os.pathsep}{os.path.join('dbvisual', 'demo', 'assets')}",
+        "--add-data",
+        f"{ROOT / 'dbvisual' / 'locales'}{os.pathsep}{os.path.join('dbvisual', 'locales')}",
     ]
     for dist in ("dbvisual", "nicegui", "duckdb-engine", "keyring"):
         args.extend(["--copy-metadata", dist])

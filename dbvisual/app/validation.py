@@ -11,6 +11,8 @@ raises for that: :func:`rule_problems` reports it when a definition is saved, an
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import re
 from datetime import date, datetime
 from typing import Any
@@ -83,19 +85,19 @@ def _luhn_ok(digits: str) -> bool:
 def _check_format(fmt: str, text: str) -> str | None:
     """Return an error message if ``text`` does not match ``fmt``, else ``None``."""
     if fmt == "email" and not _EMAIL_RE.match(text):
-        return "Invalid email."
+        return tr("validation.668dbcb1763c")
     if fmt == "phone" and not _PHONE_RE.match(text):
-        return "Invalid phone number."
+        return tr("validation.7a56b759a88f")
     if fmt == "zip" and not _ZIP_RE.match(text):
-        return "Invalid ZIP/postal code."
+        return tr("validation.d4800c9554be")
     if fmt == "url" and not _URL_RE.match(text):
-        return "Invalid URL."
+        return tr("validation.4479bacf0c41")
     if fmt == "credit_card" and not _luhn_ok(re.sub(r"[ \-]", "", text)):
-        return "Invalid credit card number."
+        return tr("validation.bce2485f55bd")
     return None
 
 
-_BAD_PATTERN = "This field has an invalid validation pattern."
+_BAD_PATTERN = tr("validation.151fb692e07b")
 
 
 def _pattern_ok(pattern: str, text: str, *, full: bool) -> bool | None:
@@ -119,17 +121,17 @@ def rule_problems(rule: FieldRule) -> list[str]:
         ),
     ):
         if pattern and _pattern_ok(pattern, "", full=False) is None:
-            problems.append(f"{label} is not a valid pattern.")
+            problems.append(tr("validation.b3cadf631f3d", label=label))
     for label, bound in (
         ("date_not_before", rule.date_not_before),
         ("date_not_after", rule.date_not_after),
     ):
         if bound and _to_date(bound) is None:
-            problems.append(f"{label} must be an ISO date or 'today'.")
+            problems.append(tr("validation.cb96c82c366d", label=label))
     if rule.min is not None and rule.max is not None and rule.min > rule.max:
-        problems.append("min is greater than max.")
+        problems.append(tr("validation.09d574782946"))
     if rule.fmt and rule.fmt not in {"email", "phone", "zip", "url", "credit_card"}:
-        problems.append(f"Unknown format {rule.fmt!r}.")
+        problems.append(tr("validation.ee0448759e55", rule_fmt=rule.fmt))
     return problems
 
 
@@ -143,7 +145,7 @@ def validate_field(rule: FieldRule, value: Any) -> list[str]:
 
     if _is_empty(value):
         if rule.required:
-            errors.append("Required field.")
+            errors.append(tr("validation.a962bbf599bc"))
         return [rule.message] if (errors and rule.message) else errors
 
     text = str(value)
@@ -151,37 +153,37 @@ def validate_field(rule: FieldRule, value: Any) -> list[str]:
     if rule.min is not None or rule.max is not None:
         num = _to_number(value)
         if num is None:
-            errors.append("Must be a number.")
+            errors.append(tr("validation.5a5138aae62d"))
         else:
             if rule.min is not None and num < rule.min:
-                errors.append(f"Must be >= {rule.min:g}.")
+                errors.append(tr("validation.be9742338476", rule_min=rule.min))
             if rule.max is not None and num > rule.max:
-                errors.append(f"Must be <= {rule.max:g}.")
+                errors.append(tr("validation.93de986b6720", rule_max=rule.max))
 
     if rule.min_len is not None and len(text) < rule.min_len:
-        errors.append(f"Minimum length {rule.min_len}.")
+        errors.append(tr("validation.72dd11ecb239", rule_min_len=rule.min_len))
     if rule.max_len is not None and len(text) > rule.max_len:
-        errors.append(f"Maximum length {rule.max_len}.")
+        errors.append(tr("validation.5d9c75993052", rule_max_len=rule.max_len))
 
     if rule.allowed_chars:
         found = _pattern_ok(f"[^{rule.allowed_chars}]", text, full=False)
         if found is None:
             errors.append(_BAD_PATTERN)
         elif found:
-            errors.append("Contains characters that are not allowed.")
+            errors.append(tr("validation.ab8705f6e3e8"))
     if rule.forbidden_chars:
         found = _pattern_ok(f"[{rule.forbidden_chars}]", text, full=False)
         if found is None:
             errors.append(_BAD_PATTERN)
         elif found:
-            errors.append("Contains forbidden characters.")
+            errors.append(tr("validation.3ef89080bcb7"))
 
     if rule.regex:
         matched = _pattern_ok(rule.regex, text, full=True)
         if matched is None:
             errors.append(_BAD_PATTERN)
         elif not matched:
-            errors.append("Invalid format.")
+            errors.append(tr("validation.73b9d15e6bb7"))
 
     if rule.fmt:
         msg = _check_format(rule.fmt, text)
@@ -191,13 +193,17 @@ def validate_field(rule: FieldRule, value: Any) -> list[str]:
     if rule.date_not_before or rule.date_not_after:
         dvalue = _to_date(value)
         if dvalue is None:
-            errors.append("Invalid date.")
+            errors.append(tr("validation.cf90eaa065c8"))
         else:
             lo = _to_date(rule.date_not_before) if rule.date_not_before else None
             hi = _to_date(rule.date_not_after) if rule.date_not_after else None
             if lo and dvalue < lo:
-                errors.append(f"Not before {lo.isoformat()}.")
+                errors.append(
+                    tr("validation.f5d749cb66d8", lo_isoformat=lo.isoformat())
+                )
             if hi and dvalue > hi:
-                errors.append(f"Not after {hi.isoformat()}.")
+                errors.append(
+                    tr("validation.519bf14a35ce", hi_isoformat=hi.isoformat())
+                )
 
     return [rule.message] if (errors and rule.message) else errors

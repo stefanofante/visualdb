@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 from nicegui import ui
 
 from dbvisual import __version__
@@ -31,47 +33,44 @@ def about_page() -> None:
     with frame(active="/about"):
         ui.label(TITLE).classes("text-2xl font-bold")
         if revision():
-            ui.label(f"Build revision {revision()}").classes("text-xs")
+            ui.label(
+                tr("about.build_revision_revision_f5cb9a", revision=revision())
+            ).classes("text-xs")
 
         # --- description ---------------------------------------------------
         with ui.card().classes("w-full max-w-3xl gap-2"):
-            ui.label("What it does").classes("text-lg font-semibold")
+            ui.label(tr("about.what_it_does_ca032b")).classes("text-lg font-semibold")
             ui.label(
-                "dbvisual is a local, self-contained visual builder for forms, "
-                "sheets (Excel-like grids) and reports over existing databases, in "
-                "the spirit of Visual DB. It runs entirely on this machine as a "
-                "native desktop window or a local web app; no cloud, no remote "
-                "account. Everything is generated from a single JSON query-spec: "
-                "forms, sheets and reports are just different renders of it."
+                tr("about.dbvisual_is_a_local_self_contained_visual_7d9817")
             ).classes("text-sm text-gray-600")
             ui.label(
-                "Supports PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, SQLite and "
-                "DuckDB. Features include editable grids with optimistic locking, "
-                "validation and computed columns, data-entry forms, read-only "
-                "reports with grouping and subtotals, saved views, point-in-time "
-                "HTML/Excel snapshots, atomic master-detail, schema/DDL management, "
-                "webhooks, PostgreSQL row-level security and an optional read-only "
-                "AI query assistant."
+                tr("about.supports_postgresql_mysql_mariadb_sql_server_oracle_8b19ef")
             ).classes("text-sm text-gray-600")
-            ui.label(f"Version {__version__}").classes("text-xs text-gray-500")
+            ui.label(tr("about.version_version_7a4a5b", version=__version__)).classes(
+                "text-xs text-gray-500"
+            )
 
         # --- author & license ----------------------------------------------
         with ui.card().classes("w-full max-w-3xl gap-2"):
-            ui.label("Author and license").classes("text-lg font-semibold")
+            ui.label(tr("about.author_and_license_a3a3d3")).classes(
+                "text-lg font-semibold"
+            )
             with ui.row().classes("items-center gap-2"):
                 ui.icon("person")
-                ui.label("Author: Stefano Fante - ST-LINE").classes("text-sm")
+                ui.label(tr("about.author_stefano_fante_st_line_a97f3c")).classes(
+                    "text-sm"
+                )
             with ui.row().classes("items-center gap-2"):
                 ui.icon("balance")
                 ui.label(
-                    "Released under the MIT License. Copyright (c) 2026 Stefano Fante."
+                    tr("about.released_under_the_mit_license_copyright_c_ea4c42")
                 ).classes("text-sm")
 
         # --- credits -------------------------------------------------------
         with ui.card().classes("w-full max-w-3xl gap-2"):
-            ui.label("Credits").classes("text-lg font-semibold")
+            ui.label(tr("about.credits_bfac50")).classes("text-lg font-semibold")
             ui.label(
-                "Built on open-source software, with thanks to their authors:"
+                tr("about.built_on_open_source_software_with_thanks_e8945d")
             ).classes("text-sm text-gray-600")
             for name, purpose, url in _CREDITS:
                 with ui.row().classes("items-center gap-2"):
@@ -81,25 +80,31 @@ def about_page() -> None:
 
         # --- links ---------------------------------------------------------
         with ui.card().classes("w-full max-w-3xl gap-3"):
-            ui.label("Links").classes("text-lg font-semibold")
+            ui.label(tr("about.links_014bcd")).classes("text-lg font-semibold")
             with ui.row().classes("items-center gap-2"):
                 ui.icon("public")
-                ui.link("ST-LINE - www.stline.it", _SITE_URL, new_tab=True)
+                ui.link(
+                    tr("about.st_line_www_stline_it_0edce3"), _SITE_URL, new_tab=True
+                )
             with ui.row().classes("items-center gap-2"):
                 ui.icon("menu_book")
-                ui.link("User manual (online wiki)", _WIKI_URL, new_tab=True)
+                ui.link(
+                    tr("about.user_manual_online_wiki_091da7"), _WIKI_URL, new_tab=True
+                )
             with ui.row().classes("items-center gap-2"):
                 ui.icon("code")
-                ui.link("Source code on GitHub", _REPO_URL, new_tab=True)
+                ui.link(
+                    tr("about.source_code_on_github_b82f92"), _REPO_URL, new_tab=True
+                )
 
         with ui.card().classes("w-full max-w-3xl gap-2"):
-            ui.label("Diagnostics").classes("text-lg font-semibold")
+            ui.label(tr("about.diagnostics_3af227")).classes("text-lg font-semibold")
             ui.label(
-                "Versions, database drivers and folders of this installation. "
-                "Include this text when you report a problem; it holds no "
-                "connection details or passwords."
+                tr("about.versions_database_drivers_and_folders_of_this_c99c6c")
             ).classes("text-sm text-gray-600")
-            with ui.expansion("Show details", icon="fact_check").classes("w-full"):
+            with ui.expansion(
+                tr("about.show_details_42c9c9"), icon="fact_check"
+            ).classes("w-full"):
                 facts = collect()
                 with ui.grid(columns=2).classes("w-full gap-x-4 gap-y-1"):
                     for label, value in facts.items():
@@ -108,18 +113,23 @@ def about_page() -> None:
 
             async def copy_report() -> None:
                 ui.clipboard.write(format_report(facts))
-                ui.notify("Diagnostics copied to the clipboard.", type="positive")
+                ui.notify(
+                    tr("about.diagnostics_copied_to_the_clipboard_c16c4f"),
+                    type="positive",
+                )
 
             with ui.row().classes("gap-2"):
-                ui.button("Copy", icon="content_copy", on_click=copy_report).props(
-                    "outline size=sm"
-                )
                 ui.button(
-                    "Save as text",
+                    tr("about.copy_af74f7"), icon="content_copy", on_click=copy_report
+                ).props("outline size=sm")
+                ui.button(
+                    tr("about.save_as_text_8e3909"),
                     icon="download",
                     on_click=lambda: ui.download(
                         format_report(facts).encode("utf-8"), "dbvisual-diagnostics.txt"
                     ),
                 ).props("outline size=sm")
 
-        ui.label("© 2026 Stefano Fante - ST-LINE").classes("text-xs text-gray-400")
+        ui.label(tr("about.2026_stefano_fante_st_line_7e8200")).classes(
+            "text-xs text-gray-400"
+        )

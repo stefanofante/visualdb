@@ -11,6 +11,8 @@ definition with RLS enabled refuses to open until an identity is set.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 from pathlib import Path
 
 from dbvisual.app.app_settings import get_setting, set_setting
@@ -34,8 +36,8 @@ def set_identity(email: str, data_dir: str | Path | None = None) -> None:
 
     clear_engine_cache()
     # A live analysis keeps reading with the identity it was opened under.
-    end_all("The local identity changed.")
+    end_all(tr("identity.8b2875d419db"))
     # A notebook kernel holds data read under the previous identity.
     from dbvisual.app.notebook_runtime import stop_all
 
-    stop_all("The local identity changed. Reopen the notebook.")
+    stop_all(tr("identity.0f08a55af357"))

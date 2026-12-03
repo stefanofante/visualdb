@@ -9,6 +9,10 @@ when the second fails.
 
 from __future__ import annotations
 
+from dbvisual.i18n import join_text
+
+from dbvisual.i18n import t as tr
+
 import json
 import logging
 from pathlib import Path
@@ -82,7 +86,12 @@ def _parse_options(text: str) -> dict[str, str]:
             continue
         key, sep, value = line.partition("=")
         if not sep or not key.strip():
-            raise ValueError(f"Write driver options as key=value (found: {line!r}).")
+            raise ValueError(
+                tr(
+                    "connections.write_driver_options_as_key_value_found_acdce2",
+                    line=line,
+                )
+            )
         options[key.strip()] = value.strip()
     return options
 
@@ -124,15 +133,24 @@ def _create_database_dialog(on_saved) -> None:
     store = get_state().store
     documents = user_documents_path()
     with ui.dialog() as dialog, ui.card().classes("w-[520px] max-w-full gap-3"):
-        ui.label("Create database").classes("text-lg font-semibold")
+        ui.label(tr("connections.create_database_f66ad9")).classes(
+            "text-lg font-semibold"
+        )
         dialect = ui.select(
-            {"sqlite": "SQLite", "duckdb": "DuckDB"},
+            {
+                "sqlite": tr("connections.sqlite_9f09cc"),
+                "duckdb": tr("connections.duckdb_2b611c"),
+            },
             value="sqlite",
-            label="Database type",
+            label=tr("connections.database_type_dfbea0"),
         ).classes("w-full")
-        filename = ui.input("File name", placeholder="Practice").classes("w-full")
+        filename = ui.input(
+            tr("connections.file_name_09979a"),
+            placeholder=tr("connections.practice_3e15ac"),
+        ).classes("w-full")
         folder = ui.input(
-            "Folder", value=str(documents if documents.is_dir() else Path.home())
+            tr("database_picker.folder_30baa2"),
+            value=str(documents if documents.is_dir() else Path.home()),
         ).classes("w-full")
         window = app.native.main_window
         if window is not None:
@@ -153,9 +171,11 @@ def _create_database_dialog(on_saved) -> None:
                         selected if isinstance(selected, str) else selected[0]
                     )
 
-            ui.button("Choose folder", icon="folder_open", on_click=browse).props(
-                "outline"
-            )
+            ui.button(
+                tr("connections.choose_folder_1838a4"),
+                icon="folder_open",
+                on_click=browse,
+            ).props("outline")
 
         result = ui.label("").classes("text-sm text-red-700")
 
@@ -171,17 +191,27 @@ def _create_database_dialog(on_saved) -> None:
                 )
             except SQLAlchemyError as exc:
                 result.set_text(
-                    f"Database created at {path}. The connection could not be saved: {exc}. "
-                    "Use New connection to open this file."
+                    tr(
+                        "connections.database_created_at_path_the_connection_could_a07e82",
+                        path=path,
+                        exc=exc,
+                    )
                 )
                 return
             dialog.close()
             on_saved()
-            ui.notify(f"Database created: {path.name}", type="positive")
+            ui.notify(
+                tr(
+                    "connections.database_created_path_name_2b36f2", path_name=path.name
+                ),
+                type="positive",
+            )
 
         with ui.row().classes("w-full justify-end gap-2"):
-            ui.button("Cancel", on_click=dialog.close).props("flat")
-            ui.button("Create", on_click=create).props("color=primary")
+            ui.button(tr("common.cancel"), on_click=dialog.close).props("flat")
+            ui.button(tr("connections.create_6e157c"), on_click=create).props(
+                "color=primary"
+            )
     dialog.open()
 
 
@@ -198,18 +228,26 @@ def _connection_dialog(on_saved, existing: dict[str, Any] | None = None) -> None
 
     suggested_name = ""
     with ui.dialog() as dialog, ui.card().classes("w-[520px] max-w-full gap-3"):
-        ui.label("Edit connection" if editing else "New connection").classes(
-            "text-lg font-semibold"
-        )
+        ui.label(
+            tr("connections.b3171b22b733")
+            if editing
+            else tr("connections.new_connection_ac979f")
+        ).classes("text-lg font-semibold")
+        if not editing:
+            ui.button(
+                tr("database.open_demo"),
+                icon="folder_open",
+                on_click=lambda: ui.navigate.to("/schema?demo=1"),
+            ).props("flat")
         fields["dialect"] = ui.select(
             {v: k for k, v in _DIALECTS.items()},
-            label="Database type",
+            label=tr("connections.database_type_dfbea0"),
             value=saved.get("dialect", "sqlite"),
         ).classes("w-full")
         if editing:
             fields["dialect"].disable()
         fields["name"] = ui.input(
-            "Connection name", value=saved.get("name", "")
+            tr("connections.connection_name_5584ef"), value=saved.get("name", "")
         ).classes("w-full")
 
         async def browse() -> None:
@@ -232,44 +270,50 @@ def _connection_dialog(on_saved, existing: dict[str, Any] | None = None) -> None
         local_saved = saved.get("dialect") in FILE_DIALECTS
         with ui.row().classes("w-full items-center gap-2") as file_row:
             file_path = ui.input(
-                "Database file", value=saved.get("database", "") if local_saved else ""
+                tr("connections.database_file_cfbd54"),
+                value=saved.get("database", "") if local_saved else "",
             ).classes("min-w-0 grow")
             browse_button = ui.button(
-                "Browse…", icon="folder_open", on_click=browse
+                tr("connections.browse_c1b20f"), icon="folder_open", on_click=browse
             ).props("outline no-caps")
-        fields["host"] = ui.input("Host", value=saved.get("host") or "").classes(
-            "w-full"
-        )
+        fields["host"] = ui.input(
+            tr("connections.host_3960ec"), value=saved.get("host") or ""
+        ).classes("w-full")
         fields["port"] = ui.number(
-            "Port", value=saved.get("port"), format="%d"
+            tr("connections.port_fe0351"), value=saved.get("port"), format="%d"
         ).classes("w-full")
         fields["database"] = ui.input(
-            "Database name", value="" if local_saved else saved.get("database") or ""
+            tr("connections.database_name_83956a"),
+            value="" if local_saved else saved.get("database") or "",
         ).classes("w-full")
         fields["username"] = ui.input(
-            "Username", value=saved.get("username") or ""
+            tr("connections.username_84c290"), value=saved.get("username") or ""
         ).classes("w-full")
         keep = " (leave empty to keep the stored one)" if editing else ""
-        fields["password"] = ui.input("Password" + keep, password=True).classes(
-            "w-full"
-        )
-        fields["passphrase"] = ui.input("File passphrase", password=True).classes(
-            "w-full"
-        )
+        fields["password"] = ui.input(
+            tr("help.8be3c943b160") + keep, password=True
+        ).classes("w-full")
+        fields["passphrase"] = ui.input(
+            tr("connections.file_passphrase_8b0b8e"), password=True
+        ).classes("w-full")
         fields["options"] = (
             ui.textarea(
-                "Driver options (optional, one key=value per line)",
-                value="\n".join(
-                    f"{k}={v}" for k, v in (saved.get("options") or {}).items()
+                tr("connections.driver_options_optional_one_key_value_per_35b447"),
+                value=join_text(
+                    "\n", (f"{k}={v}" for k, v in (saved.get("options") or {}).items())
                 ),
             )
             .props("autogrow")
             .classes("w-full")
         )
-        fields["schemas"] = ui.textarea(
-            "Schemas (one per line; empty uses the default)",
-            value="\n".join(saved.get("schemas") or []),
-        ).props("autogrow").classes("w-full")
+        fields["schemas"] = (
+            ui.textarea(
+                tr("connections.schemas_one_per_line_empty_uses_the_51b8a8"),
+                value=join_text("\n", saved.get("schemas") or []),
+            )
+            .props("autogrow")
+            .classes("w-full")
+        )
         result = ui.label("").props('role="status"').classes("text-sm")
 
         def report_error(message: str) -> None:
@@ -323,10 +367,18 @@ def _connection_dialog(on_saved, existing: dict[str, Any] | None = None) -> None
                 "username": None if local else fields["username"].value,
                 "passphrase": passphrase,
                 "options": {} if local else _parse_options(fields["options"].value),
-                "schemas": [name.strip() for name in (fields["schemas"].value or "").splitlines() if name.strip()],
+                "schemas": [
+                    name.strip()
+                    for name in (fields["schemas"].value or "").splitlines()
+                    if name.strip()
+                ],
             }
             if dialect == "sqlcipher" and not data["passphrase"]:
-                raise ValueError("Enter the passphrase for this encrypted SQLite file.")
+                raise ValueError(
+                    tr(
+                        "connections.enter_the_passphrase_for_this_encrypted_sqlite_85f200"
+                    )
+                )
             return data, password
 
         def on_test() -> None:
@@ -341,7 +393,7 @@ def _connection_dialog(on_saved, existing: dict[str, Any] | None = None) -> None
                 report_error(str(exc))
                 return
             if problem is None:
-                result.set_text("Connection succeeded.")
+                result.set_text(tr("connections.connection_succeeded_82290b"))
                 result.classes(replace="text-sm text-green-700")
             else:
                 report_error(f"Connection failed. {problem}")
@@ -350,7 +402,9 @@ def _connection_dialog(on_saved, existing: dict[str, Any] | None = None) -> None
             try:
                 data, _effective_password = collect()
                 if not data["name"]:
-                    raise ValueError("Enter a name for this connection.")
+                    raise ValueError(
+                        tr("connections.enter_a_name_for_this_connection_e35096")
+                    )
             except (ValueError, OSError) as exc:
                 report_error(str(exc))
                 return
@@ -391,9 +445,9 @@ def _connection_dialog(on_saved, existing: dict[str, Any] | None = None) -> None
             on_saved()
 
         with ui.row().classes("w-full justify-end gap-2"):
-            ui.button("Test", on_click=on_test).props("outline")
-            ui.button("Cancel", on_click=dialog.close).props("flat")
-            ui.button("Save", on_click=on_save).props("color=primary")
+            ui.button(tr("webhooks_ui.test_640ab2"), on_click=on_test).props("outline")
+            ui.button(tr("common.cancel"), on_click=dialog.close).props("flat")
+            ui.button(tr("common.save"), on_click=on_save).props("color=primary")
 
     dialog.open()
 
@@ -404,7 +458,12 @@ def _schema_dialog(connection: dict[str, Any]) -> None:
     password = state.secrets.get_password(connection["id"])
     encryption_key = state.secrets.get_secret(_enc_secret_key(connection["id"]))
     with ui.dialog() as dialog, ui.card().classes("w-[720px] h-[560px] gap-3"):
-        ui.label(f"Schema — {connection['name']}").classes("text-lg font-semibold")
+        ui.label(
+            tr(
+                "connections.schema_connection_name_498377",
+                connection_name=connection["name"],
+            )
+        ).classes("text-lg font-semibold")
         body = ui.column().classes("w-full grow overflow-auto")
 
         try:
@@ -419,16 +478,20 @@ def _schema_dialog(connection: dict[str, Any]) -> None:
                 engine.dispose()
         except Exception as exc:
             with body:
-                ui.label(f"Unable to read the schema: {exc}").classes("text-red-600")
+                ui.label(
+                    tr("connections.unable_to_read_the_schema_exc_c14eb2", exc=exc)
+                ).classes("text-red-600")
             with ui.row().classes("w-full justify-end"):
-                ui.button("Close", on_click=dialog.close).props("flat")
+                ui.button(
+                    tr("analysis_view.close_bbfa77"), on_click=dialog.close
+                ).props("flat")
             dialog.open()
             return
 
         with body:
             if not tables:
                 ui.label(
-                    "No tables found. Open Database to create a table or import a CSV."
+                    tr("connections.no_tables_found_open_database_to_create_18b4b7")
                 )
             for table in tables:
                 columns = get_columns(metadata, table)
@@ -437,10 +500,22 @@ def _schema_dialog(connection: dict[str, Any]) -> None:
                     ui.aggrid(
                         {
                             "columnDefs": [
-                                {"headerName": "Column", "field": "name"},
-                                {"headerName": "Type", "field": "type"},
-                                {"headerName": "Nullable", "field": "nullable"},
-                                {"headerName": "PK", "field": "pk"},
+                                {
+                                    "headerName": tr("connections.column_65ba00"),
+                                    "field": "name",
+                                },
+                                {
+                                    "headerName": tr("analysis_view.type_3deb74"),
+                                    "field": "type",
+                                },
+                                {
+                                    "headerName": tr("connections.nullable_1804c9"),
+                                    "field": "nullable",
+                                },
+                                {
+                                    "headerName": tr("connections.pk_e14e74"),
+                                    "field": "pk",
+                                },
                             ],
                             "rowData": [
                                 {
@@ -454,14 +529,18 @@ def _schema_dialog(connection: dict[str, Any]) -> None:
                         }
                     ).classes("h-48")
                     if fks:
-                        ui.label("Foreign keys").classes("text-sm font-semibold mt-2")
+                        ui.label(tr("connections.foreign_keys_59ede0")).classes(
+                            "text-sm font-semibold mt-2"
+                        )
                         for fk in fks:
                             ui.label(
                                 f"{fk.local_col} → {fk.remote_table}.{fk.remote_col}"
                             ).classes("text-sm font-mono")
 
         with ui.row().classes("w-full justify-end"):
-            ui.button("Close", on_click=dialog.close).props("flat")
+            ui.button(tr("analysis_view.close_bbfa77"), on_click=dialog.close).props(
+                "flat"
+            )
 
     dialog.open()
 
@@ -483,15 +562,15 @@ def connections_page(new: str = "") -> None:
 
     with frame(active="/connections"):
         with ui.row().classes("w-full items-center justify-between"):
-            ui.label("Connections").classes("text-2xl font-bold")
+            ui.label(tr("connections.connections_8f3509")).classes("text-2xl font-bold")
             with ui.row().classes("items-center gap-2"):
                 ui.button(
-                    "Create database",
+                    tr("connections.create_database_f66ad9"),
                     icon="create_new_folder",
                     on_click=lambda: _create_database_dialog(refresh),
                 ).props("outline")
                 ui.button(
-                    "New connection",
+                    tr("connections.new_connection_ac979f"),
                     icon="add",
                     on_click=lambda: _connection_dialog(refresh),
                 ).props("color=primary")
@@ -503,7 +582,9 @@ def connections_page(new: str = "") -> None:
             rows = state.store.list_connections()
             with container:
                 if not rows:
-                    ui.label("No saved connections.").classes("text-gray-500")
+                    ui.label(tr("connections.no_saved_connections_405db1")).classes(
+                        "text-gray-500"
+                    )
                     return
                 for conn in rows:
                     with ui.card().classes("w-full"):
@@ -520,26 +601,32 @@ def connections_page(new: str = "") -> None:
                                 )
                             with ui.row().classes("gap-1"):
                                 ui.button(
-                                    "Open database",
+                                    tr("connections.open_database_7051b8"),
                                     icon="folder_open",
                                     on_click=lambda c=conn: ui.navigate.to(
                                         f"/schema?connection_id={c['id']}"
                                     ),
                                 ).props("color=primary")
                                 ui.button(
-                                    "Browse schema",
+                                    tr("connections.browse_schema_208723"),
                                     icon="account_tree",
                                     on_click=lambda c=conn: _schema_dialog(c),
                                 ).props("outline size=sm")
                                 icon_button(
                                     "edit",
-                                    f"Edit connection {conn['name']}",
+                                    tr(
+                                        "connections.edit_connection_conn_name_d512bf",
+                                        conn_name=conn["name"],
+                                    ),
                                     lambda c=conn: _connection_dialog(refresh, c),
                                     "flat size=sm",
                                 )
                                 icon_button(
                                     "delete",
-                                    f"Remove connection {conn['name']}",
+                                    tr(
+                                        "connections.remove_connection_conn_name_c9aa21",
+                                        conn_name=conn["name"],
+                                    ),
                                     lambda c=conn: confirm_remove(c),
                                     "flat color=negative size=sm",
                                 )
@@ -550,12 +637,18 @@ def connections_page(new: str = "") -> None:
                 f"{used} saved definition(s) use this connection and will stop "
                 "opening until they are pointed at another one."
                 if used
-                else "No saved definition uses this connection."
+                else tr("connections.aa16aba54f2e")
             )
             if not await confirm(
-                f"Remove connection “{conn['name']}”?",
-                f"{impact} The database itself stays in place.",
-                "Remove connection",
+                tr(
+                    "connections.remove_connection_conn_name_854941",
+                    conn_name=conn["name"],
+                ),
+                tr(
+                    "connections.impact_the_database_itself_stays_in_place_d6d2b8",
+                    impact=impact,
+                ),
+                tr("connections.remove_connection_7312a3"),
             ):
                 return
             try:

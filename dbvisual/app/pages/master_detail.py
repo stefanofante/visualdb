@@ -10,6 +10,8 @@ hundred rows or of a million.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 from typing import Any
 
 from nicegui import ui
@@ -73,8 +75,11 @@ def build_detail_query(
     suggestion = suggest_detail_fk(metadata, master_table, detail_table)
     if suggestion is None:
         raise ValueError(
-            f"{detail_table} needs exactly one foreign key to the single-column "
-            f"primary key of {master_table}."
+            tr(
+                "master_detail.detail_table_needs_exactly_one_foreign_key_fe77b7",
+                detail_table=detail_table,
+                master_table=master_table,
+            )
         )
     fk_column, _remote = suggestion
     spec = build_queryspec(metadata, detail_table, cols, related)
@@ -100,11 +105,14 @@ def _create_dialog(on_saved) -> None:
     conns = state.store.list_connections()
 
     with ui.dialog() as dialog, ui.card().classes("w-[680px] max-w-full gap-3"):
-        ui.label("New master-detail").classes("text-lg font-semibold")
-        name = ui.input("Name").classes("w-full")
+        ui.label(tr("master_detail.new_master_detail_367190")).classes(
+            "text-lg font-semibold"
+        )
+        name = ui.input(tr("analysis_view.name_709a23")).classes("w-full")
         app_select, new_app = application_inputs()
         conn_select = ui.select(
-            {c["id"]: c["name"] for c in conns}, label="Connection"
+            {c["id"]: c["name"] for c in conns},
+            label=tr("query_picker.connection_6512ee"),
         ).classes("w-full")
         box = ui.column().classes("w-full gap-3")
         result = ui.label("").props('role="status"').classes("text-sm text-red-700")
@@ -121,13 +129,19 @@ def _create_dialog(on_saved) -> None:
                 _e, metadata = resolve_saved_engine(conn, state.secrets, refresh=True)
                 tables = list_tables(metadata)
             except Exception as exc:
-                result.set_text(f"The schema could not be read: {exc}")
+                result.set_text(
+                    tr("master_detail.the_schema_could_not_be_read_exc_a66934", exc=exc)
+                )
                 return
             result.set_text("")
             with box:
-                master_sel = ui.select(tables, label="Master table").classes("w-full")
+                master_sel = ui.select(
+                    tables, label=tr("master_detail.master_table_848843")
+                ).classes("w-full")
                 detail_sel = ui.select(
-                    tables, label="Detail tables", multiple=True
+                    tables,
+                    label=tr("master_detail.detail_tables_c7a2f6"),
+                    multiple=True,
                 ).classes("w-full")
             ctx.update(metadata=metadata, master=master_sel, details=detail_sel)
 
@@ -136,7 +150,9 @@ def _create_dialog(on_saved) -> None:
         def save() -> None:
             metadata, master = ctx.get("metadata"), ctx.get("master")
             if metadata is None or master is None or not master.value:
-                result.set_text("Choose a connection and the master table.")
+                result.set_text(
+                    tr("master_detail.choose_a_connection_and_the_master_table_4d910a")
+                )
                 return
             try:
                 master_cols = [c.name for c in get_columns(metadata, master.value)]
@@ -169,8 +185,8 @@ def _create_dialog(on_saved) -> None:
             on_saved()
 
         with ui.row().classes("w-full justify-end gap-2"):
-            ui.button("Cancel", on_click=dialog.close).props("flat")
-            ui.button("Save", on_click=save).props("color=primary")
+            ui.button(tr("common.cancel"), on_click=dialog.close).props("flat")
+            ui.button(tr("common.save"), on_click=save).props("color=primary")
     dialog.open()
 
 
@@ -179,11 +195,17 @@ def master_detail_page() -> None:
     """List saved master-detail definitions."""
     with frame(active="/master-detail"):
         with ui.row().classes("w-full items-center justify-between"):
-            ui.label("Master-Detail").classes("text-2xl font-bold")
+            ui.label(tr("master_detail.master_detail_eac287")).classes(
+                "text-2xl font-bold"
+            )
             ui.button(
-                "New", icon="add", on_click=lambda: _create_dialog(refresh)
+                tr("forms.new_6403f2"),
+                icon="add",
+                on_click=lambda: _create_dialog(refresh),
             ).props("color=primary")
-        refresh = definition_list("master_detail", "No saved master-detail.")
+        refresh = definition_list(
+            "master_detail", tr("master_detail.no_saved_master_detail_f7e444")
+        )
 
 
 @ui.page("/master-detail/{definition_id}")
@@ -194,27 +216,37 @@ async def master_detail_editor(definition_id: int) -> None:
     with frame(active="/master-detail"):
         definition = state.store.get_definition(definition_id)
         if definition is None or definition["kind"] != "master_detail":
-            ui.label("Master-detail not found.").classes("text-red-600")
+            ui.label(tr("master_detail.master_detail_not_found_f0d525")).classes(
+                "text-red-600"
+            )
             return
         md = MasterDetailSpec.from_json(definition["queryspec_json"])
         conn = state.store.get_connection(md.connection_id)
         if conn is None:
-            ui.label("Connection not available.").classes("text-red-600")
+            ui.label(tr("forms.connection_not_available_4af052")).classes(
+                "text-red-600"
+            )
             return
 
         try:
             engine, metadata = resolve_saved_engine(conn, state.secrets)
             master_view = build_view(md.master_spec, metadata)
             master_table = get_table(metadata, md.master_spec.main_table)
-            window = await editor_io(fetch_page, engine, metadata, md.master_spec, {}, 0, _MASTER_PAGE)
+            window = await editor_io(
+                fetch_page, engine, metadata, md.master_spec, {}, 0, _MASTER_PAGE
+            )
             if window is None:
                 return
             masters = window.rows
-            total_masters = await editor_io(count_rows, engine, metadata, md.master_spec, {})
+            total_masters = await editor_io(
+                count_rows, engine, metadata, md.master_spec, {}
+            )
             if total_masters is None:
                 return
         except Exception as exc:
-            ui.label(f"Unable to open: {exc}").classes("text-red-600")
+            ui.label(tr("master_detail.unable_to_open_exc_9029b1", exc=exc)).classes(
+                "text-red-600"
+            )
             return
 
         master_types = column_types(metadata, master_view)
@@ -245,7 +277,11 @@ async def master_detail_editor(definition_id: int) -> None:
 
         guard_unsaved(has_changes)
 
-        editor_title(definition["name"], "/master-detail", "Master-Detail")
+        editor_title(
+            definition["name"],
+            "/master-detail",
+            tr("master_detail.master_detail_eac287"),
+        )
         pos = ui.label("").classes("text-sm text-gray-500")
         master_box = ui.column().classes("w-full max-w-2xl gap-2")
         details_box = ui.column().classes("w-full gap-4")
@@ -271,7 +307,8 @@ async def master_detail_editor(definition_id: int) -> None:
             total = st["total"]
             shown = 0 if st["is_new"] else st["page"] * _MASTER_PAGE + st["index"] + 1
             pos.set_text(
-                f"Master {shown} of {total}" + (" (new)" if st["is_new"] else "")
+                tr("master_detail.e39931f5a50f", shown=shown, total=total)
+                + (tr("forms.ebe1ab13f315") if st["is_new"] else "")
             )
             with master_box:
                 for c in master_view.columns:
@@ -294,7 +331,9 @@ async def master_detail_editor(definition_id: int) -> None:
                     dtable = get_table(metadata, dq.spec.main_table)
                     rows: list[dict[str, Any]] = []
                     if pk_val is not None:
-                        loaded = await editor_io(load_details, engine, metadata, dq, pk_val)
+                        loaded = await editor_io(
+                            load_details, engine, metadata, dq, pk_val
+                        )
                         if loaded is None:
                             return
                         _df, rows = loaded
@@ -308,15 +347,22 @@ async def master_detail_editor(definition_id: int) -> None:
             nonlocal masters
             try:
                 fetched = await editor_io(
-                    fetch_page,
-                    engine, metadata, md.master_spec, {}, page, _MASTER_PAGE
+                    fetch_page, engine, metadata, md.master_spec, {}, page, _MASTER_PAGE
                 )
-                total = await editor_io(count_rows, engine, metadata, md.master_spec, {})
+                total = await editor_io(
+                    count_rows, engine, metadata, md.master_spec, {}
+                )
                 if fetched is None or total is None:
                     return False
                 st["total"] = total
             except Exception as exc:
-                ui.notify(f"The records could not be loaded: {exc}", type="negative")
+                ui.notify(
+                    tr(
+                        "master_detail.the_records_could_not_be_loaded_exc_602912",
+                        exc=exc,
+                    ),
+                    type="negative",
+                )
                 return False
             masters = fetched.rows
             st.update(page=page, has_next=fetched.has_next)
@@ -393,29 +439,40 @@ async def master_detail_editor(definition_id: int) -> None:
                     )
                 )
             if errs:
-                ui.notify("Fix the validation errors.", type="negative")
+                ui.notify(
+                    tr("master_detail.fix_the_validation_errors_f7e7e6"),
+                    type="negative",
+                )
                 return
             record = current_master()
             try:
                 plan = _plan(master_record, details, record)
             except ValueError as exc:
-                ui.notify(f"The changes cannot be saved: {exc}", type="negative")
+                ui.notify(
+                    tr("master_detail.the_changes_cannot_be_saved_exc_14d67c", exc=exc),
+                    type="negative",
+                )
                 return
             try:
                 await editor_io(execute_save, engine, plan)
             except ConflictError:
                 discard.set_visibility(True)
                 ui.notify(
-                    "A record changed in the database. Your edits are still visible.",
+                    tr("master_detail.a_record_changed_in_the_database_your_8e659f"),
                     type="warning",
                 )
                 return
             except Exception as exc:
-                ui.notify(f"Save cancelled (rollback): {exc}", type="negative")
+                ui.notify(
+                    tr("master_detail.save_cancelled_rollback_exc_137370", exc=exc),
+                    type="negative",
+                )
                 return
             await reload()
             discard.set_visibility(False)
-            ui.notify("Master and detail saved.", type="positive")
+            ui.notify(
+                tr("master_detail.master_and_detail_saved_f9438a"), type="positive"
+            )
 
         def _plan(master_record, details, record):
             return build_save_plan(
@@ -429,17 +486,26 @@ async def master_detail_editor(definition_id: int) -> None:
             )
 
         with ui.row().classes("items-center gap-2"):
-            icon_button("chevron_left", "Previous master record", lambda: go(-1)).mark(
-                "previous-master"
-            )
-            icon_button("chevron_right", "Next master record", lambda: go(1)).mark(
-                "next-master"
-            )
-            ui.button("New master", icon="add", on_click=new_master).props("outline")
+            icon_button(
+                "chevron_left",
+                tr("master_detail.previous_master_record_a7bb80"),
+                lambda: go(-1),
+            ).mark("previous-master")
+            icon_button(
+                "chevron_right",
+                tr("master_detail.next_master_record_d82f78"),
+                lambda: go(1),
+            ).mark("next-master")
+            ui.button(
+                tr("master_detail.new_master_2f053b"), icon="add", on_click=new_master
+            ).props("outline")
             discard = ui.button(
-                "Discard edits and reload", on_click=ui.navigate.reload
+                tr("master_detail.discard_edits_and_reload_f2f7c0"),
+                on_click=ui.navigate.reload,
             ).props("outline")
             discard.set_visibility(False)
-            ui.button("Save all", icon="save", on_click=save).props("color=primary")
+            ui.button(
+                tr("master_detail.save_all_9b0ce2"), icon="save", on_click=save
+            ).props("color=primary")
 
         await render()

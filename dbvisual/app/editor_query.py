@@ -1,5 +1,8 @@
 """Bound parameters and bounded database pages for editable definitions."""
 
+from dbvisual.i18n import t as tr
+
+
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
@@ -34,7 +37,12 @@ def collect_params(prompts: list[Param], inputs: dict[str, Any]) -> dict[str, An
         raw = inputs.get(prompt.name, prompt.default)
         if raw is None or raw == "" or raw == []:
             if prompt.required:
-                raise ValueError(f"Enter a value for {prompt.label or prompt.name}.")
+                raise ValueError(
+                    tr(
+                        "editor_query.enter_a_value_for_prompt_label_or_c10ca2",
+                        prompt_label_or_prompt_name=prompt.label or prompt.name,
+                    )
+                )
             continue
         if prompt.multi and not isinstance(raw, list):
             raw = [v.strip() for v in str(raw).split(",") if v.strip()]
@@ -44,10 +52,19 @@ def collect_params(prompts: list[Param], inputs: dict[str, Any]) -> dict[str, An
             items = [cast(str(v)) for v in items]
         except (KeyError, ValueError) as exc:
             raise ValueError(
-                f"Invalid {prompt.type} for {prompt.label or prompt.name}."
+                tr(
+                    "editor_query.invalid_prompt_type_for_prompt_label_or_702943",
+                    prompt_type=prompt.type,
+                    prompt_label_or_prompt_name=prompt.label or prompt.name,
+                )
             ) from exc
         if prompt.required and not items:
-            raise ValueError(f"Enter a value for {prompt.label or prompt.name}.")
+            raise ValueError(
+                tr(
+                    "editor_query.enter_a_value_for_prompt_label_or_c10ca2",
+                    prompt_label_or_prompt_name=prompt.label or prompt.name,
+                )
+            )
         values[prompt.name] = items if prompt.multi else items[0]
     return values
 
@@ -78,7 +95,7 @@ def fetch_page(
     without a primary key has no stable order: only its first page is served.
     """
     if not 1 <= size <= 500 or index < 0:
-        raise ValueError("Invalid database page.")
+        raise ValueError(tr("editor_query.invalid_database_page_fa8f73"))
     values = collect_params(spec.params, inputs)
     table = resolve_table(metadata, spec.main_table)
     keys = list(table.primary_key)
@@ -86,7 +103,7 @@ def fetch_page(
     if not keys:
         # A keyless table can be previewed, but rows have no stable identity for paging.
         if index:
-            raise ValueError("Paging requires a primary key.")
+            raise ValueError(tr("editor_query.paging_requires_a_primary_key_7889b2"))
         stmt = stmt.limit(size)
     else:
         stmt = stmt.order_by(*keys).limit(size + 1).offset(index * size)

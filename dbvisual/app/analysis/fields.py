@@ -20,6 +20,8 @@ never part of an insert or update.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import keyword
 import re
 from dataclasses import dataclass, field
@@ -82,12 +84,21 @@ def evaluation_order(
         try:
             used = names_used(formula.expression)
         except FormulaError as exc:
-            raise FormulaCycle(f"Calculated column {formula.name!r}: {exc}") from None
+            raise FormulaCycle(
+                tr(
+                    "fields.calculated_column_formula_name_r_exc_7982de",
+                    formula_name=formula.name,
+                    exc=exc,
+                )
+            ) from None
         unknown = [] if known is None else sorted(used - known - set(by_name))
         if unknown:
             raise FormulaCycle(
-                f"Calculated column {formula.name!r} uses unknown field(s): "
-                f"{', '.join(unknown)}."
+                tr(
+                    "fields.calculated_column_formula_name_r_uses_unknown_a3a7b1",
+                    formula_name=formula.name,
+                    join_unknown=", ".join(unknown),
+                )
             )
         uses[formula.name] = used & set(by_name)
 
@@ -99,7 +110,12 @@ def evaluation_order(
             return
         if state.get(name) == 1:
             loop = " -> ".join([*path[path.index(name) :], name])
-            raise FormulaCycle(f"Calculated columns depend on each other: {loop}.")
+            raise FormulaCycle(
+                tr(
+                    "fields.calculated_columns_depend_on_each_other_loop_cc77de",
+                    loop=loop,
+                )
+            )
         state[name] = 1
         for dependency in sorted(uses[name]):
             visit(dependency, [*path, name])

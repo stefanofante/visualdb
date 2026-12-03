@@ -20,6 +20,9 @@ html[data-density=large] { --dbv-cell:16px; --dbv-row:48px; --dbv-head:52px; --d
  height:100% !important; line-height:normal !important; padding:0 4px !important; }
 .q-table tbody td { height:var(--dbv-row) !important; font-size:var(--dbv-cell) !important; padding:2px 8px !important; }
 .q-table thead th { height:var(--dbv-head) !important; }
+.q-btn__content { white-space:normal; overflow-wrap:anywhere; }
+.q-field__label { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+.q-field--labeled .q-field__control { min-height:54px; }
 html[data-density=compact] .dbv-page { padding:8px 12px; gap:8px; }
 html[data-density=compact] .dbv-page .q-card { padding:8px; }
 html[data-density=compact] .q-btn { min-height:28px; padding:3px 8px; font-size:12px; }
@@ -36,7 +39,7 @@ html[data-density=large] .q-field__native { font-size:16px; }
  .dbv-grid-tools .q-field { width:130px; max-width:130px; }
 }
 .body--dark { --dbv-ink:#e5e7eb; --dbv-surface:#1d2634; }
-.body--dark .dbv-nav-link, .body--dark .dbv-nav-action { color:#e5e7eb; }
+.body--dark .dbv-nav-link { color:#e5e7eb; }
 .body--dark .dbv-nav-link:hover, .body--dark .dbv-nav-link[aria-current=page] { background:#263c5c; color:#bfdbfe; }
 .body--dark .bg-gray-50, .body--dark .bg-white { background:#1d2634 !important; }
 .body--dark [class*=text-gray-], .body--dark .text-black { color:#cbd5e1 !important; }
@@ -111,6 +114,9 @@ JS = r"""
 
 
 def install() -> None:
+    from dbvisual.app.localization import install as install_language
+
+    install_language()
     preferences = get_appearance()
     ui.add_css(CSS)
     _modes[ui.context.client.id] = ui.dark_mode(

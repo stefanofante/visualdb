@@ -25,6 +25,8 @@ value is the floating-point result, an empty or invalid cell is empty.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import csv
 import io
 from dataclasses import dataclass
@@ -146,8 +148,7 @@ def _details(
         lines.append(
             (
                 "Row limit",
-                "The query has more rows than the row limit; only the rows read "
-                "are included.",
+                tr("export.da60ba9a7bd8"),
             )
         )
     for formula in analysis.formulas:

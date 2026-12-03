@@ -1,20 +1,9 @@
-"""**Sample database** in the side menu: set it up on first use, list the examples.
-
-It is something a person does once or now and then, not daily work, so it has
-no button on a page: it is the last entry of the side menu. The first use
-copies the sample database into the user's data folder and registers its
-connection and examples (see :mod:`dbvisual.demo.install`); every later use
-only opens the chooser. The personal copy and whatever was changed in it are
-kept.
-
-Each example offers **Open**, which goes to its report, sheet or notebook with
-the saved analysis shown, and **Open data**, which goes to the sheet where its
-rows can be read and edited. Each line says whether the data is synthetic or
-comes from the supplied workbook. Leaving the current page from the chooser
-asks first when that page has unsaved edits, like the rest of the menu.
-"""
+"""Install or reopen the personal demo database and show its examples."""
 
 from __future__ import annotations
+
+from dbvisual.i18n import t as tr
+from dbvisual.i18n import source_text
 
 from collections.abc import Callable
 
@@ -29,7 +18,7 @@ _ORIGIN = {
     "synthetic": ("Synthetic data", "blue"),
     "workbook": ("From the supplied workbook", "teal"),
 }
-_ROUTES = {"sheet": "/sheets", "report": "/reports"}
+_ROUTES = {"sheet": "/sheets", "report": "/reports", "form": "/forms"}
 
 
 def _url(installed: Installed, key: str, analysis: str = "") -> str:
@@ -55,53 +44,55 @@ def _open_url(installed: Installed, entry: Entry) -> str:
 def show_examples(
     installed: Installed,
     go: Callable[[str], object],
-    on_close: Callable[[], object] | None = None,
 ) -> None:
     """The example chooser. ``go(url)`` leaves the page; it may ask first."""
     with ui.dialog() as dialog, ui.card().classes("w-[760px] max-w-full gap-2"):
-        ui.label("Sample database").classes("text-lg font-semibold")
+        ui.label(tr("shell.sample_database_cba744")).classes("text-lg font-semibold")
         ui.label(
-            "Your own copy of DBVisual_Demo.sqlite. Edit it freely: it is kept, and "
-            "the original stays with the application. Everything works offline."
+            tr("demo_chooser.your_own_copy_of_dbvisual_demo_sqlite_cd9b6b")
         ).classes("text-sm text-gray-600")
         for entry in ENTRIES:
             label, colour = _ORIGIN[entry.origin]
             with ui.card().props("flat bordered").classes("w-full gap-1 p-3"):
                 with ui.row().classes("w-full items-center justify-between gap-2"):
-                    ui.label(entry.title).classes("font-semibold")
-                    ui.badge(label, color=colour).props("outline")
-                ui.label(entry.summary).classes("text-sm")
+                    ui.label(source_text(entry.title)).classes("font-semibold")
+                    ui.badge(source_text(label), color=colour).props("outline")
+                ui.label(source_text(entry.summary)).classes("text-sm")
                 with ui.row().classes("gap-2"):
+                    if entry.open_key == "sales_sheet":
+                        ui.button(
+                            tr("demo_chooser.open_form_sales_and_margins_447a3b"),
+                            icon="dashboard",
+                            on_click=lambda: go(_url(installed, "sales_form")),
+                        ).props("outline size=sm")
                     ui.button(
-                        "Open notebook" if entry.notebook else "Open analysis",
+                        tr("help.4cf84b3175b7")
+                        if entry.notebook
+                        else tr("help.f44ea37cefa4"),
                         icon="terminal" if entry.notebook else "insights",
                         on_click=lambda e=entry: go(_open_url(installed, e)),
                     ).props(
                         f'color=primary size=sm aria-label="Open {"notebook" if entry.notebook else "analysis"}: {entry.title}"'
                     )
                     ui.button(
-                        "Open data",
+                        tr("demo_chooser.open_data_bea66e"),
                         icon="grid_on",
                         on_click=lambda e=entry: go(_url(installed, e.data_key)),
                     ).props(f'outline size=sm aria-label="Open data: {entry.title}"')
         with ui.row().classes("w-full justify-end"):
-            ui.button("Close", on_click=dialog.close).props("flat")
-    if on_close is not None:
-        dialog.on("hide", lambda: on_close())
+            ui.button(tr("analysis_view.close_bbfa77"), on_click=dialog.close).props(
+                "flat"
+            )
     dialog.open()
 
 
 async def open_sample_database(
     go: Callable[[str], object],
-    on_created: Callable[[], object] | None = None,
+    on_open: Callable[[int], None],
 ) -> None:
-    """Set up the sample database if needed, then show its examples.
-
-    ``on_created`` runs when the chooser closes after a first-time setup, so a
-    page that lists connections can show the new one.
-    """
+    """Select the personal copy before presenting its examples."""
     notice = ui.notification(
-        "Preparing the sample database…", spinner=True, timeout=None
+        tr("demo_chooser.f862cd4aa519"), spinner=True, timeout=None
     )
     try:
         installed = await run.io_bound(install, get_state())
@@ -114,6 +105,8 @@ async def open_sample_database(
         return
     if installed.created:
         ui.notify(
-            "The sample database was copied to your data folder.", type="positive"
+            tr("demo_chooser.the_sample_database_was_copied_to_your_03b1de"),
+            type="positive",
         )
-    show_examples(installed, go, on_created if installed.created else None)
+    on_open(installed.connection_id)
+    show_examples(installed, go)

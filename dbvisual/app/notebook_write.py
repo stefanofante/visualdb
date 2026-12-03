@@ -23,6 +23,8 @@ Writing
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import secrets
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -101,7 +103,7 @@ def prepare(
     except KeyError:
         known = ", ".join(sorted(t.name for t in metadata.tables.values()))
         raise WriteError(
-            f"There is no table “{table_name}” in this connection. Tables: {known}."
+            tr("notebook_write.cef2c928125d", table_name=table_name, known=known)
         ) from None
     primary = [column.name for column in table.primary_key]
     if not primary:
@@ -110,7 +112,11 @@ def prepare(
         )
     if sorted(key) != sorted(primary):
         raise WriteError(
-            f"The key must be the primary key of “{table.name}”: {', '.join(primary)}."
+            tr(
+                "notebook_write.d256625a98ee",
+                table_name=table.name,
+                join_primary=", ".join(primary),
+            )
         )
     unknown = [name for name in fields if name not in table.c]
     if unknown:
@@ -132,7 +138,11 @@ def prepare(
     ]
     if generated:
         raise WriteError(
-            f"These columns of “{table.name}” cannot be written: {', '.join(generated)}."
+            tr(
+                "notebook_write.04bbce095a6f",
+                table_name=table.name,
+                join_generated=", ".join(generated),
+            )
         )
 
     changes: list[Change] = []
@@ -148,12 +158,17 @@ def prepare(
                 raise WriteError(f"Row {number}: {exc}") from exc
             key_values = {name: typed[name] for name in primary}
             if any(value is None for value in key_values.values()):
-                raise WriteError(f"Row {number} has an empty key field.")
+                raise WriteError(tr("notebook_write.1442d9364168", number=number))
             identity = tuple(key_values[name] for name in primary)
             if identity in seen:
                 raise WriteError(
-                    f"Row {number} repeats the key "
-                    f"{', '.join(f'{k}={v}' for k, v in key_values.items())}."
+                    tr(
+                        "notebook_write.8c56f6fdbee3",
+                        number=number,
+                        join_f_k_v_for_k_v_in_key_values_items=", ".join(
+                            f"{k}={v}" for k, v in key_values.items()
+                        ),
+                    )
                 )
             seen.add(identity)
             stored = (

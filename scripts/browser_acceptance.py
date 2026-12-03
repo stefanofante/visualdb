@@ -1150,17 +1150,9 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
     def chooser():
         return page.get_by_role("dialog").filter(has_text="Sample database")
 
-    # Not on the Connections page: it is the last entry of the side menu.
     open_page(page, f"{app.url}/connections")
-    expect(page.get_by_role("button", name="Open sample database")).to_have_count(0)
     navigation = page.get_by_role("navigation", name="Main navigation")
-    assert (
-        navigation.get_by_role("link")
-        .or_(navigation.get_by_role("button"))
-        .all_inner_texts()[-1]
-        .strip()
-        .endswith("Sample database")
-    )
+    expect(navigation.get_by_text("Sample database")).to_have_count(0)
     _sample_database(page)
     expect(page.get_by_text("was copied to your data folder")).to_be_visible(
         timeout=30_000
@@ -1284,7 +1276,7 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
     open_page(page, f"{app.url}/connections")
     expect(page.get_by_text("DBVisual Demo", exact=True)).to_have_count(1)
 
-    # From a sheet with an unsaved edit, the chooser asks before leaving.
+    # Navigating to Database from an edited sheet first offers to keep the draft.
     open_page(page, f"{app.url}/sheets/{app.ids['sheet']}")
     expect(page.get_by_text("Page 1 · 6 rows.")).to_be_visible()
     cell = page.locator(
@@ -1294,8 +1286,7 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
     page.keyboard.press("ControlOrMeta+A")
     page.keyboard.type("Draft")
     page.keyboard.press("Enter")
-    _sample_database(page)
-    chooser().get_by_role("button", name="Open analysis: Measured T20").click()
+    _choose_database_page(page)
     asking = page.get_by_role("dialog").filter(has_text="Discard")
     expect(asking).to_be_visible()
     asking.get_by_role("button", name="Cancel").click()
@@ -1303,14 +1294,17 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
     expect(cell).to_have_text("Draft")
 
 
-def _sample_database(page) -> None:
-    """Choose **Sample database** in the side menu, opening the menu if needed."""
-    entry = page.get_by_role("navigation", name="Main navigation").get_by_role(
-        "button", name="Sample database"
-    )
-    if not entry.is_visible():
+def _choose_database_page(page) -> None:
+    navigation = page.get_by_role("navigation", name="Main navigation")
+    if not navigation.is_visible():
         page.get_by_role("button", name="Menu", exact=True).click()
-    entry.click()
+    navigation.get_by_role("link", name="Database", exact=True).click()
+
+
+def _sample_database(page) -> None:
+    _choose_database_page(page)
+    page.get_by_label("Open database", exact=True).click()
+    page.get_by_role("option", name="Open demo database", exact=True).click()
 
 
 def app_sqlite(path: Path, statement: str) -> list[tuple]:

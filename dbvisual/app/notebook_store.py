@@ -11,6 +11,8 @@ are safe on Windows, macOS and Linux and can never point outside the folder.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import os
 import re
 from dataclasses import dataclass
@@ -65,7 +67,7 @@ def check_name(name: str) -> str:
     if cleaned.lower().endswith(EXTENSION):
         cleaned = cleaned[: -len(EXTENSION)].strip()
     if not cleaned:
-        raise NotebookError("Give the notebook a name.")
+        raise NotebookError(tr("notebook_store.812b836e3aae"))
     if not _NAME.match(cleaned) or cleaned.split(".")[0].lower() in _RESERVED:
         raise NotebookError(
             "A notebook name starts with a letter or digit and uses letters, "
@@ -105,7 +107,7 @@ def load_notebook(name: str, dir_override: str | Path | None = None) -> Notebook
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
-        raise NotebookError(f"There is no notebook named “{name}”.") from None
+        raise NotebookError(tr("notebook_store.73bcebe1d86a", name=name)) from None
     except (OSError, UnicodeDecodeError) as exc:
         raise NotebookError(f"The notebook “{name}” could not be read: {exc}") from exc
     return from_ipynb(text)
@@ -155,13 +157,11 @@ def import_notebook(
     that DBVisual does not display are not kept. No cell is run.
     """
     if len(content) > MAX_FILE_BYTES:
-        raise NotebookError("This file is larger than 50 MB and was not imported.")
+        raise NotebookError(tr("notebook_store.d33cee2d7160"))
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
-        raise NotebookError(
-            "This is not a notebook file: it is not UTF-8 text."
-        ) from exc
+        raise NotebookError(tr("notebook_store.02ef811747fc")) from exc
     notebook = from_ipynb(text)
     # Keep the last part of a path written with either kind of separator,
     # whatever the system this runs on.
@@ -186,7 +186,7 @@ def rename_notebook(old: str, new: str, dir_override: str | Path | None = None) 
     new = check_name(new)
     source, target = _path(old, dir_override), _path(new, dir_override)
     if not source.is_file():
-        raise NotebookError(f"There is no notebook named “{old}”.")
+        raise NotebookError(tr("notebook_store.fa017d4d42cf", old=old))
     if target.exists() and source.resolve() != target.resolve():
         raise NotebookError(f"A notebook named “{new}” already exists.")
     source.rename(target)

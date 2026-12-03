@@ -187,8 +187,7 @@ same rows. Subsequent refreshes cannot alter the file already exported.
 ## LA-11 • One-click SQLite demo
 
 Ship one offline example database named **DBVisual_Demo.sqlite**. Label synthetic
-datasets and the workbook-derived numerical case separately. **Sample
-database** in the side menu makes a writable personal copy on first use, registers
+datasets and the workbook-derived numerical case separately. **Database → Open database → Open demo database** makes a writable personal copy on first use, registers
 the connection and opens a chooser for the ready-to-use examples. Later invocations reopen
 that copy, preserving edits. Each example has **Open data**. Give tables real primary
 and foreign keys, units, meaningful names and enough rows for paging and group filters.
@@ -476,7 +475,7 @@ Acceptance period: North EUR 300, South EUR 200 → EUR 500, 60%/40%; editing No
 quantity raises revenue to EUR 400 → EUR 600, 66.7%/33.3%, with corresponding cost and
 margin changes. Changing period updates chart and contributors together.
 
-The Sample database menu also opens a ready Python notebook, **Discount impact**.
+The example chooser also opens a ready Python notebook, **Discount impact**.
 Its initial editable cell sets discount (default 10%), period and sales area. A normal
 dbv.read supplies sales rows; filter those rows explicitly and retain their keys and
 operands with the published result. For each product compute quantity, revenue, cost,
@@ -501,10 +500,6 @@ setup safely and test interrupted/repeated setup as well as a previous-version c
 - `DBVisual_Demo.sqlite` is written by `python -m dbvisual.demo.build` from
   fixed rules and from `docs/examples/reverberation-room.json`, and shipped in
   the package. A test rebuilds it and compares it with the shipped file.
-- The entry is the last one of the side menu, after **About**, and not a
-  button on Connections: setting up or reopening the examples is occasional,
-  and the Connections page keeps the actions of daily work. It is available
-  from every page and asks before leaving one with unsaved edits.
 - **Sample database** copies it to `demo/` in the user data folder on
   first use, registers the connection **DBVisual Demo**, saves the examples
   under the application **DBVisual Demo** and stores the notebook **Tonal

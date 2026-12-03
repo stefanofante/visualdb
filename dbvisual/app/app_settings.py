@@ -12,6 +12,8 @@ error in.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import json
 import logging
 import os
@@ -53,7 +55,9 @@ def load_settings(dir_override: str | Path | None = None) -> dict[str, Any]:
     try:
         data = json.loads(text)
         if not isinstance(data, dict):
-            raise ValueError("The settings file does not hold a JSON object.")
+            raise ValueError(
+                tr("app_settings.the_settings_file_does_not_hold_a_4e5bd1")
+            )
     except ValueError as exc:  # JSONDecodeError is a ValueError
         _set_aside(path, exc)
         return {}
@@ -123,6 +127,19 @@ def get_appearance(dir_override: str | Path | None = None) -> dict[str, str]:
     }
 
 
+def get_language(dir_override: str | Path | None = None) -> str:
+    value = get_setting("language", "system", dir_override)
+    return (
+        value if value in ("system", "en", "it", "fr", "de", "es", "pt") else "system"
+    )
+
+
+def set_language(value: str, dir_override: str | Path | None = None) -> None:
+    if value not in ("system", "en", "it", "fr", "de", "es", "pt"):
+        raise ValueError(tr("app_settings.unknown_language_preference_decca0"))
+    set_setting("language", value, dir_override)
+
+
 def set_appearance(
     key: str, value: str, dir_override: str | Path | None = None
 ) -> None:
@@ -131,5 +148,5 @@ def set_appearance(
         "theme": ("system", "light", "dark"),
     }
     if key not in choices or value not in choices[key]:
-        raise ValueError("Unknown appearance preference")
+        raise ValueError(tr("app_settings.unknown_appearance_preference_d56058"))
     set_setting(key, value, dir_override)

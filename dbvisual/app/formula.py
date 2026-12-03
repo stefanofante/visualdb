@@ -21,6 +21,8 @@ sizes are limited, so a formula cannot exhaust memory or time.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import ast
 import math
 import operator
@@ -102,7 +104,9 @@ def _num(value: Any) -> Any:
         return value
     if isinstance(value, (int, float)):
         return value
-    if isinstance(value, str) and not re.fullmatch(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?", value):
+    if isinstance(value, str) and not re.fullmatch(
+        r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?", value
+    ):
         return value
     try:
         return float(value)
@@ -121,21 +125,25 @@ def _eval(node: ast.AST, row: dict[str, Any], missing: bool = False) -> Any:
             return _num(row[node.id])
         if node.id in ("None", "null"):
             return None
-        raise FormulaError(f"Unknown column: {node.id!r}")
+        raise FormulaError(
+            tr("formula.unknown_column_node_id_r_43f2be", node_id=node.id)
+        )
     if isinstance(node, ast.BinOp):
         op = _BIN_OPS.get(type(node.op))
         if op is None:
-            raise FormulaError("Operator not allowed.")
+            raise FormulaError(tr("formula.operator_not_allowed_ee2106"))
         left, right = _eval(node.left, row, missing), _eval(node.right, row, missing)
         if missing and (left is None or right is None):
             return None
         if isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod)) and right == 0:
-            raise FormulaError("Division by zero.")
+            raise FormulaError(tr("formula.division_by_zero_729da4"))
         if isinstance(node.op, ast.Pow) and isinstance(right, (int, float)):
             if abs(right) > 1024 or (
                 isinstance(left, int) and left.bit_length() * max(right, 0) > 65536
             ):
-                raise FormulaError("Exponent exceeds the formula limit.")
+                raise FormulaError(
+                    tr("formula.exponent_exceeds_the_formula_limit_53453f")
+                )
         if isinstance(node.op, ast.Mult):
             for seq, count in ((left, right), (right, left)):
                 if (
@@ -143,19 +151,27 @@ def _eval(node: ast.AST, row: dict[str, Any], missing: bool = False) -> Any:
                     and isinstance(count, int)
                     and len(seq) * count > 65536
                 ):
-                    raise FormulaError("Result exceeds the formula size limit.")
+                    raise FormulaError(
+                        tr("formula.result_exceeds_the_formula_size_limit_a8c8ff")
+                    )
         if isinstance(node.op, ast.Mod) and isinstance(left, (str, bytes)):
-            raise FormulaError("String formatting is not a formula operator.")
+            raise FormulaError(
+                tr("formula.string_formatting_is_not_a_formula_operator_723c72")
+            )
         value = op(left, right)
         if isinstance(value, int) and value.bit_length() > 65536:
-            raise FormulaError("Integer exceeds the formula size limit.")
+            raise FormulaError(
+                tr("formula.integer_exceeds_the_formula_size_limit_65d716")
+            )
         if isinstance(value, (str, list, bytes, tuple)) and len(value) > 65536:
-            raise FormulaError("Result exceeds the formula size limit.")
+            raise FormulaError(
+                tr("formula.result_exceeds_the_formula_size_limit_a8c8ff")
+            )
         return value
     if isinstance(node, ast.UnaryOp):
         unary = _UNARY_OPS.get(type(node.op))
         if unary is None:
-            raise FormulaError("Unary operator not allowed.")
+            raise FormulaError(tr("formula.unary_operator_not_allowed_42521a"))
         operand = _eval(node.operand, row, missing)
         if missing and operand is None and not isinstance(node.op, ast.Not):
             return None
@@ -170,7 +186,7 @@ def _eval(node: ast.AST, row: dict[str, Any], missing: bool = False) -> Any:
         for op_node, comparator in zip(node.ops, node.comparators):
             cmp = _CMP_OPS.get(type(op_node))
             if cmp is None:
-                raise FormulaError("Comparison not allowed.")
+                raise FormulaError(tr("formula.comparison_not_allowed_674461"))
             right = _eval(comparator, row, missing)
             if missing and (left is None or right is None):
                 # ``x == None`` style tests stay possible through is_missing().
@@ -187,9 +203,9 @@ def _eval(node: ast.AST, row: dict[str, Any], missing: bool = False) -> Any:
         )
     if isinstance(node, ast.Call):
         if not isinstance(node.func, ast.Name) or node.func.id not in _FUNCS:
-            raise FormulaError("Function not allowed.")
+            raise FormulaError(tr("formula.function_not_allowed_e4cd8d"))
         if node.keywords:
-            raise FormulaError("Keyword arguments not allowed.")
+            raise FormulaError(tr("formula.keyword_arguments_not_allowed_028fae"))
         args = [_eval(a, row, missing) for a in node.args]
         if (
             missing
@@ -200,7 +216,7 @@ def _eval(node: ast.AST, row: dict[str, Any], missing: bool = False) -> Any:
         return _FUNCS[node.func.id](*args)
     if isinstance(node, (ast.List, ast.Tuple)):
         return [_eval(e, row, missing) for e in node.elts]
-    raise FormulaError("Expression not allowed.")
+    raise FormulaError(tr("formula.expression_not_allowed_f8139c"))
 
 
 @lru_cache(maxsize=512)
@@ -210,11 +226,11 @@ def parse(expression: str) -> ast.Expression:
     Raises :class:`FormulaError` for text that is too long or not an expression.
     """
     if len(expression) > 8192:
-        raise FormulaError("Formula is too long.")
+        raise FormulaError(tr("formula.formula_is_too_long_2b1d74"))
     try:
         return ast.parse(expression, mode="eval")
     except (SyntaxError, RecursionError) as exc:
-        raise FormulaError(f"Invalid syntax: {exc}") from exc
+        raise FormulaError(tr("formula.invalid_syntax_exc_27ba94", exc=exc)) from exc
 
 
 def names_used(expression: str) -> set[str]:
@@ -247,7 +263,7 @@ def evaluate(expression: str, row: dict[str, Any], *, missing: bool = False) -> 
     except FormulaError:
         raise
     except ZeroDivisionError:
-        raise FormulaError("Division by zero.") from None
+        raise FormulaError(tr("formula.division_by_zero_729da4")) from None
     except (ArithmeticError, TypeError, ValueError, RecursionError) as exc:
         raise FormulaError(_reason(exc)) from exc
 
@@ -259,5 +275,5 @@ def _reason(exc: Exception) -> str:
     if isinstance(exc, ValueError) and ("math domain" in text or "expected a" in text):
         return "A function received a value outside its domain (e.g. log of 0)."
     if isinstance(exc, OverflowError):
-        return "The result is too large."
+        return tr("formula.0631b722b6be")
     return str(exc)

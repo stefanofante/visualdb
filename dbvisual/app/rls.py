@@ -20,18 +20,15 @@ Trust model
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 from typing import Any
 
 from dbvisual.app.identity import get_identity
 
 RLS_SETTING = "app.current_user_email"
 
-RLS_ROLE_NOTE = (
-    "PostgreSQL applies your policies only to an ordinary role: superusers, "
-    "BYPASSRLS roles and the table owner are not filtered. The identity email is "
-    "self-declared on this computer, so it separates views; it does not "
-    "authenticate a person."
-)
+RLS_ROLE_NOTE = tr("rls.a8142becfd4f")
 
 
 def is_postgres(connection: dict[str, Any]) -> bool:
@@ -68,10 +65,7 @@ def open_identity(
     """
     identity = get_identity()
     if rls_enabled and rls_available(connection) and not identity:
-        raise ValueError(
-            "Set your local identity in Settings before opening this "
-            "RLS-enabled definition."
-        )
+        raise ValueError(tr("rls.set_your_local_identity_in_settings_before_382b71"))
     return identity, rls_session_settings(connection, rls_enabled, identity)
 
 

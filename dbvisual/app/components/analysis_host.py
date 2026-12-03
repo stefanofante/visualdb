@@ -16,6 +16,8 @@ page goes away; detached views then say that the live link ended.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import multiprocessing
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -79,7 +81,8 @@ def open_detached(path: str, title: str) -> None:
     base = next(iter(app.urls), None)
     if base is None:
         ui.notify(
-            "The application address is not known yet. Try again.", type="warning"
+            tr("analysis_host.the_application_address_is_not_known_yet_d6d672"),
+            type="warning",
         )
         return
     # A separate process owns the extra window: it can be moved to another
@@ -118,7 +121,10 @@ class AnalysisHost:
     def button(self) -> None:
         """The visible **Analyze** button, with the saved analyses in its menu."""
         with ui.dropdown_button(
-            "Analyze", icon="query_stats", split=True, on_click=lambda: self.open()
+            tr("help.0e524de0b822"),
+            icon="query_stats",
+            split=True,
+            on_click=lambda: self.open(),
         ).props("outline") as self._button:
             self._menu = ui.column().classes("gap-0 min-w-[220px]")
         self._button.on("before-show", lambda: self._render_menu())
@@ -142,10 +148,14 @@ class AnalysisHost:
                         f'flat dense size=sm color=negative aria-label="Delete analysis {analysis.name}"'
                     )
             if not saved:
-                ui.label("No saved analyses yet.").classes("text-sm text-gray-500 p-2")
+                ui.label(tr("analysis_host.no_saved_analyses_yet_7b9c02")).classes(
+                    "text-sm text-gray-500 p-2"
+                )
             ui.separator()
             ui.button(
-                "New analysis", icon="add", on_click=lambda: self.open(new=True)
+                tr("analysis_host.new_analysis_3874bb"),
+                icon="add",
+                on_click=lambda: self.open(new=True),
             ).props("flat no-caps")
 
     @contextmanager
@@ -153,10 +163,12 @@ class AnalysisHost:
         """Wrap the editor's data area; the analysis panel is placed beside it."""
         with ui.row().classes("dbv-layout-phone gap-2"):
             ui.button(
-                "Data", on_click=lambda: self._split.classes(add="phone-data")
+                tr("analysis_host.data_e5e429"),
+                on_click=lambda: self._split.classes(add="phone-data"),
             ).props("outline")
             ui.button(
-                "Analysis", on_click=lambda: self._split.classes(remove="phone-data")
+                tr("analysis_host.analysis_62c7fc"),
+                on_click=lambda: self._split.classes(remove="phone-data"),
             ).props("outline")
         with ui.element("div").classes("dbv-split") as self._split:
             with ui.column().classes("dbv-data gap-2"):
@@ -202,7 +214,10 @@ class AnalysisHost:
         saved = saved_analyses(get_state(), self.definition["id"])
         found = next((a for a in saved if a.id == analysis_id), None)
         if found is None:
-            ui.notify("That saved analysis no longer exists.", type="warning")
+            ui.notify(
+                tr("analysis_host.that_saved_analysis_no_longer_exists_903a11"),
+                type="warning",
+            )
             return
         await self.open(found, restore_view=True)
 
@@ -221,20 +236,22 @@ class AnalysisHost:
         """
         if analysis is not None and not analysis.editable:
             ui.notify(
-                "This analysis was saved by a newer version of DBVisual and cannot "
-                "be opened here.",
+                tr("analysis_host.this_analysis_was_saved_by_a_newer_df53bc"),
                 type="warning",
             )
             return
         replace = analysis is not None or new
         if self.session is not None and replace:
             if self.session.dirty and not await confirm(
-                "Open another analysis?",
-                f"The changes to “{self.session.analysis.name}” are not saved.",
-                "Discard changes",
+                tr("analysis_host.open_another_analysis_104997"),
+                tr(
+                    "analysis_host.the_changes_to_self_session_analysis_name_1d816f",
+                    self_session_analysis_name=self.session.analysis.name,
+                ),
+                tr("analysis_host.discard_changes_fa8fc0"),
             ):
                 return
-            self.session.end("Another analysis was opened.")
+            self.session.end(tr("analysis_host.61e45dffa22a"))
             self.session = None
         if self.session is None:
             chosen = analysis.model_copy(deep=True) if analysis else None
@@ -264,8 +281,9 @@ class AnalysisHost:
                 if any(saved_view):
                     self.apply_view(chosen)
                     ui.notify(
-                        "The search, filters and sort saved with this analysis "
-                        "were applied.",
+                        tr(
+                            "analysis_host.the_search_filters_and_sort_saved_with_69cc3b"
+                        ),
                         type="info",
                     )
         self._show_panel()
@@ -286,14 +304,16 @@ class AnalysisHost:
             def presentation():
                 if "presenting" in self._split.classes:
                     self._split.classes(remove="presenting")
-                    expand.set_text("Expand analysis")
+                    expand.set_text(tr("analysis_host.expand_analysis_e6122c"))
                 else:
                     self._split.classes(add="presenting")
-                    expand.set_text("Restore layout")
+                    expand.set_text(tr("analysis_host.restore_layout_17676e"))
                 ui.run_javascript("window.dispatchEvent(new Event('resize'))")
 
             expand = ui.button(
-                "Expand analysis", icon="fullscreen", on_click=presentation
+                tr("analysis_host.expand_analysis_e6122c"),
+                icon="fullscreen",
+                on_click=presentation,
             ).props("flat size=sm")
             self._view = AnalysisView(
                 self.session,
@@ -331,24 +351,30 @@ class AnalysisHost:
             return
         existing = [info.name for info in list_notebooks()]
         with ui.dialog() as dialog, ui.card().classes("w-[440px] max-w-full gap-2"):
-            ui.label("Open in notebook").classes("text-lg font-semibold")
+            ui.label(tr("analysis_host.open_in_notebook_2d050a")).classes(
+                "text-lg font-semibold"
+            )
             ui.label(
-                "The notebook reads the rows of this analysis with dbv.read(). "
-                "No cell is run when it opens."
+                tr("analysis_host.the_notebook_reads_the_rows_of_this_2b2cba")
             ).classes("text-sm text-gray-600")
             chosen = ui.select(
-                existing, label="Existing notebook", clearable=True
+                existing,
+                label=tr("analysis_host.existing_notebook_e7d056"),
+                clearable=True,
             ).classes("w-full")
             chosen.set_visibility(bool(existing))
             name = ui.input(
-                "…or the name of a new notebook",
+                tr("analysis_host.or_the_name_of_a_new_notebook_7a29bd"),
                 value="" if existing else f"{self.source.title} notebook",
             ).classes("w-full")
             with ui.row().classes("w-full justify-end gap-2"):
-                ui.button("Cancel", on_click=lambda: dialog.submit(False)).props("flat")
-                ui.button("Open", on_click=lambda: dialog.submit(True)).props(
-                    "color=primary"
-                )
+                ui.button(
+                    tr("common.cancel"), on_click=lambda: dialog.submit(False)
+                ).props("flat")
+                ui.button(
+                    tr("analysis_host.open_cf9b77"),
+                    on_click=lambda: dialog.submit(True),
+                ).props("color=primary")
         confirmed = await dialog
         target, new_name = chosen.value, (name.value or "").strip()
         dialog.delete()
@@ -365,13 +391,16 @@ class AnalysisHost:
                 ui.notify(str(exc), type="warning")
                 return
         if not target:
-            ui.notify("Choose a notebook or type a name.", type="warning")
+            ui.notify(
+                tr("analysis_host.choose_a_notebook_or_type_a_name_fd8d39"),
+                type="warning",
+            )
             return
         open_detached(notebook_url(target, self.session.id), target)
 
     def _save(self) -> str | None:
         if self.session is None:
-            return "There is no analysis to save."
+            return tr("analysis_host.98be5b12a671")
         # The view is saved with the analysis: search, column filters and sort,
         # and the selection when rows have a stable key (LA-10).
         analysis, view = self.session.analysis, self.source.view_state()
@@ -385,9 +414,12 @@ class AnalysisHost:
 
     async def _delete(self, analysis: AnalysisSpec) -> None:
         if not await confirm(
-            f"Delete analysis “{analysis.name}”?",
-            "Its chart, calculated columns and settings are removed. Your data stays.",
-            "Delete",
+            tr(
+                "analysis_host.delete_analysis_analysis_name_dfc54f",
+                analysis_name=analysis.name,
+            ),
+            tr("analysis_host.its_chart_calculated_columns_and_settings_are_933bfd"),
+            tr("analysis_host.delete_f6fdbe"),
         ):
             return
         problem = delete_analysis(get_state(), self.definition, analysis.id)
@@ -396,7 +428,7 @@ class AnalysisHost:
             return
         if self.session is not None and self.session.analysis.id == analysis.id:
             self.hide()
-            self.session.end("The analysis was deleted.")
+            self.session.end(tr("analysis_host.4320d52e048f"))
             self.session = None
         self._render_menu()
 
