@@ -48,3 +48,5 @@ Thumbs.db
 /playwright-report/
 /benchmark-output/
 /verification-output/
+
+/editions/acustica/seeds/

@@ -37,7 +37,9 @@ def main(acustica=False) -> None:
     ]
     if acustica:
         args.extend(["--paths", str(ROOT), "--paths", str(edition)])
-        for file in ("ACUSTICA.sqlite", "previsione_r2.sql", "etichette.json", "guida_modelli.md"):
+        for folder in ("seeds", "workbook-data"):
+            args.extend(["--add-data", f"{edition / folder}{os.pathsep}{folder}"])
+        for file in ( "previsione_r2.sql", "etichette.json", "guida_modelli.md"):
             args.extend(["--add-data", f"{edition / file}{os.pathsep}."])
     for dist in ("dbvisual", "nicegui", "duckdb-engine", "keyring"):
         args.extend(["--copy-metadata", dist])

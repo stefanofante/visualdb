@@ -258,5 +258,16 @@
   "acustica.rw_mean": "Mittelwert der sechs Verfahren (dB)",
   "acustica.changed": "Wert in einem anderen Fenster geändert.",
   "acustica.home": "Startseite",
-  "acustica.record": "Datensatz bearbeiten"
+  "acustica.record": "Datensatz bearbeiten",
+  "acustica.formulas": "Ergebnisformel",
+  "acustica.edit_formula": "SQL-Formel bearbeiten",
+  "acustica.calculation": "Berechnung",
+  "acustica.preview_formula": "Vorschau",
+  "acustica.save_formula": "Formel speichern",
+  "acustica.restore_formula": "Originalformel wiederherstellen",
+  "acustica.close": "Schließen",
+  "acustica.keep_columns": "Ergebnisspalten beibehalten",
+  "acustica.stored_value": "Gespeicherter Wert aus der Arbeitsmappe",
+  "acustica.source_cell": "Zelle auswählen, um Wert oder Excel-Formel anzuzeigen.",
+  "acustica.chart_choice": "Diagramm"
 }

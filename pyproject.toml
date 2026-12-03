@@ -29,6 +29,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+acustica = ["sqlparse>=0.5,<1"]
 packaging = ["pyinstaller>=6.16,<7"]
 postgresql = ["psycopg[binary]>=3.1"]
 mysql = ["pymysql>=1.1"]
