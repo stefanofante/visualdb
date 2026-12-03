@@ -133,9 +133,6 @@ def frame(active: str = "") -> Iterator[None]:
         .dbv-nav-link:hover { background: #e7eef9; }
         .dbv-nav-link[aria-current="page"] { color: #173c89; background: #dceaff; font-weight: 650; }
         .dbv-nav-link:focus-visible { outline: 2px solid #1d4ed8; outline-offset: -2px; }
-        .dbv-nav-action { min-height: 42px; padding: .5rem .75rem; color: #23344c;
-            font-size: 1rem; font-weight: 400; }
-        .dbv-nav-action .q-icon { margin-right: .75rem; font-size: 24px; }
         .dbv-page { overflow-wrap: anywhere; }
         .dbv-page .q-field, .q-dialog .q-field { min-width: 0; max-width: 100%; }
         @media (max-width: 480px) {

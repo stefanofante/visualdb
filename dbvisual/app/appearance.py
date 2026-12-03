@@ -39,7 +39,7 @@ html[data-density=large] .q-field__native { font-size:16px; }
  .dbv-grid-tools .q-field { width:130px; max-width:130px; }
 }
 .body--dark { --dbv-ink:#e5e7eb; --dbv-surface:#1d2634; }
-.body--dark .dbv-nav-link, .body--dark .dbv-nav-action { color:#e5e7eb; }
+.body--dark .dbv-nav-link { color:#e5e7eb; }
 .body--dark .dbv-nav-link:hover, .body--dark .dbv-nav-link[aria-current=page] { background:#263c5c; color:#bfdbfe; }
 .body--dark .bg-gray-50, .body--dark .bg-white { background:#1d2634 !important; }
 .body--dark [class*=text-gray-], .body--dark .text-black { color:#cbd5e1 !important; }
