@@ -95,7 +95,13 @@ def check_menu(app, page, expect):
     previous = page.locator("#dbv-menu-status").inner_text()
     before = page.locator(".dbv-page").bounding_box()
     entries = page.locator("[data-menu-help]")
-    assert entries.count() == 11
+    navigation = page.get_by_role("navigation", name="Main navigation")
+    links = navigation.get_by_role("link")
+    expect(navigation.get_by_text("Sample database", exact=True)).to_have_count(0)
+    expect(links.first).to_be_visible()
+    for link in links.all():
+        assert link.get_attribute("data-menu-help")
+    assert entries.count() == links.count()
     for item in entries.all():
         description = item.get_attribute("data-menu-help")
         assert description and description.endswith(".")
