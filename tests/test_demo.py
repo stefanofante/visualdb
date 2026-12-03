@@ -3,7 +3,7 @@
 The numerical cases open each example the way the application does - the saved
 sheet or report, its saved analysis, its formulas - and compare what the
 analysis shows with the reference values. The room-treatment case is checked
-against ``docs/examples/reverberation-room.json`` without any notebook; the
+against ``dbvisual/demo/assets/reverberation-room.json`` without any notebook; the
 tonal case runs its notebook in a real kernel.
 """
 
@@ -247,7 +247,7 @@ def test_the_sample_database_travels_with_the_wheel_and_the_frozen_app() -> None
     root = Path(__file__).resolve().parents[1]
     with (root / "pyproject.toml").open("rb") as stream:
         setuptools = tomllib.load(stream)["tool"]["setuptools"]
-    assert setuptools["package-data"]["dbvisual.demo"] == ["assets/*.sqlite"]
+    assert setuptools["package-data"]["dbvisual.demo"] == ["assets/*.sqlite", "assets/reverberation-room.json"]
     # The installed package finds it as a resource, wherever it is installed.
     resource = demo_install.shipped_database()
     assert resource.is_file() and resource.name == DATABASE_NAME

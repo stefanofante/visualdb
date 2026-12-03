@@ -8,5 +8,5 @@
 
 Four datasets are synthetic and labelled so in the database. The room-treatment
 case is the numerical content of a supplied workbook, checked against
-``docs/examples/reverberation-room.json``.
+``dbvisual/demo/assets/reverberation-room.json``.
 """

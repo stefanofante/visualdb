@@ -498,7 +498,7 @@ content in an explicitly named archive when removal would destroy user work. Rep
 setup safely and test interrupted/repeated setup as well as a previous-version copy.
 
 - `DBVisual_Demo.sqlite` is written by `python -m dbvisual.demo.build` from
-  fixed rules and from `docs/examples/reverberation-room.json`, and shipped in
+  fixed rules and from `dbvisual/demo/assets/reverberation-room.json`, and shipped in
   the package. A test rebuilds it and compares it with the shipped file.
 - **Sample database** copies it to `demo/` in the user data folder on
   first use, registers the connection **DBVisual Demo**, saves the examples

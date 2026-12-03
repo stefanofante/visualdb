@@ -55,7 +55,7 @@ include = ["dbvisual*"]
 
 [tool.setuptools.package-data]
 # The sample database of "Open sample database" (see dbvisual/demo).
-"dbvisual.demo" = ["assets/*.sqlite"]
+"dbvisual.demo" = ["assets/*.sqlite", "assets/reverberation-room.json"]
 "dbvisual.locales" = ["*.json", "*.txt"]
 
 [tool.pytest.ini_options]

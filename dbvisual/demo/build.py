@@ -5,7 +5,7 @@ Run from the repository root after changing the example data::
     python -m dbvisual.demo.build
 
 The room-treatment tables are loaded from
-``docs/examples/reverberation-room.json``; the other datasets are computed here
+``dbvisual/demo/assets/reverberation-room.json``; the other datasets are computed here
 from fixed rules, without random numbers, so that a rebuilt database has the
 same rows. ``tests/test_demo.py`` rebuilds the database and compares it with
 the shipped file.
@@ -24,12 +24,7 @@ from pathlib import Path
 
 DATABASE_NAME = "DBVisual_Demo.sqlite"
 ASSETS = Path(__file__).resolve().parent / "assets"
-ROOM_FIXTURE = (
-    Path(__file__).resolve().parents[2]
-    / "docs"
-    / "examples"
-    / "reverberation-room.json"
-)
+ROOM_FIXTURE = ASSETS / "reverberation-room.json"
 
 #: Nominal third-octave centre frequencies, 20 Hz to 20 kHz.
 THIRD_OCTAVES = [
