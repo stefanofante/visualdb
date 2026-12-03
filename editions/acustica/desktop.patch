@@ -39,12 +39,15 @@
  
 --- a/dbvisual/app/shell.py
 +++ b/dbvisual/app/shell.py
-@@ -174,7 +174,7 @@
+@@ -174,7 +174,10 @@
              menu = ui.button(
                  tr("shell.menu_57f5f5"), icon="menu", on_click=toggle_menu
              ).props('outline no-caps color=white aria-controls="app-navigation"')
 -            ui.label(tr("shell.dbvisual_6f887b")).classes("text-xl font-bold")
-+            ui.link("DBVisual ACUSTICA", "/acustica").classes("text-white").classes("text-xl font-bold")
++            async def go_home():
++                await leave("/acustica")
++            ui.button(tr("acustica.home"), icon="home", on_click=go_home).props(
++                'unelevated no-caps color=white text-color=primary id="acustica-home"')
          with ui.row().classes("items-center gap-3"):
              ui.label(tr("shell.local_visual_db_builder_15e86f")).classes(
                  "hidden sm:block text-sm opacity-80"
@@ -80,6 +83,17 @@
  from nicegui import ui
  
  from dbvisual.app.components.change_review import review_changes
+@@ -144,7 +145,9 @@
+ @ui.page("/forms/{definition_id}")
+-async def form_editor(definition_id: int) -> None:
++async def form_editor(definition_id: int, record: bool = False) -> None:
+     """Open a saved form: navigate records, edit, save and delete."""
+     state = get_state()
+ 
+     with frame(active="/forms"):
++        if not record and open_acoustic_form(definition_id):
++            return
+         definition = state.store.get_definition(definition_id)
 @@ -152,8 +153,12 @@
              ui.label(tr("forms.form_not_found_642902")).classes("text-red-600")
              return

@@ -33,11 +33,13 @@ SCOPES = {
 }
 
 
-def worksheet(group, ids, engine, metadata):
+def worksheet(group, ids, engine, metadata, input_table=None):
     title, inputs, outputs = group
     first = inputs[0][0]
     input_names, output_names = dict(inputs), dict(outputs)
     initial_input, initial_output = DEFAULTS.get(first, (first, outputs[0][0]))
+    if input_table in input_names:
+        initial_input = input_table
     tables = metadata.tables
     # SQLAlchemy reflects input tables; calculation views are read-only.
     def rows(name, **filters):
@@ -48,13 +50,16 @@ def worksheet(group, ids, engine, metadata):
             query = f'SELECT * FROM "{name}"' + (' WHERE ' + where if where else '')
             return [dict(row) for row in conn.execute(text(query), filters).mappings()]
 
-    ui.link('DBVisual ACUSTICA', '/acustica')
     ui.label(label(title)).classes('text-xl font-semibold')
     case = occupancy = None
     if first in SCOPES:
         table, key, caption = SCOPES[first]
         choices = {r[key]: r[caption] for r in rows(table)}
-        case = ui.select(choices, value=next(iter(choices), None), label=field(caption))
+        default_case = next(iter(choices), None)
+        if first == 'pr_caso':
+            complete = {r['nome'] for r in rows('pr_indici') if r['indice_db'] is not None}
+            default_case = next((k for k, v in choices.items() if v in complete), default_case)
+        case = ui.select(choices, value=default_case, label=field(caption))
     if first == 'rt_scenario':
         choices = {r['occupied_fraction']: f"{r['occupied_fraction']:.0%}" for r in rows('rt_occupancy')}
         occupancy = ui.select(choices, value=next(iter(choices), None), label=label('Occupazione'))
@@ -101,18 +106,18 @@ def worksheet(group, ids, engine, metadata):
         x, ys, unit = CHARTS[name]
         data = sorted(data, key=lambda row: row[x])
         ui.echart({
-            'tooltip': {'trigger': 'axis'}, 'legend': {},
-            'grid': {'containLabel': True, 'left': 8, 'right': 36, 'bottom': 10},
+            'animation': False, 'tooltip': {'trigger': 'axis'}, 'legend': {'top': 0, 'bottom': 'auto'},
+            'grid': {'containLabel': True, 'top': 44, 'left': 8, 'right': 36, 'bottom': 10},
             'xAxis': {'type': 'category', 'name': 'Hz', 'data': [r[x] for r in data]},
             'yAxis': {'type': 'value', 'name': unit},
-            'series': [{'name': str(field(y)), 'type': 'line', 'data': [r[y] for r in data]} for y in ys],
+            'series': [{'name': str(field(y)), 'type': 'bar' if name == 'toni' and y == 'livello_db' else 'line', 'data': [r[y] for r in data]} for y in ys],
         }).classes('w-full h-56')
 
     def grid(data, columns, **options):
         return ui.aggrid({'columnDefs': columns, 'rowData': data,
                           'suppressColumnVirtualisation': True,
                           'defaultColDef': {'width': 132, 'resizable': True, 'sortable': True, 'minWidth': 100},
-                          **options}).classes('w-full').style('height: 310px')
+                          **options}).classes('w-full').style(f'height: {min(310, 75 + len(data) * 44)}px')
 
     @ui.refreshable
     def results():
@@ -140,7 +145,9 @@ def worksheet(group, ids, engine, metadata):
         }.get(first)
         if plot:
             chart(plot, data if name == plot else selected_rows(plot))
-        if data:
+        from prospetto import present
+        present(first, rows, selected_rows, case, occupancy)
+        if data and name not in ('potere_fonoisolante', 'operazioni_livelli'):
             grid(data, [{'field': k, 'headerName': str(field(k))} for k in data[0]])
         ui.link(label(output_names[name]), f"/reports/{ids['report', output_names[name]]}")
 
@@ -165,17 +172,14 @@ def worksheet(group, ids, engine, metadata):
             heading = f"α {bands[col]['centre_hz']:g} Hz" if col in bands else str(field(col))
             columns.append({'field': col, 'headerName': heading, 'editable': col not in protected,
                             'headerTooltip': heading, 'wrapHeaderText': True, 'autoHeaderHeight': True})
-        editable = grid(data, columns, singleClickEdit=True, stopEditingWhenCellsLoseFocus=True)
+        scalar = len(data) == 1 and name in ('geometria_barriera','sala','rt_scenario','pr_caso','rt_source','rt_calibration','propagazione','percentile')
         allowed = {c['field'] for c in columns if c['editable']}
         primary = [c.name for c in table.primary_key]
         originals = {tuple(r[k] for k in primary): r for r in data}
 
-        def changed(event):
-            args = event.args
-            col = args.get('colId')
+        def save_value(col, record):
             if col not in allowed:
                 return
-            record = args['data']
             original = originals.get(tuple(record.get(k) for k in primary))
             if original is None:
                 return
@@ -205,10 +209,24 @@ def worksheet(group, ids, engine, metadata):
             original[col] = value
             emit(CrudEvent('updated', target.name, {**keys, target_col: value}))
             results.refresh()
-        editable.on('cellValueChanged', changed)
+        if scalar:
+            row = data[0]
+            with ui.element('div').classes('grid grid-cols-2 gap-3 w-full'):
+                for col in (c['field'] for c in columns if c['editable']):
+                    widget = ui.input(str(field(col)), value='' if row[col] is None else str(row[col])).props(
+                        'outlined dense').classes(f'w-full ac-input-{col}')
+                    def commit(_, key=col, control=widget):
+                        raw = control.value
+                        if str(row[key]) != str(raw):
+                            save_value(key, {**row,key: raw})
+                    widget.on('blur', commit)
+                    widget.on('keydown.enter', js_handler='e => e.target.blur()')
+        else:
+            editable = grid(data, columns, singleClickEdit=True, stopEditingWhenCellsLoseFocus=True)
+            editable.on('cellValueChanged', lambda e: save_value(e.args.get('colId'), e.args['data']))
         with ui.row():
             ui.link(t('acustica.sheet'), f"/sheets/{ids['sheet', 'Sheet · ' + input_names[name]]}")
-            ui.link(label(input_names[name]), f"/forms/{ids['form', input_names[name]]}")
+            ui.link(t('acustica.record'), f"/forms/{ids['form', input_names[name]]}?record=true")
 
     with ui.element('div').classes('grid grid-cols-1 xl:grid-cols-2 gap-4 w-full'):
         with ui.column().classes('min-w-0 w-full'):

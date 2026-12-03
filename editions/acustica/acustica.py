@@ -106,6 +106,17 @@ def run():
     try:
         install_math()
         ids, engine, metadata = setup(PROFILE)
+        from worksheet import worksheet
+        from dbvisual.app.pages import forms as forms_page
+        form_routes = {ids['form', name]: (group, table) for group in GROUPS for table, name in group[1]}
+        def open_acoustic_form(definition_id):
+            entry = form_routes.get(definition_id)
+            if entry is None:
+                return False
+            group, table = entry
+            worksheet(group, ids, engine, metadata, input_table=table)
+            return True
+        forms_page.open_acoustic_form = open_acoustic_form
         @ui.page('/acustica')
         def home():
             with frame():

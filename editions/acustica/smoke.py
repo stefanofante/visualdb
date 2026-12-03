@@ -25,6 +25,15 @@ def verify_worksheets(port):
             expect(page.locator('.ag-center-cols-container .ag-cell').first).to_be_visible()
             sheet_link = page.locator('a[href^="/sheets/"]')
             expect(sheet_link).to_be_visible()
+            expect(page.locator('.ac-results').first).to_be_visible()
+            # Enter a shipped form through its own ID, as from the Forms menu.
+            record_link = page.locator('a[href^="/forms/"][href*="record=true"]')
+            form_url = record_link.get_attribute('href').split('?')[0]
+            page.goto(f"http://127.0.0.1:{port}{form_url}")
+            expect(page.locator('.ac-results').first).to_be_visible()
+            page.locator('#acustica-home').click()
+            expect(page.locator(f'a[href="/acustica/{route}"]')).to_be_visible()
+            page.locator(f'a[href="/acustica/{route}"]').click()
             if route not in ("rt_scenario", "geometria_barriera"):
                 continue
             rt = route == "rt_scenario"
@@ -32,17 +41,24 @@ def verify_worksheets(port):
             result = "t60_s" if rt else "attenuazione_db"
             cell = page.locator(f'.ag-center-cols-container [col-id="{column}"]').first
             output = page.locator(f'.ag-center-cols-container [col-id="{result}"]').first
+            if not rt:
+                cell = page.locator(f'.ac-input-{column} input')
             before = output.inner_text()
-            new = str(float(cell.inner_text()) + 0.5)
+            new = str(float(cell.inner_text() if rt else cell.input_value()) + 0.5)
             cell.click()
-            editor = page.locator('.ag-cell-inline-editing input')
+            editor = page.locator('.ag-cell-inline-editing input') if rt else cell
             editor.fill(new)
             editor.press("Enter")
             expect(output).not_to_have_text(before)
             page.reload()
-            expect(cell).to_have_text(new)
+            if rt:
+                expect(cell).to_have_text(new)
+            else:
+                expect(cell).to_have_value(new)
             sheet_link.click()
             expect(page.locator('.ag-center-cols-container .ag-cell').first).to_be_visible()
+            page.locator("#acustica-home").click()
+            expect(page.locator(f'a[href="/acustica/{route}"]')).to_be_visible()
             print(f"{route}: saved {column}={new}, recalculated {result}, opened Sheet")
         browser.close()
 
