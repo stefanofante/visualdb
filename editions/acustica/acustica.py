@@ -83,13 +83,23 @@ def run():
     from filelock import FileLock,Timeout
     from dbvisual.app import main
     from dbvisual.app.shell import frame
-    lock=FileLock(str(PROFILE/'running.lock'))
-    address=PROFILE/'port'
-    try: lock.acquire(timeout=0)
-    except Timeout:
-        return
+    lock = FileLock(str(PROFILE / "native-running.lock"))
     try:
-        address.unlink(missing_ok=True)
+        lock.acquire(timeout=0)
+    except Timeout:
+        if os.name == "nt":
+            import ctypes
+            from ctypes import wintypes
+
+            user32 = ctypes.windll.user32
+            user32.FindWindowW.restype = wintypes.HWND
+            window = user32.FindWindowW(None, "DBVisual ACUSTICA")
+            if window:
+                user32.ShowWindow(wintypes.HWND(window), 9)  # SW_RESTORE
+                if user32.SetForegroundWindow(wintypes.HWND(window)):
+                    return
+        raise RuntimeError("DBVisual ACUSTICA è già in esecuzione. Controllare la finestra nella barra delle applicazioni.")
+    try:
         install_math()
         ids=setup(PROFILE)
         @ui.page('/acustica')
@@ -129,10 +139,8 @@ def run():
         with closing(socket.socket()) as s:
             s.bind(('127.0.0.1',0))
             port=s.getsockname()[1]
-        address.write_text(str(port))
         import webview  # required for the native window
         main.run(mode='desktop',port=port)
     finally:
-        address.unlink(missing_ok=True)
         lock.release()
 

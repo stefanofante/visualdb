@@ -30,6 +30,11 @@ UninstallDisplayIcon={app}\{#Product}.exe
 Source: "..\dist\{#Product}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\build\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; Flags: dontcopy
 
+#ifdef Acustica
+[InstallDelete]
+Type: files; Name: "{userprograms}\DBVisual ACUSTICA.lnk"
+#endif
+
 [Icons]
 Name: "{group}\{#Product}"; Filename: "{app}\{#Product}.exe"
 
