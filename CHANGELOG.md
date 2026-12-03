@@ -4,7 +4,7 @@ Before creating a tag, give its changes their published version and release date
 Use that entry as the GitHub release notes. Record development changes under the next version;
 replace its planned status with the release date before tagging.
 
-## [1.2.4.0] - planned
+## [1.2.4.0] – 2026-12-03
 
 - Add offline English, Italian, French, German, Spanish and Portuguese interfaces
   and Help, with persistent System/explicit language selection. Detect the primary
@@ -363,7 +363,7 @@ The Windows installer for this release is unsigned.
   builder, editable sheets, forms, master-detail editing, reports, schema tools,
   saved views, snapshots, webhooks and optional AI assistance.
 
-[1.2.4.0]: https://github.com/stefanofante/visualdb/compare/v1.2.3.0...HEAD
+[1.2.4.0]: https://github.com/stefanofante/visualdb/compare/v1.2.3.0...v1.2.4.0
 [1.2.3.0]: https://github.com/stefanofante/visualdb/compare/v1.2.2.0...v1.2.3.0
 [1.2.2.0]: https://github.com/stefanofante/visualdb/compare/v1.2.1.0...v1.2.2.0
 [1.2.1.0]: https://github.com/stefanofante/visualdb/compare/v1.2.0.0...v1.2.1.0
