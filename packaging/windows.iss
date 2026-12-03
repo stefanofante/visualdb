@@ -1,28 +1,37 @@
 #ifndef AppVersion
 #error Define AppVersion with /DAppVersion
 #endif
+#ifdef Acustica
+#define Product "DBVisual ACUSTICA"
+#define SetupName "DBVisual-ACUSTICA"
+#define ProductId "{{BA89DAB7-1498-4A23-9E81-63BD94215050}"
+#else
+#define Product "DBVisual"
+#define SetupName "DBVisual"
+#define ProductId "{{2B365F56-C829-4FE7-A607-A2A81DA18930}"
+#endif
 [Setup]
-AppId={{2B365F56-C829-4FE7-A607-A2A81DA18930}
-AppName=DBVisual
+AppId={#ProductId}
+AppName={#Product}
 AppVersion={#AppVersion}
-DefaultDirName={localappdata}\Programs\DBVisual
-DefaultGroupName=DBVisual
+DefaultDirName={localappdata}\Programs\{#Product}
+DefaultGroupName={#Product}
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=..\dist
-OutputBaseFilename=DBVisual-{#StringChange(AppVersion, "rc", "-rc.")}-Windows-x64-Setup
+OutputBaseFilename={#SetupName}-{#StringChange(AppVersion, "rc", "-rc.")}-Windows-x64-Setup
 Compression=lzma2/fast
 SolidCompression=yes
-UninstallDisplayIcon={app}\DBVisual.exe
+UninstallDisplayIcon={app}\{#Product}.exe
 
 [Files]
-Source: "..\dist\DBVisual\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\{#Product}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\build\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; Flags: dontcopy
 
 [Icons]
-Name: "{group}\DBVisual"; Filename: "{app}\DBVisual.exe"
+Name: "{group}\{#Product}"; Filename: "{app}\{#Product}.exe"
 
 [Code]
 function HasRuntime(Root: Integer): Boolean;
