@@ -20,6 +20,8 @@ Conventions
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import json
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -43,12 +45,12 @@ from dbvisual.app.analysis.uncertainty import (
 from dbvisual.app.numeric import aggregate, to_number
 
 _AGGREGATE_LABELS = {
-    "sum": "sum",
-    "mean": "mean",
-    "median": "median",
-    "min": "minimum",
-    "max": "maximum",
-    "count": "count",
+    "sum": tr("reports.sum_e9dff3"),
+    "mean": tr("charts.5f00f7a0a9f5"),
+    "median": tr("charts.09f3246f599a"),
+    "min": tr("charts.bd164fdac82c"),
+    "max": tr("charts.e77a31599e99"),
+    "count": tr("reports.count_ee9f38"),
 }
 
 # Draws one error bar (a line with caps) in data coordinates. The data item is
@@ -194,7 +196,7 @@ def _series_points(
                 )
             )
         if skipped:
-            notes.append(f"{skipped} row(s) without a value are not drawn.")
+            notes.append(tr("charts.d7b876946302", skipped=skipped))
         return points, notes
 
     groups: dict[Any, list[int]] = {}
@@ -259,9 +261,9 @@ def _series_points(
     # A missing value is never drawn as zero: say what was left out.
     if empty_groups:
         listed = ", ".join(empty_groups[:5]) + ("…" if len(empty_groups) > 5 else "")
-        notes.append(f"No value, so not drawn: {listed}.")
+        notes.append(tr("charts.6f9a796da4b8", listed=listed))
     elif without_value and how != "count":
-        notes.append(f"{without_value} row(s) without a value are not counted.")
+        notes.append(tr("charts.5eb29abe3c7f", without_value=without_value))
     return points, notes
 
 
@@ -329,26 +331,24 @@ def _build_plot(revision: Revision, analysis: AnalysisSpec) -> Plot:
     chart: Chart = analysis.chart
     plot = Plot()
     if not chart.series:
-        plot.empty_reason = "Choose a value field to chart."
+        plot.empty_reason = tr("charts.84e062dff4c8")
         return plot
     if revision.count == 0:
-        plot.empty_reason = (
-            "No rows in this scope. Change the filters or the scope to see a chart."
-        )
+        plot.empty_reason = tr("charts.7a3127358fe8")
         return plot
     if chart.type == "histogram":
         return _histogram(revision, analysis, plot)
 
     x_name = field_name(chart.x, analysis)
     if x_name is None and chart.type in ("column", "bar", "pie"):
-        plot.empty_reason = "Choose a category for the X axis."
+        plot.empty_reason = tr("charts.715901ac6b45")
         return plot
     x_values = [row.get(x_name) for row in revision.rows] if x_name else []
     kind = _x_kind(x_values) if x_name else "number"
     if chart.type in ("column", "bar", "pie"):
         kind = "category"
     if chart.type == "scatter" and kind == "category":
-        plot.empty_reason = "An XY scatter needs a numeric or date X field."
+        plot.empty_reason = tr("charts.848be34aa2e1")
         return plot
     grouped_axis = chart.type in ("column", "bar", "pie") or kind == "category"
 
@@ -370,7 +370,7 @@ def _build_plot(revision: Revision, analysis: AnalysisSpec) -> Plot:
     for series in chart.series:
         y_name = field_name(series.y, analysis)
         if y_name is None:
-            plot.notes.append("A series refers to a field that no longer exists.")
+            plot.notes.append(tr("charts.d1b63a066425"))
             continue
         unit = y_unit or revision.units.get(y_name, "")
         replicate = series.uncertainty.kind in ("sd", "sem", "ci")
@@ -384,9 +384,15 @@ def _build_plot(revision: Revision, analysis: AnalysisSpec) -> Plot:
                 points.sort(key=lambda p: p.x)
             name = series.name or y_name
             if series.aggregate != "none" and not replicate:
-                name = f"{_AGGREGATE_LABELS[series.aggregate]} of {name}"
+                name = tr(
+                    "charts.67af42e5797c",
+                    AGGREGATE_LABELS_series_aggregate=_AGGREGATE_LABELS[
+                        series.aggregate
+                    ],
+                    name=name,
+                )
             if replicate:
-                name = f"mean of {name}"
+                name = tr("charts.9b4e48246da2", name=name)
             if part_name:
                 name = f"{name} · {part_name}"
             drawn.append(
@@ -403,7 +409,7 @@ def _build_plot(revision: Revision, analysis: AnalysisSpec) -> Plot:
                     categories.append(point.x)
 
     if not any(entry["points"] for entry in drawn):
-        plot.empty_reason = "None of the rows in this scope has a value to draw."
+        plot.empty_reason = tr("charts.b9938a2b8064")
         return plot
     if chart.type == "pie":
         return _pie(chart, drawn, plot)
@@ -418,16 +424,22 @@ def _build_plot(revision: Revision, analysis: AnalysisSpec) -> Plot:
             kept = [p for p in points if p.y > 0]
             if len(kept) != len(points):
                 plot.notes.append(
-                    f"{entry['name']}: {len(points) - len(kept)} non-positive value(s) "
-                    "cannot be shown on a logarithmic axis."
+                    tr(
+                        "charts.2accf7c6beaf",
+                        entry_name=entry["name"],
+                        len_points_len_kept=len(points) - len(kept),
+                    )
                 )
             points = kept
         if log_x:
             kept = [p for p in points if p.x > 0]
             if len(kept) != len(points):
                 plot.notes.append(
-                    f"{entry['name']}: {len(points) - len(kept)} point(s) with "
-                    "X ≤ 0 cannot be shown on a logarithmic axis."
+                    tr(
+                        "charts.9a13fd186784",
+                        entry_name=entry["name"],
+                        len_points_len_kept=len(points) - len(kept),
+                    )
                 )
             points = kept
         labels = (
@@ -508,20 +520,20 @@ def _build_plot(revision: Revision, analysis: AnalysisSpec) -> Plot:
             if spans and band:
                 series_options += [
                     {
-                        "name": f"{entry['name']} band",
+                        "name": tr("charts.e8156bdc54b2", entry_name=entry["name"]),
                         "type": "line",
                         "data": [[p, lo] for p, lo, _hi in spans],
-                        "stack": f"band:{option['id']}",
+                        "stack": tr("charts.3815abb8e104", option_id=option["id"]),
                         "symbol": "none",
                         "lineStyle": {"opacity": 0},
                         "silent": True,
                         "tooltip": {"show": False},
                     },
                     {
-                        "name": f"{entry['name']} band",
+                        "name": tr("charts.e8156bdc54b2", entry_name=entry["name"]),
                         "type": "line",
                         "data": [[p, hi - lo] for p, lo, hi in spans],
-                        "stack": f"band:{option['id']}",
+                        "stack": tr("charts.3815abb8e104", option_id=option["id"]),
                         "symbol": "none",
                         "lineStyle": {"opacity": 0},
                         "areaStyle": {"opacity": 0.2},
@@ -545,11 +557,18 @@ def _build_plot(revision: Revision, analysis: AnalysisSpec) -> Plot:
                         "tooltip": {"show": False},
                     }
                 )
-            plot.notes.append(f"{entry['name']}: uncertainty shown as {method}.")
+            plot.notes.append(
+                tr("charts.c7789576bcae", entry_name=entry["name"], method=method)
+            )
             if missing:
                 why = "; ".join(sorted(r for r in reasons if r)) or "not available"
                 plot.notes.append(
-                    f"{entry['name']}: {missing} point(s) without an interval ({why})."
+                    tr(
+                        "charts.fdea134ea392",
+                        entry_name=entry["name"],
+                        missing=missing,
+                        why=why,
+                    )
                 )
 
         # -- X uncertainty (scatter) ----------------------------------------
@@ -566,7 +585,7 @@ def _build_plot(revision: Revision, analysis: AnalysisSpec) -> Plot:
             if spans:
                 series_options.append(
                     {
-                        "name": f"{entry['name']} X uncertainty",
+                        "name": tr("charts.38b2e30e4cce", entry_name=entry["name"]),
                         "type": "custom",
                         ":renderItem": _ERROR_BAR_JS % "false",
                         "data": spans,
@@ -577,8 +596,13 @@ def _build_plot(revision: Revision, analysis: AnalysisSpec) -> Plot:
                     }
                 )
                 plot.notes.append(
-                    f"{entry['name']}: X uncertainty shown as "
-                    f"{METHOD_LABELS.get(chart.x_uncertainty.kind, '')}."
+                    tr(
+                        "charts.d0602185d4a7",
+                        entry_name=entry["name"],
+                        METHOD_LABELS_get_chart_x_uncertainty_ki=METHOD_LABELS.get(
+                            chart.x_uncertainty.kind, ""
+                        ),
+                    )
                 )
 
         # -- trend ------------------------------------------------------------
@@ -587,13 +611,9 @@ def _build_plot(revision: Revision, analysis: AnalysisSpec) -> Plot:
                 "grouped observations" if entry["grouped"] else "raw observations"
             )
             if kind == "category" and series.trend.kind != "moving_average":
-                plot.notes.append(
-                    f"{entry['name']}: a fitted trend needs a numeric or date X axis."
-                )
+                plot.notes.append(tr("charts.1766b5a2772c", entry_name=entry["name"]))
             elif horizontal:
-                plot.notes.append(
-                    f"{entry['name']}: trends are drawn on vertical charts."
-                )
+                plot.notes.append(tr("charts.edd47899e774", entry_name=entry["name"]))
             else:
                 origin = 0.0
                 scale = 1.0
@@ -604,7 +624,7 @@ def _build_plot(revision: Revision, analysis: AnalysisSpec) -> Plot:
                         86_400_000.0,
                     )  # days since the first point
                     first = datetime.fromtimestamp(origin / 1000)
-                    unit_note = f" x = days since {first:%Y-%m-%d %H:%M}."
+                    unit_note = tr("charts.0e6136608770", first=first)
                 pairs = [
                     (
                         (categories.index(p.x) + 1)
@@ -624,12 +644,18 @@ def _build_plot(revision: Revision, analysis: AnalysisSpec) -> Plot:
                     series.trend.show_equation, series.trend.show_r2
                 )
                 plot.notes.append(
-                    f"{entry['name']} trend ({observed}): {caption}.{unit_note}"
+                    tr(
+                        "charts.b236886324a3",
+                        entry_name=entry["name"],
+                        observed=observed,
+                        caption=caption,
+                        unit_note=unit_note,
+                    )
                 )
                 if result.ok:
                     series_options.append(
                         {
-                            "name": f"{entry['name']} trend",
+                            "name": tr("charts.010dbac29120", entry_name=entry["name"]),
                             "type": "line",
                             "data": [
                                 [
@@ -646,7 +672,7 @@ def _build_plot(revision: Revision, analysis: AnalysisSpec) -> Plot:
                             "silent": True,
                         }
                     )
-                    legend.append(f"{entry['name']} trend")
+                    legend.append(tr("charts.010dbac29120", entry_name=entry["name"]))
 
     # With one series its field names the value axis; several share only a unit.
     single = len(chart.series) == 1
@@ -719,22 +745,17 @@ def _pie(chart: Chart, drawn: list[dict[str, Any]], plot: Plot) -> Plot:
     plot.pie_choices = [(e["series"].id, e["name"]) for e in drawn]
     entry = next((e for e in drawn if e["series"].id == chart.pie_series), drawn[0])
     if len(drawn) > 1:
-        plot.notes.append(
-            f"Pie of “{entry['name']}”. Choose another series to change it."
-        )
+        plot.notes.append(tr("charts.735e5b0d237a", entry_name=entry["name"]))
     points: list[_Point] = entry["points"]
     negative = [p for p in points if p.y < 0]
     if negative:
-        plot.empty_reason = (
-            f"A pie cannot show negative values ({len(negative)} in “{entry['name']}”). "
-            "Use a column chart."
+        plot.empty_reason = tr(
+            "charts.aa7f3170c6b8", len_negative=len(negative), entry_name=entry["name"]
         )
         return plot
     total = sum(p.y for p in points)
     if total <= 0:
-        plot.empty_reason = (
-            f"The total of “{entry['name']}” is zero: there is nothing to share out."
-        )
+        plot.empty_reason = tr("charts.ba1de2db63b0", entry_name=entry["name"])
         return plot
     labels = (
         _labels(entry["series"], points, entry["unit"], total)
@@ -805,7 +826,7 @@ def _histogram(revision: Revision, analysis: AnalysisSpec, plot: Plot) -> Plot:
     ]
     skipped = len(cells) - len(values)
     if not values:
-        plot.empty_reason = f"“{name}” has no numeric values in this scope."
+        plot.empty_reason = tr("charts.c09a3c144c3f", name=name)
         return plot
     low, high = min(values), max(values)
     bins = max(1, chart.bins) if high > low else 1
@@ -851,12 +872,12 @@ def _histogram(revision: Revision, analysis: AnalysisSpec, plot: Plot) -> Plot:
             }
         )
     plot.notes.append(
-        f"{len(values)} valid value(s) in {bins} bin(s) of width {width:.6g}"
+        tr("charts.6150fce78157", len_values=len(values), bins=bins, width=width)
         + (f" {unit}" if unit else "")
         + "; the last bin includes its upper bound."
     )
     if skipped:
-        plot.notes.append(f"{skipped} missing or non-numeric value(s) are not counted.")
+        plot.notes.append(tr("charts.c0a80a979d3d", skipped=skipped))
     plot.option = {
         "title": {
             "text": chart.title or analysis.name,
@@ -883,7 +904,7 @@ def _histogram(revision: Revision, analysis: AnalysisSpec, plot: Plot) -> Plot:
         "series": [
             {
                 "id": series.id,
-                "name": f"count of {name}",
+                "name": tr("charts.148f8da407df", name=name),
                 "type": "bar",
                 "barCategoryGap": "2%",
                 "data": counts,
@@ -945,25 +966,38 @@ def build_plot(
         and i not in revision.invalid.get(point["field"], {})
     }
     plot.context = [
-        f"Source = {source or 'result'}",
+        tr("charts.e7f0c937d48e", source_or_result=source or "result"),
         revision.describe(),
-        f"{len(included)} of {revision.count} rows contribute to the chart",
-        f"Category / X = {field_name(chart.x, analysis) or 'row position'}",
+        tr(
+            "charts.be25a4f76a19",
+            len_included=len(included),
+            revision_count=revision.count,
+        ),
+        tr(
+            "charts.a04ec05740dc",
+            field_name_chart_x_analysis_or_row_posit=field_name(chart.x, analysis)
+            or "row position",
+        ),
     ]
     if parameters:
         plot.context.append(
-            "Parameters: " + ", ".join(f"{k}={v}" for k, v in parameters.items())
+            tr("ui.e712b794ffed") + ", ".join(f"{k}={v}" for k, v in parameters.items())
         )
     if view:
         if view.search:
-            plot.context.append(f"Search: {view.search}")
+            plot.context.append(tr("charts.2e4fb23ff51d", view_search=view.search))
         if view.column_filters:
             plot.context.append(
-                "Column filters: "
+                tr("ui.22b394894c75")
                 + json.dumps(view.column_filters, default=str, ensure_ascii=False)
             )
     if chart.split_by:
-        plot.context.append(f"Series grouped by {field_name(chart.split_by, analysis)}")
+        plot.context.append(
+            tr(
+                "charts.682bb900a942",
+                field_name_chart_split_by_analysis=field_name(chart.split_by, analysis),
+            )
+        )
     for series in chart.series:
         name = field_name(series.y, analysis) or "unknown"
         operations = {
@@ -978,10 +1012,19 @@ def build_plot(
         if not expression and expressions and name in expressions:
             expression = f" = {expressions[name]}"
         plot.context.append(
-            f"{series.name or name}: Value = {operation}({name}){expression}"
+            tr(
+                "charts.b1232f4db906",
+                series_name_or_name=series.name or name,
+                operation=operation,
+                name=name,
+                expression=expression,
+            )
             + (f" [{unit}]" if unit else "")
             + (
-                f" · Group = {field_name(chart.x, analysis)}"
+                tr(
+                    "charts.2b99f4b5b517",
+                    field_name_chart_x_analysis=field_name(chart.x, analysis),
+                )
                 if operation not in ("none", "value")
                 else ""
             )
@@ -994,7 +1037,12 @@ def build_plot(
             if i in included
         }
         plot.context.append(
-            f"{series.name or name}: {len(contributors)} contributing rows; {revision.count - len(contributors)} excluded"
+            tr(
+                "charts.1a038b23ffa1",
+                series_name_or_name=series.name or name,
+                len_contributors=len(contributors),
+                revision_count_len_contributors=revision.count - len(contributors),
+            )
         )
         if unit == "%" and formula:
             import ast
@@ -1012,12 +1060,15 @@ def build_plot(
             except SyntaxError:
                 denominator = None
             plot.context.append(
-                f"Percentage denominator = {denominator or formula.expression} (per source row)"
+                tr(
+                    "charts.78244f811ecc",
+                    denominator_or_formula_expression=denominator or formula.expression,
+                )
             )
     excluded = [i for i in range(revision.count) if i not in included]
     if excluded:
         plot.context.append(
-            f"{len(excluded)} excluded row(s): "
+            tr("charts.dd7da5559b83", len_excluded=len(excluded))
             + "; ".join(
                 f"{revision.keys[i] or 'row ' + str(i + 1)}: "
                 + ", ".join(f"{k}={v}" for k, v in revision.rows[i].items())
@@ -1027,7 +1078,12 @@ def build_plot(
     if chart.type == "pie" and plot.table:
         total = sum(row["y"] for row in plot.table)
         plot.context.append(
-            f"100% = {total:g} {chart.y_axis.unit or next(iter(revision.units.values()), '')}; denominator = sum of displayed slice values"
+            tr(
+                "charts.7446de9390a2",
+                total=total,
+                chart_y_axis_unit_or_next_iter_revision_=chart.y_axis.unit
+                or next(iter(revision.units.values()), ""),
+            )
         )
     plot.context.extend(plot.notes)
     return plot

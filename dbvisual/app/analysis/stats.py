@@ -19,6 +19,8 @@ Rules
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 from dataclasses import dataclass, field
 from decimal import Context, Decimal
 from typing import Any
@@ -40,7 +42,7 @@ def quantile(ordered: list[Number], p: float) -> Number | None:
     if not ordered:
         return None
     if not 0 <= p <= 1:
-        raise ValueError("A quantile is a fraction between 0 and 1.")
+        raise ValueError(tr("stats.a_quantile_is_a_fraction_between_0_5c59de"))
     position = _WIDE.multiply(Decimal(len(ordered) - 1), Decimal(str(p)))
     lower = int(position)
     fraction = position - lower
@@ -84,9 +86,9 @@ class Summary:
     def note(self) -> str:
         """Why some figures are absent, in words."""
         if self.valid == 0:
-            return "No valid observations." if self.rows else "No rows in this group."
+            return tr("ui.15c54ebde777") if self.rows else tr("ui.ce3148e33144")
         if self.valid == 1:
-            return "One observation: no standard deviation."
+            return tr("ui.c3dec2b9c58a")
         return ""
 
 
@@ -180,7 +182,7 @@ def summarize_revision(
         return GroupSummary(key, caption, len(indexes), summaries)
 
     everything = list(range(revision.count))
-    result = [block(everything, (), "All rows in scope")]
+    result = [block(everything, (), tr("ui.c32c2c860152"))]
     if group_by:
         groups: dict[tuple[Any, ...], list[int]] = {}
         for index, row in enumerate(revision.rows):

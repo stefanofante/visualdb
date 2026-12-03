@@ -9,6 +9,10 @@ Three behaviours live here so every page gets them the same way:
 
 from __future__ import annotations
 
+from dbvisual.i18n import join_text
+
+from dbvisual.i18n import t as tr
+
 import json
 
 from collections.abc import Callable
@@ -28,6 +32,12 @@ from dbvisual.app.definitions import (
 from dbvisual.app.state import get_state
 
 DEFAULT_APPLICATION = "Default"
+
+
+def data_tag(element, name: str, value):
+    """Set a data attribute without parsing database identifiers as property syntax."""
+    element._props[name] = value
+    return element
 
 
 def apply_grid_view(
@@ -64,9 +74,8 @@ def apply_grid_view(
 
 def icon_button(icon: str, label: str, on_click: Any, props: str = "flat") -> ui.button:
     """An icon-only button with a tooltip and the same text for screen readers."""
-    button = ui.button(icon=icon, on_click=on_click).props(
-        f'{props} aria-label="{label}"'
-    )
+    button = ui.button(icon=icon, on_click=on_click).props(props)
+    button._props["aria-label"] = label
     button.tooltip(label)
     return button
 
@@ -79,7 +88,7 @@ async def confirm(
         ui.label(title).classes("text-lg font-semibold")
         ui.label(message).classes("whitespace-pre-line")
         with ui.row().classes("w-full justify-end gap-2"):
-            ui.button("Cancel", on_click=lambda: dialog.submit(False)).props(
+            ui.button(tr("common.cancel"), on_click=lambda: dialog.submit(False)).props(
                 "flat autofocus"
             )
             ui.button(action, on_click=lambda: dialog.submit(True)).props(
@@ -97,9 +106,9 @@ async def confirm_discard() -> bool:
     opening a settings dialog all end here, so every editor behaves the same.
     """
     return await confirm(
-        "Discard unsaved changes?",
-        "There are changes that were not saved. Continuing discards them.",
-        "Discard changes",
+        tr("common.discard_unsaved_changes_e9f817"),
+        tr("common.there_are_changes_that_were_not_saved_bf4a56"),
+        tr("analysis_host.discard_changes_fa8fc0"),
     )
 
 
@@ -110,14 +119,20 @@ async def confirm_delete_definition(
     state = get_state()
     views, hooks = dependents(state.store, definition["id"])
     kind = KIND_LABELS.get(definition["kind"], definition["kind"])
-    lines = [f"The {kind} definition is removed. Records in your database stay."]
+    lines = [tr("common.49fe7cad2c87", kind=kind)]
     if views:
-        lines.append(f"{views} saved view(s) are deleted with it.")
+        lines.append(tr("common.cf243142658b", views=views))
     if hooks:
-        lines.append(f"{hooks} webhook(s) are deleted with it.")
-    lines.append("This cannot be undone.")
+        lines.append(tr("common.d61aa6a7fe76", hooks=hooks))
+    lines.append(tr("common.ad25261d32e5"))
     if not await confirm(
-        f"Delete {kind} “{definition['name']}”?", "\n".join(lines), "Delete"
+        tr(
+            "common.delete_kind_definition_name_464576",
+            kind=kind,
+            definition_name=definition["name"],
+        ),
+        join_text("\n", lines),
+        tr("analysis_host.delete_f6fdbe"),
     ):
         return
     delete_definition(state, definition["id"])
@@ -130,26 +145,28 @@ def rename_definition_dialog(
     """Rename a definition; names are unique within its application."""
     state = get_state()
     with ui.dialog() as dialog, ui.card().classes("w-96 max-w-full gap-3"):
-        ui.label("Rename").classes("text-lg font-semibold")
-        field = ui.input("Name", value=definition["name"]).classes("w-full")
+        ui.label(tr("common.rename_d3f4cb")).classes("text-lg font-semibold")
+        field = ui.input(
+            tr("analysis_view.name_709a23"), value=definition["name"]
+        ).classes("w-full")
         problem = ui.label("").props('role="status"').classes("text-sm text-red-700")
 
         def apply() -> None:
             name = (field.value or "").strip()
             if not name:
-                problem.set_text("Enter a name.")
+                problem.set_text(tr("common.enter_a_name_86c810"))
                 return
             try:
                 state.store.update_definition(definition["id"], name=name)
             except IntegrityError:
-                problem.set_text("That name is already used in this application.")
+                problem.set_text(tr("common.that_name_is_already_used_in_this_66da36"))
                 return
             dialog.close()
             on_done()
 
         with ui.row().classes("w-full justify-end gap-2"):
-            ui.button("Cancel", on_click=dialog.close).props("flat")
-            ui.button("Save", on_click=apply).props("color=primary")
+            ui.button(tr("common.cancel"), on_click=dialog.close).props("flat")
+            ui.button(tr("common.save"), on_click=apply).props("color=primary")
     dialog.open()
 
 
@@ -179,19 +196,19 @@ def definition_list(kind: str, empty_text: str) -> Callable[[], None]:
                         )
                     with ui.row().classes("gap-1"):
                         ui.button(
-                            "Open",
+                            tr("analysis_host.open_cf9b77"),
                             icon="open_in_new",
                             on_click=lambda d=d: ui.navigate.to(f"{route}/{d['id']}"),
                         ).props("outline size=sm")
                         icon_button(
                             "edit",
-                            f"Rename {d['name']}",
+                            tr("common.rename_d_name_45aec7", d_name=d["name"]),
                             lambda d=d: rename_definition_dialog(d, refresh),
                             "flat size=sm",
                         )
                         icon_button(
                             "delete",
-                            f"Delete {d['name']}",
+                            tr("common.delete_d_name_024a78", d_name=d["name"]),
                             lambda d=d: confirm_delete_definition(d, refresh),
                             "flat color=negative size=sm",
                         ).mark("delete-definition")
@@ -205,12 +222,14 @@ def application_inputs() -> tuple[ui.select, ui.input]:
     apps = get_state().store.list_applications()
     select = ui.select(
         {a["id"]: a["name"] for a in apps},
-        label="Application",
+        label=tr("common.application_b291be"),
         value=apps[0]["id"] if apps else None,
     ).classes("w-full")
     new_name = ui.input(
-        "...or new application",
-        placeholder=None if apps else f"Leave empty to use “{DEFAULT_APPLICATION}”",
+        tr("help.5f0fabf64415"),
+        placeholder=None
+        if apps
+        else tr("common.1bd004849d2f", DEFAULT_APPLICATION=DEFAULT_APPLICATION),
     ).classes("w-full")
     return select, new_name
 
@@ -243,5 +262,5 @@ def save_new_definition(
     except DefinitionError as exc:
         return str(exc)
     except IntegrityError:
-        return "That name is already used in this application. Choose another."
+        return tr("common.6d19e1d8391d")
     return None

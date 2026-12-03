@@ -55,6 +55,7 @@ include = ["dbvisual*"]
 [tool.setuptools.package-data]
 # The sample database of "Open sample database" (see dbvisual/demo).
 "dbvisual.demo" = ["assets/*.sqlite"]
+"dbvisual.locales" = ["*.json", "*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

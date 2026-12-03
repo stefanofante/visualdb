@@ -35,6 +35,8 @@ Lifetime
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import asyncio
 import logging
 import secrets
@@ -201,7 +203,7 @@ class AnalysisSession:
         """
         snapshot = self.snapshot
         if snapshot is None:
-            raise LookupError(self.stale_reason or "The data is not loaded yet.")
+            raise LookupError(self.stale_reason or tr("session.566790c33230"))
         if scope is None or scope == snapshot.revision.scope:
             return snapshot.revision
         view = replace(self._view_state(), scope=scope)
@@ -419,7 +421,7 @@ class AnalysisSession:
 
     # -- end ------------------------------------------------------------------
 
-    def end(self, reason: str = "The source editor was closed.") -> None:
+    def end(self, reason: str = tr("session.7d17a7d1fa8c")) -> None:
         """Close the session: stop the timer, cancel reads, tell every view."""
         if self.ended:
             return

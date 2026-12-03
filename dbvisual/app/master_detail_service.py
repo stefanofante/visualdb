@@ -10,6 +10,8 @@ back. Only each query's main table is writable.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -78,10 +80,15 @@ def validate_detail_query(detail: DetailQuery) -> None:
     n = len(detail.spec.params)
     if n != 1:
         raise ValueError(
-            f"The detail query must have exactly one parameter (found {n})."
+            tr(
+                "master_detail_service.the_detail_query_must_have_exactly_one_dfaec8",
+                n=n,
+            )
         )
     if detail.spec.params[0].name != detail.param_name:
-        raise ValueError("The parameter name does not match the declared one.")
+        raise ValueError(
+            tr("master_detail_service.the_parameter_name_does_not_match_the_9ba193")
+        )
 
 
 def suggest_detail_fk(
@@ -123,7 +130,9 @@ def load_details(
         and f.column.name == detail.fk_column
         for f in detail.spec.filters
     ):
-        raise ValueError("Detail query requires a filter on its master foreign key.")
+        raise ValueError(
+            tr("master_detail_service.detail_query_requires_a_filter_on_its_f76437")
+        )
     stmt = compile_select(detail.spec, metadata, {detail.param_name: master_pk_value})
     with engine.connect() as conn:
         result = conn.execute(stmt)
@@ -216,7 +225,9 @@ def build_save_plan(
             elif op.kind in {"update", "delete"}:
                 if master_is_new or master_pk_value is None:
                     raise ValueError(
-                        "A saved master is required to edit existing details."
+                        tr(
+                            "master_detail_service.a_saved_master_is_required_to_edit_be62ee"
+                        )
                     )
                 op.expected = {**(op.expected or {}), dc.fk_column: master_pk_value}
                 if op.values is not None:
@@ -239,7 +250,9 @@ def execute_save(engine: Engine, plan: SavePlan) -> list[Any]:
             return
         new_pk = master_result[0] if master_result else None
         if new_pk is None:
-            raise ValueError("The database did not return the new master key.")
+            raise ValueError(
+                tr("master_detail_service.the_database_did_not_return_the_new_a701dc")
+            )
         for op, fk_column in plan.fk_injections:
             if op.values is not None:
                 op.values[fk_column] = new_pk

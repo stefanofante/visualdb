@@ -16,6 +16,10 @@ file is inserted as HTML or as chart options.
 
 from __future__ import annotations
 
+from dbvisual.i18n import join_text
+
+from dbvisual.i18n import t as tr
+
 import re
 from typing import Any
 
@@ -61,11 +65,11 @@ _BASE64 = re.compile(r"^[A-Za-z0-9+/=\s]+$")
 _MONO = "font-mono text-sm whitespace-pre-wrap break-words w-full"
 
 _STATES = {
-    "stopped": "Kernel: not started",
-    "starting": "Kernel: starting…",
-    "idle": "Kernel: idle",
-    "busy": "Kernel: busy",
-    "dead": "Kernel: stopped",
+    "stopped": tr("notebook.kernel_stopped"),
+    "starting": tr("notebook.kernel_starting"),
+    "idle": tr("notebook.kernel_idle"),
+    "busy": tr("notebook.kernel_busy"),
+    "dead": tr("notebook.kernel_dead"),
 }
 
 
@@ -77,20 +81,21 @@ def notebooks_page() -> None:
     """List the notebooks, with new, import, open, rename, export and delete."""
     with frame(active="/notebooks"):
         with ui.row().classes("w-full items-center justify-between"):
-            ui.label("Notebooks").classes("text-2xl font-bold")
+            ui.label(tr("notebooks.notebooks_251ce0")).classes("text-2xl font-bold")
             with ui.row().classes("gap-2"):
-                ui.button("New notebook", icon="add", on_click=lambda: new()).props(
-                    "color=primary"
-                )
                 ui.button(
-                    "Import notebook",
+                    tr("notebooks.new_notebook_7d099d"),
+                    icon="add",
+                    on_click=lambda: new(),
+                ).props("color=primary")
+                ui.button(
+                    tr("notebooks.import_notebook_db6514"),
                     icon="upload_file",
                     on_click=lambda: importer.open(),
                 ).props("outline")
-        ui.label(
-            "Python notebooks that read the data of a sheet or report through dbv. "
-            "Opening or importing a notebook never runs its cells."
-        ).classes("text-sm text-gray-600")
+        ui.label(tr("notebooks.python_notebooks_that_read_the_data_of_f38787")).classes(
+            "text-sm text-gray-600"
+        )
         listing = ui.column().classes("w-full gap-1")
 
         def refresh() -> None:
@@ -98,36 +103,50 @@ def notebooks_page() -> None:
             with listing:
                 found = list_notebooks()
                 if not found:
-                    ui.label("No notebooks yet.").classes("text-gray-500")
+                    ui.label(tr("notebooks.no_notebooks_yet_df4305")).classes(
+                        "text-gray-500"
+                    )
                 for info in found:
                     with ui.row().classes(
                         "w-full items-center justify-between border-b py-1 no-wrap"
                     ):
                         with ui.column().classes("gap-0 min-w-0"):
                             ui.label(info.name).classes("font-medium truncate")
-                            ui.label(f"Saved {info.modified:%Y-%m-%d %H:%M}").classes(
-                                "text-xs text-gray-500"
-                            )
+                            ui.label(
+                                tr(
+                                    "notebooks.saved_info_modified_y_m_d_h_59aa5e",
+                                    info_modified=info.modified,
+                                )
+                            ).classes("text-xs text-gray-500")
                         with ui.row().classes("gap-1 no-wrap"):
                             ui.button(
-                                "Open",
+                                tr("analysis_host.open_cf9b77"),
                                 on_click=lambda n=info.name: ui.navigate.to(
                                     notebook_url(n)
                                 ),
                             ).props(f'flat aria-label="Open notebook {info.name}"')
                             icon_button(
                                 "edit",
-                                f"Rename {info.name}",
+                                tr(
+                                    "notebooks.rename_info_name_df4eb7",
+                                    info_name=info.name,
+                                ),
                                 lambda n=info.name: rename(n),
                             )
                             icon_button(
                                 "download",
-                                f"Export {info.name} as .ipynb",
+                                tr(
+                                    "notebooks.export_info_name_as_ipynb_875f0d",
+                                    info_name=info.name,
+                                ),
                                 lambda n=info.name: export(n),
                             )
                             icon_button(
                                 "delete",
-                                f"Delete {info.name}",
+                                tr(
+                                    "notebooks.delete_info_name_62ac1d",
+                                    info_name=info.name,
+                                ),
                                 lambda n=info.name: remove(n),
                                 "flat color=negative",
                             )
@@ -136,18 +155,18 @@ def notebooks_page() -> None:
             with ui.dialog() as dialog, ui.card().classes("w-[420px] max-w-full gap-2"):
                 ui.label(title).classes("text-lg font-semibold")
                 name = (
-                    ui.input("Notebook name", value=value)
+                    ui.input(tr("notebooks.notebook_name_6b8127"), value=value)
                     .props("autofocus")
                     .classes("w-full")
                 )
                 name.on("keydown.enter", lambda: dialog.submit(name.value))
                 with ui.row().classes("w-full justify-end gap-2"):
-                    ui.button("Cancel", on_click=lambda: dialog.submit(None)).props(
-                        "flat"
-                    )
-                    ui.button("Save", on_click=lambda: dialog.submit(name.value)).props(
-                        "color=primary"
-                    )
+                    ui.button(
+                        tr("common.cancel"), on_click=lambda: dialog.submit(None)
+                    ).props("flat")
+                    ui.button(
+                        tr("common.save"), on_click=lambda: dialog.submit(name.value)
+                    ).props("color=primary")
             answer = await dialog
             dialog.delete()
             return answer
@@ -179,19 +198,19 @@ def notebooks_page() -> None:
 
         async def remove(name: str) -> None:
             if await confirm(
-                f"Delete notebook “{name}”?",
-                "Its cells and saved outputs are removed. Your data stays.",
-                "Delete",
+                tr("notebooks.delete_notebook_name_f4d39b", name=name),
+                tr("notebooks.its_cells_and_saved_outputs_are_removed_c567b7"),
+                tr("analysis_host.delete_f6fdbe"),
             ):
                 delete_notebook(name)
                 refresh()
 
         with ui.dialog() as importer, ui.card().classes("w-[460px] max-w-full gap-2"):
-            ui.label("Import notebook").classes("text-lg font-semibold")
+            ui.label(tr("notebooks.import_notebook_db6514")).classes(
+                "text-lg font-semibold"
+            )
             ui.label(
-                "Choose a Jupyter notebook (.ipynb, format 4). It is copied into "
-                "DBVisual; its cells are not run. Outputs other than text, images "
-                "and tables are not kept."
+                tr("notebooks.choose_a_jupyter_notebook_ipynb_format_4_cabe7a")
             ).classes("text-sm text-gray-600")
 
             async def uploaded(event: Any) -> None:
@@ -201,14 +220,19 @@ def notebooks_page() -> None:
                     ui.notify(str(exc), type="warning", multi_line=True)
                     return
                 importer.close()
-                ui.notify(f"Imported as “{name}”. No cell was run.", type="positive")
+                ui.notify(
+                    tr("notebooks.imported_as_name_no_cell_was_run_928cfd", name=name),
+                    type="positive",
+                )
                 refresh()
 
             ui.upload(on_upload=uploaded, auto_upload=True).props(
                 'accept=".ipynb,application/x-ipynb+json,application/json"'
             ).classes("w-full")
             with ui.row().classes("w-full justify-end"):
-                ui.button("Close", on_click=importer.close).props("flat")
+                ui.button(
+                    tr("analysis_view.close_bbfa77"), on_click=importer.close
+                ).props("flat")
 
         refresh()
 
@@ -233,9 +257,14 @@ def _table(fields: list[str], rows: list[list[str]], total: int, units: dict) ->
         pagination=10 if len(rows) > 10 else None,
     ).props("dense flat bordered").classes("w-full")
     shown = "" if total <= len(rows) else f" · the first {len(rows):,} are shown"
-    ui.label(f"{total:,} row{'' if total == 1 else 's'}{shown}").classes(
-        "text-xs text-gray-600"
-    )
+    ui.label(
+        tr(
+            "notebooks.total_row_if_total_1_else_s_b7d82a",
+            total=total,
+            if_total_1_else_s="" if total == 1 else "s",
+            shown=shown,
+        )
+    ).classes("text-xs text-gray-600")
 
 
 def render_output(
@@ -249,7 +278,9 @@ def render_output(
         return
     if kind == "error":
         lines = [_ANSI.sub("", line) for line in output.get("traceback") or []]
-        text = "\n".join(lines) or f"{output.get('ename')}: {output.get('evalue')}"
+        text = (
+            join_text("\n", lines) or f"{output.get('ename')}: {output.get('evalue')}"
+        )
         ui.label(text).props('role="alert"').classes(
             _MONO + " bg-red-50 text-red-900 p-2 rounded"
         )
@@ -257,9 +288,14 @@ def render_output(
     data = output.get("data") or {}
     if PUBLISHED_MIME in data:
         payload = data[PUBLISHED_MIME]
-        ui.label(f"Published: {payload['name']}").classes("text-sm font-semibold")
-        origin = (
-            f"Notebook {notebook_name} · cell {cell_id} · published {payload['name']}"
+        ui.label(
+            tr("notebooks.published_payload_name_e78189", payload_name=payload["name"])
+        ).classes("text-sm font-semibold")
+        origin = tr(
+            "notebook.origin",
+            notebook=notebook_name,
+            cell=cell_id,
+            name=payload["name"],
         )
         ui.label(origin).classes("text-xs")
         plot = published_plot(payload)
@@ -267,7 +303,12 @@ def render_output(
         shown = decode_rows(fields, payload["rows"][:MAX_TABLE_ROWS])
         with ui.row().classes("gap-2"):
             mode = ui.toggle(
-                ["Table", "Chart", "Compare", "Present chart"],
+                {
+                    "Table": tr("notebooks.table_0424f6"),
+                    "Chart": tr("designer.chart"),
+                    "Compare": tr("notebooks.compare_8d105c"),
+                    "Present chart": tr("notebooks.present_chart_9480ef"),
+                },
                 value="Compare" if plot else "Table",
             )
         table_box = ui.column().classes("w-full")
@@ -294,13 +335,13 @@ def render_output(
                 for line in plot.context:
                     ui.label(line).classes("text-xs")
                 ui.button(
-                    "Show chart data",
+                    tr("analysis_view.show_chart_data_b2ee09"),
                     on_click=lambda: show_data(
                         plot, plot.revision, plot.analysis, source=origin
                     ),
                 ).props("outline size=sm")
                 ui.label(
-                    "Series settings: edit this cell's dbv.publish call to change the plotted columns."
+                    tr("notebooks.series_settings_edit_this_cell_s_dbv_0285bc")
                 ).classes("text-xs")
             elif plot is not None and plot.empty_reason:
                 ui.label(plot.empty_reason).classes("text-sm text-amber-700")
@@ -325,7 +366,7 @@ def render_output(
         _table(table["fields"], table["rows"], table["total"], table["units"])
         return
     if "image/png" in data and _BASE64.match(data["image/png"]):
-        source = "data:image/png;base64," + "".join(data["image/png"].split())
+        source = "data:image/png;base64," + join_text("", data["image/png"].split())
         ui.image(source).props('fit=scale-down alt="Image output"').classes(
             "max-w-full"
         ).style("max-height: 640px")
@@ -353,35 +394,56 @@ class _CellView:
                     "font-mono text-sm text-gray-600 w-14 shrink-0"
                 )
                 ui.select(
-                    {"code": "Python", "markdown": "Markdown"},
+                    {
+                        "code": tr("notebooks.python_6e3604"),
+                        "markdown": tr("notebooks.markdown_23e67f"),
+                    },
                     value=cell.kind,
                     on_change=lambda e: page.set_kind(cell, e.value),
                 ).props('dense borderless aria-label="Cell type"').classes("w-28")
                 self.status = ui.row().classes("items-center gap-1 grow")
                 if cell.kind == "code":
-                    icon_button("play_arrow", "Run cell (Shift+Enter)", self.run)
-                    with icon_button("more_vert", "Cell options", None):
+                    icon_button(
+                        "play_arrow",
+                        tr("notebooks.run_cell_shift_enter_a72902"),
+                        self.run,
+                    )
+                    with icon_button(
+                        "more_vert", tr("notebooks.cell_options_c799b9"), None
+                    ):
                         with ui.menu():
                             ui.checkbox(
-                                "Rerun when data changes",
+                                tr("notebooks.rerun_when_data_changes_bafe59"),
                                 value=cell.reactive,
                                 on_change=lambda e: self.set_reactive(e.value),
                             ).classes("px-3").tooltip(
-                                "Runs again by itself after the input changes, once "
-                                "you have run it in this kernel"
+                                tr(
+                                    "notebooks.runs_again_by_itself_after_the_input_d51baf"
+                                )
                             )
                 else:
                     self.edit_button = ui.button(
-                        "Edit text", on_click=lambda: self.set_editing(True)
+                        tr("notebooks.edit_text_6597b9"),
+                        on_click=lambda: self.set_editing(True),
                     ).props("flat dense no-caps")
-                icon_button("arrow_upward", "Move cell up", lambda: page.move(cell, -1))
                 icon_button(
-                    "arrow_downward", "Move cell down", lambda: page.move(cell, 1)
+                    "arrow_upward",
+                    tr("notebooks.move_cell_up_d31dfc"),
+                    lambda: page.move(cell, -1),
                 )
-                icon_button("add", "Add cell below", lambda: page.add(cell.kind, cell))
+                icon_button(
+                    "arrow_downward",
+                    tr("notebooks.move_cell_down_8b3ed7"),
+                    lambda: page.move(cell, 1),
+                )
+                icon_button(
+                    "add",
+                    tr("notebooks.add_cell_below_1ff982"),
+                    lambda: page.add(cell.kind, cell),
+                )
                 icon_button(
                     "delete",
-                    "Delete cell",
+                    tr("notebooks.delete_cell_1d3a39"),
                     lambda: page.delete(cell),
                     "flat color=negative",
                 )
@@ -440,15 +502,17 @@ class _CellView:
         with self.status:
             if running:
                 ui.spinner(size="xs")
-                ui.label("Running").classes("text-xs text-gray-600")
+                ui.label(tr("notebooks.running_73989d")).classes(
+                    "text-xs text-gray-600"
+                )
             elif runtime.is_queued(cell.id):
-                ui.badge("Waiting", color="grey")
+                ui.badge(tr("notebooks.33d30632848d"), color="grey")
             elif runtime.is_stale(cell.id):
-                ui.badge("Stale", color="orange").tooltip(
-                    "The input changed after this cell ran. Run it again."
+                ui.badge(tr("help.189cc40c2206"), color="orange").tooltip(
+                    tr("notebooks.the_input_changed_after_this_cell_ran_4fffd3")
                 )
             if cell.reactive:
-                ui.badge("Reruns on data change", color="blue").props("outline")
+                ui.badge(tr("notebooks.2ca03e4b0e9e"), color="blue").props("outline")
         self.outputs.clear()
         with self.outputs:
             for output in cell.outputs:
@@ -466,28 +530,38 @@ class _NotebookPage:
         notebook = runtime.notebook
 
         with ui.row().classes("w-full items-center justify-between flex-wrap gap-2"):
-            editor_title(runtime.name, "/notebooks", "Notebooks")
+            editor_title(runtime.name, "/notebooks", tr("notebooks.notebooks_251ce0"))
             self.kernel = ui.label("").props('role="status"').classes("text-sm")
         self.input = ui.label("").classes("text-sm text-gray-600")
         with ui.row().classes("w-full items-center gap-2 flex-wrap"):
-            ui.button("Run all", icon="playlist_play", on_click=self.run_all).props(
-                "color=primary"
-            )
+            ui.button(
+                tr("notebooks.run_all_6b9099"),
+                icon="playlist_play",
+                on_click=self.run_all,
+            ).props("color=primary")
             self.stop = ui.button(
-                "Interrupt", icon="stop", on_click=runtime.interrupt
+                tr("notebooks.interrupt_d5db45"),
+                icon="stop",
+                on_click=runtime.interrupt,
             ).props("outline color=negative")
             ui.button(
-                "Restart kernel", icon="restart_alt", on_click=self.restart
+                tr("notebooks.restart_kernel_816b00"),
+                icon="restart_alt",
+                on_click=self.restart,
             ).props("outline")
             ui.button(
-                "Clear outputs", icon="layers_clear", on_click=runtime.clear_outputs
+                tr("notebooks.clear_outputs_54823e"),
+                icon="layers_clear",
+                on_click=runtime.clear_outputs,
             ).props("flat")
-            self.save_button = ui.button("Save", icon="save", on_click=self.save).props(
-                "outline"
-            )
-            ui.button("Export (.ipynb)", icon="download", on_click=self.export).props(
-                "flat"
-            )
+            self.save_button = ui.button(
+                tr("common.save"), icon="save", on_click=self.save
+            ).props("outline")
+            ui.button(
+                tr("notebooks.export_ipynb_cef584"),
+                icon="download",
+                on_click=self.export,
+            ).props("flat")
         self.problem = (
             ui.label("").props('role="alert"').classes("text-sm text-red-700")
         )
@@ -495,10 +569,14 @@ class _NotebookPage:
         self.cells = ui.column().classes("w-full gap-2")
         with ui.row().classes("gap-2"):
             ui.button(
-                "Python cell", icon="add", on_click=lambda: self.add("code")
+                tr("notebooks.python_cell_a47423"),
+                icon="add",
+                on_click=lambda: self.add("code"),
             ).props("outline size=sm")
             ui.button(
-                "Markdown cell", icon="add", on_click=lambda: self.add("markdown")
+                tr("notebooks.markdown_cell_ed27b3"),
+                icon="add",
+                on_click=lambda: self.add("markdown"),
             ).props("outline size=sm")
         if not notebook.cells:
             notebook.cells.append(new_cell())
@@ -539,7 +617,12 @@ class _NotebookPage:
             )
         )
         self.problem.set_text(runtime.problem)
-        self.input.set_text(f"Input (dbv.read): {runtime.input_text}")
+        self.input.set_text(
+            tr(
+                "notebooks.input_dbv_read_runtime_input_text_f78a16",
+                runtime_input_text=runtime.input_text,
+            )
+        )
         self.stop.set_enabled(runtime.state == "busy")
 
     # -- cells ---------------------------------------------------------------------
@@ -569,7 +652,9 @@ class _NotebookPage:
 
     async def delete(self, cell: Cell) -> None:
         if cell.source.strip() and not await confirm(
-            "Delete this cell?", "Its text and its outputs are removed.", "Delete"
+            tr("notebooks.delete_this_cell_5b6d1c"),
+            tr("notebooks.its_text_and_its_outputs_are_removed_4fd36e"),
+            tr("analysis_host.delete_f6fdbe"),
         ):
             return
         if self.runtime.running_cell == cell.id:
@@ -593,23 +678,28 @@ class _NotebookPage:
 
     async def restart(self) -> None:
         if self.runtime.state in ("idle", "busy") and not await confirm(
-            "Restart the kernel?",
-            "The running cell is stopped and all variables are lost. "
-            "The cells and their outputs stay.",
-            "Restart kernel",
+            tr("notebooks.restart_the_kernel_35bd6c"),
+            tr("notebooks.the_running_cell_is_stopped_and_all_c4579b"),
+            tr("notebooks.restart_kernel_816b00"),
         ):
             return
         await self.runtime.restart()
         if self.runtime.state == "idle":
-            ui.notify("Kernel restarted. Its variables are cleared.", type="positive")
+            ui.notify(
+                tr("notebooks.kernel_restarted_its_variables_are_cleared_617ffa"),
+                type="positive",
+            )
 
     def save(self) -> None:
         try:
             self.runtime.save()
         except OSError as exc:
-            ui.notify(f"The notebook could not be saved: {exc}", type="negative")
+            ui.notify(
+                tr("notebooks.the_notebook_could_not_be_saved_exc_e4333c", exc=exc),
+                type="negative",
+            )
             return
-        ui.notify("Notebook saved.", type="positive")
+        ui.notify(tr("notebooks.notebook_saved_6e4bbf"), type="positive")
 
     def export(self) -> None:
         ui.download(
@@ -631,16 +721,24 @@ class _NotebookPage:
             .classes("w-full gap-2 border-2 border-amber-400")
             .mark("review-write")
         ):
-            ui.label(f"Review write to “{proposal.table}”").classes(
-                "text-lg font-semibold"
-            )
             ui.label(
-                f"{proposal.summary}. Rows are matched by {', '.join(proposal.key)}. "
-                "Nothing has been written yet."
+                tr(
+                    "notebooks.review_write_to_proposal_table_ccff72",
+                    proposal_table=proposal.table,
+                )
+            ).classes("text-lg font-semibold")
+            ui.label(
+                tr(
+                    "notebooks.proposal_summary_rows_are_matched_by_join_ba2e49",
+                    proposal_summary=proposal.summary,
+                    join_proposal_key=join_text(", ", proposal.key),
+                )
             ).classes("text-sm")
             lines = []
             for change in proposal.changes[:SHOWN_CHANGES]:
-                key = ", ".join(f"{k}={display_text(v)}" for k, v in change.key.items())
+                key = join_text(
+                    ", ", (f"{k}={display_text(v)}" for k, v in change.key.items())
+                )
                 for name, value in change.values.items():
                     if change.kind == "insert" and name in change.key:
                         continue
@@ -671,17 +769,21 @@ class _NotebookPage:
             ).props("dense flat bordered").classes("w-full")
             if len(proposal.changes) > SHOWN_CHANGES:
                 ui.label(
-                    f"The first {SHOWN_CHANGES} of {len(proposal.changes):,} changed "
-                    "rows are listed; all of them are written."
+                    tr(
+                        "notebooks.the_first_shown_changes_of_len_proposal_3495dc",
+                        SHOWN_CHANGES=SHOWN_CHANGES,
+                        len_proposal_changes=len(proposal.changes),
+                    )
                 ).classes("text-xs text-gray-600")
             with ui.row().classes("gap-2"):
                 ui.button(
-                    "Write to database",
+                    tr("notebooks.write_to_database_b9c8aa"),
                     icon="save",
                     on_click=lambda p=proposal: self.write(p),
                 ).props("color=primary")
                 ui.button(
-                    "Discard", on_click=lambda p=proposal: self.runtime.discard(p.id)
+                    tr("notebooks.discard_36fff6"),
+                    on_click=lambda p=proposal: self.runtime.discard(p.id),
                 ).props("flat")
 
     async def write(self, proposal: Proposal) -> None:
@@ -692,8 +794,12 @@ class _NotebookPage:
             )
         else:
             ui.notify(
-                f"Written to “{proposal.table}”: {proposal.inserts:,} added, "
-                f"{proposal.updates:,} changed.",
+                tr(
+                    "notebooks.written_to_proposal_table_proposal_inserts_added_484abb",
+                    proposal_table=proposal.table,
+                    proposal_inserts=proposal.inserts,
+                    proposal_updates=proposal.updates,
+                ),
                 type="positive",
             )
 
@@ -706,9 +812,10 @@ def notebook_editor(name: str, session: str = "") -> None:
             notebook = load_notebook(name)
         except NotebookError as exc:
             ui.label(str(exc)).classes("text-red-600")
-            ui.button("Back", on_click=lambda: ui.navigate.to("/notebooks")).props(
-                "flat"
-            )
+            ui.button(
+                tr("notebooks.back_b52b36"),
+                on_click=lambda: ui.navigate.to("/notebooks"),
+            ).props("flat")
             return
         live = get_session(session) if session else None
         if live is not None and live.identity != get_identity():

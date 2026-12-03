@@ -10,6 +10,8 @@ Secrets are never shown in clear text: API keys display as *set / not set*.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 from nicegui import run, ui
 
 from dbvisual.app.ai.provider import DEFAULT_MODELS, PROVIDER_LABELS
@@ -37,92 +39,122 @@ def settings_page() -> None:
     state = get_state()
 
     with frame(active="/settings"):
-        ui.label("Settings").classes("text-2xl font-bold")
+        ui.label(tr("settings.settings_c7f73b")).classes("text-2xl font-bold")
+        from dbvisual.app.localization import selector
+
+        with ui.card().classes("w-full max-w-3xl gap-2"):
+            selector()
 
         from dbvisual.app.appearance import change
         from dbvisual.app.app_settings import get_appearance
 
         appearance = get_appearance()
         with ui.card().classes("w-full max-w-3xl gap-2"):
-            ui.label("Appearance").classes("text-lg font-semibold")
+            ui.label(tr("settings.appearance_41def7")).classes("text-lg font-semibold")
             ui.select(
-                {"compact": "Compact", "standard": "Standard", "large": "Large"},
-                label="Display density",
+                {
+                    "compact": tr("settings.compact_1df39a"),
+                    "standard": tr("settings.standard_2dfa66"),
+                    "large": tr("settings.large_738fd1"),
+                },
+                label=tr("settings.display_density_a1b8d0"),
                 value=appearance["display_density"],
                 on_change=lambda e: change("display_density", e.value),
             ).classes("w-full")
             ui.select(
-                {"system": "System", "light": "Light", "dark": "Dark"},
-                label="Theme",
+                {
+                    "system": tr("common.system"),
+                    "light": tr("settings.light_a36ef8"),
+                    "dark": tr("settings.dark_ae1ef0"),
+                },
+                label=tr("settings.theme_a797e3"),
                 value=appearance["theme"],
                 on_change=lambda e: change("theme", e.value),
             ).classes("w-full")
             ui.label(
-                "Applied immediately and saved automatically. System follows your operating system while DBVisual is open."
+                tr(
+                    "settings.applied_immediately_and_saved_automatically_system_foll_f2014c"
+                )
             ).classes("text-sm")
 
         with ui.card().classes("w-full max-w-3xl gap-2"):
-            ui.label("Local REST API").classes("text-lg font-semibold")
+            ui.label(tr("settings.local_rest_api_1461d0")).classes(
+                "text-lg font-semibold"
+            )
             apps = {r["id"]: r["name"] for r in state.store.list_applications()}
-            selector = ui.select(apps, label="Application").classes("w-full")
-            ui.label(
-                "Issue a token to export and manage this application’s definitions. "
-                "Revoking it disables access immediately. The token lets a local "
-                "program create, replace and delete those definitions, so give it "
-                "only to tools you trust."
-            ).classes("text-sm")
+            selector = ui.select(apps, label=tr("common.application_b291be")).classes(
+                "w-full"
+            )
+            ui.label(tr("settings.issue_a_token_to_export_and_manage_7c91d0")).classes(
+                "text-sm"
+            )
             if not apps:
                 ui.label(
-                    "There are no applications yet. Create a sheet, form or report "
-                    "first."
+                    tr("settings.there_are_no_applications_yet_create_a_845175")
                 ).classes("text-sm text-gray-500")
 
             def manage(revoke=False):
                 app_id = selector.value
                 if app_id is None:
-                    ui.notify("Choose an application.")
+                    ui.notify(tr("settings.choose_an_application_127a78"))
                     return
                 if revoke:
                     state.secrets.delete_secret(token_key(app_id))
-                    ui.notify("Token revoked.")
+                    ui.notify(tr("settings.token_revoked_868e4b"))
                     return
                 token = issue_token(app_id)
                 with ui.dialog().props("persistent") as dialog, ui.card():
-                    ui.label("Copy this token now. Issuing another replaces it.")
-                    ui.label(f"Application ID: {app_id}")
-                    ui.input("Bearer token", value=token).props("readonly").classes(
-                        "w-96 max-w-full"
+                    ui.label(
+                        tr(
+                            "settings.copy_this_token_now_issuing_another_replaces_200885"
+                        )
                     )
-                    ui.button("Close", on_click=dialog.close)
+                    ui.label(tr("settings.application_id_app_id_7e651f", app_id=app_id))
+                    ui.input(tr("settings.bearer_token_ffa64b"), value=token).props(
+                        "readonly"
+                    ).classes("w-96 max-w-full")
+                    ui.button(tr("analysis_view.close_bbfa77"), on_click=dialog.close)
                 dialog.open()
 
             with ui.row():
-                ui.button("Issue or rotate token", on_click=lambda: manage())
-                ui.button("Revoke token", on_click=lambda: manage(True)).props("flat")
+                ui.button(
+                    tr("settings.issue_or_rotate_token_732843"),
+                    on_click=lambda: manage(),
+                )
+                ui.button(
+                    tr("settings.revoke_token_9b8466"), on_click=lambda: manage(True)
+                ).props("flat")
         # --- AI ------------------------------------------------------------
         with ui.card().classes("w-full max-w-3xl gap-2"):
-            ui.label("AI assistant").classes("text-lg font-semibold")
-            ui.label(
-                "Off by default. When using the AI, the schema (table/column names) and "
-                "requests are sent to the chosen cloud provider (per-token cost is on you)."
-            ).classes("text-xs text-amber-700")
+            ui.label(tr("settings.ai_assistant_fc7ba3")).classes(
+                "text-lg font-semibold"
+            )
+            ui.label(tr("settings.off_by_default_when_using_the_ai_9a61c9")).classes(
+                "text-xs text-amber-700"
+            )
             cfg = get_ai_config()
-            enabled = ui.switch("Enable AI", value=cfg.enabled)
+            enabled = ui.switch(tr("settings.enable_ai_ab9d30"), value=cfg.enabled)
             provider = ui.select(
-                PROVIDER_LABELS, label="Provider", value=cfg.provider
+                PROVIDER_LABELS, label=tr("ui.provider_7ceee3"), value=cfg.provider
             ).classes("w-full")
             model = ui.input(
-                "Model", value=cfg.model or DEFAULT_MODELS.get(cfg.provider, "")
+                tr("ui.model_68c2cc"),
+                value=cfg.model or DEFAULT_MODELS.get(cfg.provider, ""),
             ).classes("w-full")
 
             key_status = ui.label("").classes("text-sm")
-            new_key = ui.input("New API key (replaces)", password=True).classes(
-                "w-full"
-            )
+            new_key = ui.input(
+                tr("settings.new_api_key_replaces_9b2f74"), password=True
+            ).classes("w-full")
 
             def _refresh_status() -> None:
                 present = has_api_key(state.secrets, provider.value)
-                key_status.set_text(f"API key: {'set' if present else 'not set'}")
+                key_status.set_text(
+                    tr(
+                        "settings.api_key_set_if_present_else_not_33d20c",
+                        set_if_present_else_not_set="set" if present else "not set",
+                    )
+                )
                 key_status.classes(
                     replace="text-sm "
                     + ("text-green-600" if present else "text-gray-500")
@@ -148,76 +180,81 @@ def settings_page() -> None:
                     save_api_key(state.secrets, provider.value, new_key.value)
                     new_key.value = ""
                 _refresh_status()
-                ui.notify("AI settings saved.", type="positive")
+                ui.notify(tr("ui.ai_settings_saved_5c3128"), type="positive")
 
             def delete_key() -> None:
                 delete_api_key(state.secrets, provider.value)
                 _refresh_status()
-                ui.notify("API key deleted.", type="info")
+                ui.notify(tr("settings.api_key_deleted_6061eb"), type="info")
 
             async def test_key() -> None:
                 key = new_key.value or get_api_key(state.secrets, provider.value)
                 if not key:
-                    ui.notify("No API key to test.", type="warning")
+                    ui.notify(tr("settings.no_api_key_to_test_37268c"), type="warning")
                     return
-                ui.notify("Contacting the provider…", type="info")
+                ui.notify(tr("settings.contacting_the_provider_8f3796"), type="info")
                 # A real request to the provider: run it off the UI thread.
                 ok = await run.io_bound(test_provider, provider.value, key, model.value)
                 ui.notify(
-                    "Test succeeded."
-                    if ok
-                    else "Test failed. Check the key, the model name and the network.",
+                    tr("settings.2f4c1a5f30e5") if ok else tr("settings.0d628264d9f7"),
                     type="positive" if ok else "negative",
                 )
 
             with ui.row().classes("gap-2"):
-                ui.button("Save AI", on_click=save_ai).props("color=primary")
-                ui.button("Test", on_click=test_key).props("outline")
-                ui.button("Delete key", on_click=delete_key).props(
+                ui.button(tr("settings.save_ai_28a600"), on_click=save_ai).props(
+                    "color=primary"
+                )
+                ui.button(tr("webhooks_ui.test_640ab2"), on_click=test_key).props(
+                    "outline"
+                )
+                ui.button(tr("settings.delete_key_999306"), on_click=delete_key).props(
                     "flat color=negative"
                 )
 
         # --- Identity / RLS ------------------------------------------------
         with ui.card().classes("w-full max-w-3xl gap-2").props('id="identity"'):
-            ui.label("Identity / Row-Level Security").classes("text-lg font-semibold")
+            ui.label(tr("forms.identity_row_level_security_7c31ff")).classes(
+                "text-lg font-semibold"
+            )
             ui.label(
-                "Email passed to PostgreSQL as app.current_user_email for sheets and "
-                "forms with row-level security, and used to list your private saved "
-                "views. While it is empty, RLS-enabled definitions do not open."
+                tr("settings.email_passed_to_postgresql_as_app_current_5210b0")
             ).classes("text-xs text-gray-500")
             ui.label(RLS_ROLE_NOTE).classes("text-xs text-amber-700")
-            email = ui.input("Current identity (email)", value=get_identity()).classes(
-                "w-full"
-            )
+            email = ui.input(
+                tr("settings.current_identity_email_916d7f"), value=get_identity()
+            ).classes("w-full")
 
             def save_identity() -> None:
                 set_identity(email.value or "")
                 ui.notify(
-                    "Identity updated. Reopen any RLS sheet or form that is "
-                    "already open.",
+                    tr("settings.identity_updated_reopen_any_rls_sheet_or_c0a4de"),
                     type="positive",
                 )
 
-            ui.button("Save identity", on_click=save_identity).props("outline")
+            ui.button(
+                tr("settings.save_identity_b6a311"), on_click=save_identity
+            ).props("outline")
 
         # --- General -------------------------------------------------------
         with ui.card().classes("w-full max-w-3xl gap-2"):
-            ui.label("General").classes("text-lg font-semibold")
+            ui.label(tr("settings.general_9239ee")).classes("text-lg font-semibold")
             mode = ui.select(
-                {"desktop": "Desktop (native)", "web": "Web (127.0.0.1)"},
-                label="Preferred startup mode",
+                {
+                    "desktop": tr("settings.desktop_native_80f1ca"),
+                    "web": tr("settings.web_127_0_0_1_223f71"),
+                },
+                label=tr("settings.preferred_startup_mode_183c7b"),
                 value=get_startup_mode(),
             ).classes("w-full")
 
             def save_mode() -> None:
                 set_startup_mode(mode.value)
-                ui.notify("Preference saved.", type="positive")
+                ui.notify(tr("settings.preference_saved_d6ceea"), type="positive")
 
-            ui.button("Save", on_click=save_mode).props("outline")
-            ui.label(f"User data folder: {data_dir()}").classes("text-xs text-gray-500")
+            ui.button(tr("common.save"), on_click=save_mode).props("outline")
             ui.label(
-                "Holds the metadata store, attachments, snapshots, the log of the "
-                "desktop app and, when the system keychain is unavailable, the "
-                "encrypted secrets vault. Attachments and snapshots are ordinary "
-                "files and are not encrypted."
+                tr("settings.user_data_folder_data_dir_1b1d5a", data_dir=data_dir())
+            ).classes("text-xs text-gray-500")
+            ui.label(
+                tr("settings.holds_the_metadata_store_attachments_snapshots_the_0ed21b")
             ).classes("text-xs text-gray-500")

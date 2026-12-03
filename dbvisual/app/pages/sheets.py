@@ -8,6 +8,8 @@ in a single transaction via the core CRUD helpers.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 from typing import Any
 
 from nicegui import background_tasks, ui
@@ -49,11 +51,13 @@ from dbvisual.meta.attachments import AttachmentStore
 def _create_dialog(on_saved) -> None:
     """Open the query-builder dialog to create a new sheet."""
     with ui.dialog() as dialog, ui.card().classes("w-[620px] max-w-full gap-3"):
-        ui.label("New sheet").classes("text-lg font-semibold")
-        name = ui.input("Sheet name").classes("w-full")
+        ui.label(tr("sheets.new_sheet_167f0d")).classes("text-lg font-semibold")
+        name = ui.input(tr("sheets.sheet_name_e31cfb")).classes("w-full")
         app_select, new_app = application_inputs()
 
-        rls_box = ui.checkbox("Row-level security (PostgreSQL only)").classes("w-full")
+        rls_box = ui.checkbox(
+            tr("forms.row_level_security_postgresql_only_770bc4")
+        ).classes("w-full")
         rls_note = ui.label(RLS_ROLE_NOTE).classes("text-xs text-amber-700")
 
         def on_connection(conn: dict[str, Any] | None) -> None:
@@ -87,8 +91,8 @@ def _create_dialog(on_saved) -> None:
             on_saved()
 
         with ui.row().classes("w-full justify-end gap-2"):
-            ui.button("Cancel", on_click=dialog.close).props("flat")
-            ui.button("Save", on_click=save).props("color=primary")
+            ui.button(tr("common.cancel"), on_click=dialog.close).props("flat")
+            ui.button(tr("common.save"), on_click=save).props("color=primary")
 
     dialog.open()
 
@@ -98,11 +102,13 @@ def sheets_page() -> None:
     """List saved sheets with create / open / rename / delete actions."""
     with frame(active="/sheets"):
         with ui.row().classes("w-full items-center justify-between"):
-            ui.label("Sheets").classes("text-2xl font-bold")
+            ui.label(tr("sheets.sheets_3a97f9")).classes("text-2xl font-bold")
             ui.button(
-                "New sheet", icon="add", on_click=lambda: _create_dialog(refresh)
+                tr("sheets.new_sheet_167f0d"),
+                icon="add",
+                on_click=lambda: _create_dialog(refresh),
             ).props("color=primary")
-        refresh = definition_list("sheet", "No saved sheets.")
+        refresh = definition_list("sheet", tr("sheets.no_saved_sheets_790e68"))
 
 
 @ui.page("/sheets/{definition_id}")
@@ -132,16 +138,20 @@ async def sheet_editor(
                     "queryspec_json": model.to_json(),
                 }
             except Exception as exc:
-                ui.label(f"Unable to view table: {exc}").classes("text-negative")
+                ui.label(tr("sheets.unable_to_view_table_exc_278338", exc=exc)).classes(
+                    "text-negative"
+                )
                 return
         if definition is None or definition["kind"] != "sheet":
-            ui.label("Sheet not found.").classes("text-red-600")
+            ui.label(tr("sheets.sheet_not_found_8d83a3")).classes("text-red-600")
             return
 
         sheet_spec = SheetSpec.from_json(definition["queryspec_json"])
         conn = state.store.get_connection(sheet_spec.connection_id)
         if conn is None:
-            ui.label("The sheet's connection is not available.").classes("text-red-600")
+            ui.label(
+                tr("sheets.the_sheet_s_connection_is_not_available_042f1a")
+            ).classes("text-red-600")
             return
 
         try:
@@ -152,8 +162,12 @@ async def sheet_editor(
             engine = engine.execution_options(dbvisual_definition_id=definition_id)
             view = build_view(sheet_spec.spec, metadata)
         except Exception as exc:
-            ui.label(f"Unable to open the sheet: {exc}").classes("text-red-600")
-            ui.link("Identity / Row-Level Security", "/settings#identity")
+            ui.label(tr("sheets.unable_to_open_the_sheet_exc_4ba140", exc=exc)).classes(
+                "text-red-600"
+            )
+            ui.link(
+                tr("forms.identity_row_level_security_7c31ff"), "/settings#identity"
+            )
             return
 
         def has_changes() -> bool:
@@ -164,7 +178,7 @@ async def sheet_editor(
             if not identity_changed(conn, sheet_spec.rls, identity):
                 return False
             ui.notify(
-                "The local identity changed. Reopen this sheet to continue.",
+                tr("sheets.the_local_identity_changed_reopen_this_sheet_51e447"),
                 type="warning",
             )
             return True
@@ -173,20 +187,26 @@ async def sheet_editor(
             editor_title(
                 definition["name"],
                 f"/schema?connection_id={connection_id}" if temporary else "/sheets",
-                "Database" if temporary else "Sheets",
+                tr("change_review.database_61074f")
+                if temporary
+                else tr("sheets.sheets_3a97f9"),
             )
             if temporary and not view.pk_fields:
-                ui.label("Read-only: this table has no primary key.").classes("text-sm")
+                ui.label(
+                    tr("sheets.read_only_this_table_has_no_primary_d026d9")
+                ).classes("text-sm")
             with ui.row().classes("gap-2"):
-                save_btn = ui.button("Save", icon="save").props("color=primary")
+                save_btn = ui.button(tr("common.save"), icon="save").props(
+                    "color=primary"
+                )
                 host = AnalysisHost(definition, None)
                 host.button()
-                with ui.dropdown_button("More", icon="more_horiz").props(
+                with ui.dropdown_button(tr("grid.more"), icon="more_horiz").props(
                     "flat"
                 ) as more:
                     with ui.column().classes("gap-0"):
                         ui.button(
-                            "Views",
+                            tr("reports.views_24be61"),
                             icon="bookmark",
                             on_click=lambda: open_views_dialog(
                                 definition["id"],
@@ -195,7 +215,7 @@ async def sheet_editor(
                             ),
                         ).props("flat").set_visibility(not temporary)
                         ui.button(
-                            "Webhook",
+                            tr("webhooks_ui.webhook_3ac282"),
                             icon="webhook",
                             on_click=lambda: open_webhooks_dialog(
                                 definition["id"], sheet_spec.spec.main_table
@@ -207,9 +227,13 @@ async def sheet_editor(
                                 edit_definition_json(definition, ui.navigate.reload)
 
                         ui.button(
-                            "Definition", icon="data_object", on_click=open_definition
+                            tr("forms.definition_bf1be2"),
+                            icon="data_object",
+                            on_click=open_definition,
                         ).props("flat").tooltip(
-                            "Validation rules, formulas, totals and attachment columns"
+                            tr(
+                                "sheets.validation_rules_formulas_totals_and_attachment_columns_a69a47"
+                            )
                         ).set_visibility(not temporary)
 
                 more.set_visibility(not temporary)
@@ -276,7 +300,7 @@ async def sheet_editor(
                 return
             if grid.has_errors():
                 ui.notify(
-                    "Fix the validation errors before saving.",
+                    tr("sheets.fix_the_validation_errors_before_saving_36fdcc"),
                     type="negative",
                 )
                 return
@@ -292,10 +316,13 @@ async def sheet_editor(
                     update_originals=originals,
                 )
             except ValueError as exc:
-                ui.notify(f"A date or time cell is not valid: {exc}", type="negative")
+                ui.notify(
+                    tr("sheets.a_date_or_time_cell_is_not_50ccd7", exc=exc),
+                    type="negative",
+                )
                 return
             if not ops:
-                ui.notify("No changes to save.", type="info")
+                ui.notify(tr("change_review.no_changes_to_save_cfe5b8"), type="info")
                 return
             try:
                 outcome = await review_changes(
@@ -310,7 +337,7 @@ async def sheet_editor(
                     ),
                 )
             except Exception as exc:
-                ui.notify(f"Save failed: {exc}", type="negative")
+                ui.notify(tr("forms.save_failed_exc_17ffd9", exc=exc), type="negative")
                 return
             if outcome == "cancelled":
                 return
@@ -318,6 +345,6 @@ async def sheet_editor(
             # database holds, including versions the user chose to keep.
             await pager.refresh()
             if outcome == "saved":
-                ui.notify("Changes saved.", type="positive")
+                ui.notify(tr("forms.changes_saved_5ffbaf"), type="positive")
 
         save_btn.on_click(save)

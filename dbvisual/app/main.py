@@ -7,6 +7,8 @@ either desktop (native window) or web (127.0.0.1) mode.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import importlib.util
 import sys
 from ipaddress import ip_address
@@ -81,10 +83,16 @@ def run(
     * ``web``     -> browser UI bound to ``host`` (default 127.0.0.1 only).
     """
     if host != "localhost" and not ip_address(host).is_loopback:
-        raise ValueError("DBVisual requires a loopback address.")
+        raise ValueError(tr("main.dbvisual_requires_a_loopback_address_6eeaaa"))
     if mode == "desktop" and importlib.util.find_spec("webview") is None:
-        print("pywebview is not installed; starting DBVisual in web mode.", file=sys.stderr)
+        print(
+            "pywebview is not installed; starting DBVisual in web mode.",
+            file=sys.stderr,
+        )
         mode = "web"
+    from dbvisual.app.localization import configure
+
+    configure(mode)
     bootstrap()
     from starlette.middleware.trustedhost import TrustedHostMiddleware
 

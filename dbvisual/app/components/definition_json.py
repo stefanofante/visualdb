@@ -8,6 +8,8 @@ report parameters) is edited here, with the same checks as the REST API.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import json
 from collections.abc import Callable
 from typing import Any
@@ -25,18 +27,24 @@ def edit_definition_json(
     store = get_state().store
     current = store.get_definition(definition["id"])
     if current is None:
-        ui.notify("This definition no longer exists.", type="warning")
+        ui.notify(
+            tr("definition_json.this_definition_no_longer_exists_31fbce"),
+            type="warning",
+        )
         return
     kind = KIND_LABELS.get(current["kind"], current["kind"])
     pretty = json.dumps(json.loads(current["queryspec_json"]), indent=2)
 
     with ui.dialog() as dialog, ui.card().classes("w-[820px] max-w-full gap-3"):
-        ui.label(f"Definition of {kind} “{current['name']}”").classes(
-            "text-lg font-semibold"
-        )
         ui.label(
-            "Advanced settings are edited as JSON and checked before saving. "
-            "The field reference is in Help → Definition reference."
+            tr(
+                "definition_json.definition_of_kind_current_name_5cfde0",
+                kind=kind,
+                current_name=current["name"],
+            )
+        ).classes("text-lg font-semibold")
+        ui.label(
+            tr("definition_json.advanced_settings_are_edited_as_json_and_06cd76")
         ).classes("text-sm text-gray-600")
         editor = (
             ui.textarea(value=pretty)
@@ -49,10 +57,14 @@ def edit_definition_json(
             try:
                 data = json.loads(editor.value or "")
             except ValueError as exc:
-                problem.set_text(f"This is not valid JSON: {exc}")
+                problem.set_text(
+                    tr("definition_json.this_is_not_valid_json_exc_983424", exc=exc)
+                )
                 return
             if not isinstance(data, dict):
-                problem.set_text("The specification must be a JSON object.")
+                problem.set_text(
+                    tr("definition_json.the_specification_must_be_a_json_object_4eae00")
+                )
                 return
             try:
                 spec_json = validated_json(current["kind"], data, store)
@@ -63,15 +75,18 @@ def edit_definition_json(
                 current["id"], current["queryspec_json"], spec_json
             ):
                 problem.set_text(
-                    "The definition was changed elsewhere. Close this dialog and "
-                    "open it again to see the current version."
+                    tr(
+                        "definition_json.the_definition_was_changed_elsewhere_close_this_4d1262"
+                    )
                 )
                 return
             dialog.close()
-            ui.notify("Definition saved.", type="positive")
+            ui.notify(tr("definition_json.definition_saved_5f727f"), type="positive")
             on_saved()
 
         with ui.row().classes("w-full justify-end gap-2"):
-            ui.button("Cancel", on_click=dialog.close).props("flat")
-            ui.button("Check and save", on_click=save).props("color=primary")
+            ui.button(tr("common.cancel"), on_click=dialog.close).props("flat")
+            ui.button(tr("definition_json.check_and_save_21ec34"), on_click=save).props(
+                "color=primary"
+            )
     dialog.open()

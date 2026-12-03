@@ -16,6 +16,8 @@ Delivery model
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import json
 import logging
 import queue
@@ -102,7 +104,7 @@ def check_webhook_url(url: str) -> None:
     """
     parts = urlsplit(url.strip())
     if parts.scheme not in {"http", "https"} or not parts.netloc:
-        raise ValueError("A webhook URL must start with http:// or https://.")
+        raise ValueError(tr("webhooks.a_webhook_url_must_start_with_http_32e09d"))
 
 
 def http_post(url: str, body: str, timeout: float = 10.0) -> None:
@@ -126,11 +128,11 @@ def send_test(url: str, body: str, poster: Poster = http_post) -> str | None:
     except ValueError as exc:
         return str(exc)
     except urllib.error.HTTPError as exc:
-        return f"The endpoint answered HTTP {exc.code}."
+        return tr("webhooks.032d762be569", exc_code=exc.code)
     except (urllib.error.URLError, TimeoutError, OSError):
-        return "The endpoint could not be reached."
+        return tr("webhooks.d4aed8a14136")
     except Exception as exc:
-        return f"The request failed ({type(exc).__name__})."
+        return tr("webhooks.38fc567860dc", type_exc___name=type(exc).__name__)
     return None
 
 

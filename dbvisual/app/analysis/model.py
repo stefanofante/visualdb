@@ -22,6 +22,8 @@ Versioning
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import secrets
 from typing import Any, Literal
 
@@ -213,7 +215,9 @@ class Statistics(BaseModel):
     @model_validator(mode="after")
     def _percentiles_are_fractions(self) -> Statistics:
         if any(not 0 <= p <= 1 for p in self.percentiles):
-            raise ValueError("Percentiles are fractions between 0 and 1.")
+            raise ValueError(
+                tr("model.percentiles_are_fractions_between_0_and_1_2e0332")
+            )
         return self
 
 
@@ -234,7 +238,7 @@ class Sensitivity(BaseModel):
     @model_validator(mode="after")
     def _bounds_ordered(self) -> Sensitivity:
         if not self.lower < self.upper:
-            raise ValueError("The lower bound must be below the upper bound.")
+            raise ValueError(tr("model.the_lower_bound_must_be_below_the_d81b47"))
         return self
 
 
@@ -292,24 +296,42 @@ def check_analyses(
     seen_names: set[str] = set()
     for analysis in analyses:
         if analysis.id in seen_ids:
-            raise AnalysisProblem(f"Two analyses share the id {analysis.id!r}.")
+            raise AnalysisProblem(
+                tr(
+                    "model.two_analyses_share_the_id_analysis_id_989a0a",
+                    analysis_id=analysis.id,
+                )
+            )
         seen_ids.add(analysis.id)
         if not analysis.editable:
             continue
         where = f"Analysis {analysis.name!r}"
         if analysis.name in seen_names:
-            raise AnalysisProblem(f"Two analyses are named {analysis.name!r}.")
+            raise AnalysisProblem(
+                tr(
+                    "model.two_analyses_are_named_analysis_name_r_1275bf",
+                    analysis_name=analysis.name,
+                )
+            )
         seen_names.add(analysis.name)
 
         names = [f.name for f in analysis.formulas]
         ids = [f.id for f in analysis.formulas]
         if len(set(names)) != len(names) or len(set(ids)) != len(ids):
-            raise AnalysisProblem(f"{where}: calculated columns need unique names.")
+            raise AnalysisProblem(
+                tr(
+                    "model.where_calculated_columns_need_unique_names_7bcafb",
+                    where=where,
+                )
+            )
         shadowed = sorted(set(names) & set(source_fields or []))
         if shadowed:
             raise AnalysisProblem(
-                f"{where}: a calculated column cannot reuse the name of a query "
-                f"field ({', '.join(shadowed)})."
+                tr(
+                    "model.where_a_calculated_column_cannot_reuse_the_296506",
+                    where=where,
+                    join_shadowed=", ".join(shadowed),
+                )
             )
         try:
             evaluation_order(analysis.formulas, source_fields)
@@ -322,7 +344,12 @@ def check_analyses(
             known = source_fields if ref.kind == "source" else ids
             if known is not None and ref.ref not in known:
                 raise AnalysisProblem(
-                    f"{where}: {what} refers to the unknown field {ref.ref!r}."
+                    tr(
+                        "model.where_what_refers_to_the_unknown_field_e6d8e7",
+                        where=where,
+                        what=what,
+                        ref_ref=ref.ref,
+                    )
                 )
 
         chart = analysis.chart
@@ -330,9 +357,13 @@ def check_analyses(
         resolve(chart.split_by, "the series split")
         series_ids = [s.id for s in chart.series]
         if len(set(series_ids)) != len(series_ids):
-            raise AnalysisProblem(f"{where}: series need unique ids.")
+            raise AnalysisProblem(
+                tr("model.where_series_need_unique_ids_695b53", where=where)
+            )
         if chart.pie_series is not None and chart.pie_series not in series_ids:
-            raise AnalysisProblem(f"{where}: the pie refers to an unknown series.")
+            raise AnalysisProblem(
+                tr("model.where_the_pie_refers_to_an_unknown_3c9736", where=where)
+            )
         for series in chart.series:
             resolve(series.y, "a series")
             for part in ("minus", "plus", "lower", "upper"):
@@ -345,6 +376,9 @@ def check_analyses(
         if analysis.sensitivity is not None:
             if analysis.sensitivity.formula_id not in ids:
                 raise AnalysisProblem(
-                    f"{where}: the sensitivity refers to an unknown calculated column."
+                    tr(
+                        "model.where_the_sensitivity_refers_to_an_unknown_93a6f4",
+                        where=where,
+                    )
                 )
             resolve(analysis.sensitivity.input, "the varied input")

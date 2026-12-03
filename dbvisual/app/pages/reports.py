@@ -14,6 +14,10 @@ What an export contains
 
 from __future__ import annotations
 
+from dbvisual.i18n import join_text
+
+from dbvisual.i18n import t as tr
+
 from datetime import datetime
 from typing import Any
 
@@ -55,11 +59,14 @@ from dbvisual.core.rowstream import Cancelled, CancelToken
 def _create_dialog(on_saved) -> None:
     """Create a report from the query builder or a read-only custom SQL string."""
     with ui.dialog() as dialog, ui.card().classes("w-[640px] max-w-full gap-3"):
-        ui.label("New report").classes("text-lg font-semibold")
-        name = ui.input("Report name").classes("w-full")
+        ui.label(tr("reports.new_report_0470de")).classes("text-lg font-semibold")
+        name = ui.input(tr("reports.report_name_1f3f3d")).classes("w-full")
         app_select, new_app = application_inputs()
         source = ui.toggle(
-            {"builder": "Query builder", "custom": "Custom SQL (read-only)"},
+            {
+                "builder": tr("reports.query_builder_e5f186"),
+                "custom": tr("reports.custom_sql_read_only_1e0e25"),
+            },
             value="builder",
         )
         result = ui.label("").props('role="status"').classes("text-sm text-red-700")
@@ -67,21 +74,27 @@ def _create_dialog(on_saved) -> None:
 
         with ui.column().classes("w-full gap-2") as custom_box:
             custom_sql = ui.textarea(
-                placeholder="SELECT ... (read-only, bind with :param)"
+                placeholder=tr("reports.select_read_only_bind_with_param_ae70d4")
             ).classes("w-full")
 
             def _open_ai() -> None:
                 if picker.connection_id is None:
-                    ui.notify("Choose a connection first.", type="warning")
+                    ui.notify(
+                        tr("reports.choose_a_connection_first_888f0c"), type="warning"
+                    )
                     return
                 ai_generate_dialog(picker.connection_id, custom_sql.set_value)
 
             with ui.row().classes("gap-2"):
                 ui.button(
-                    "Generate with AI", icon="auto_awesome", on_click=_open_ai
+                    tr("reports.generate_with_ai_d517b5"),
+                    icon="auto_awesome",
+                    on_click=_open_ai,
                 ).props("outline size=sm")
                 ui.button(
-                    "AI settings", icon="settings", on_click=ai_settings_dialog
+                    tr("reports.ai_settings_6dcf51"),
+                    icon="settings",
+                    on_click=ai_settings_dialog,
                 ).props("flat size=sm")
         result.move()  # keep the message below every input
 
@@ -94,7 +107,7 @@ def _create_dialog(on_saved) -> None:
 
         def save() -> None:
             if picker.connection_id is None:
-                result.set_text("Choose a connection.")
+                result.set_text(tr("reports.choose_a_connection_1317e5"))
                 return
             if source.value == "custom":
                 report = ReportSpec(
@@ -123,8 +136,8 @@ def _create_dialog(on_saved) -> None:
             on_saved()
 
         with ui.row().classes("w-full justify-end gap-2"):
-            ui.button("Cancel", on_click=dialog.close).props("flat")
-            ui.button("Save", on_click=save).props("color=primary")
+            ui.button(tr("common.cancel"), on_click=dialog.close).props("flat")
+            ui.button(tr("common.save"), on_click=save).props("color=primary")
     dialog.open()
 
 
@@ -133,11 +146,13 @@ def reports_page() -> None:
     """List saved reports with create / open / rename / delete actions."""
     with frame(active="/reports"):
         with ui.row().classes("w-full items-center justify-between"):
-            ui.label("Reports").classes("text-2xl font-bold")
+            ui.label(tr("reports.reports_88bc3f")).classes("text-2xl font-bold")
             ui.button(
-                "New report", icon="add", on_click=lambda: _create_dialog(refresh)
+                tr("reports.new_report_0470de"),
+                icon="add",
+                on_click=lambda: _create_dialog(refresh),
             ).props("color=primary")
-        refresh = definition_list("report", "No saved reports.")
+        refresh = definition_list("report", tr("reports.no_saved_reports_b3d008"))
 
 
 @ui.page("/reports/{definition_id}")
@@ -148,21 +163,25 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
     with frame(active="/reports"):
         definition = state.store.get_definition(definition_id)
         if definition is None or definition["kind"] != "report":
-            ui.label("Report not found.").classes("text-red-600")
+            ui.label(tr("reports.report_not_found_2d125e")).classes("text-red-600")
             return
         report = ReportSpec.from_json(definition["queryspec_json"])
         conn = state.store.get_connection(report.connection_id)
         if conn is None:
-            ui.label("Connection not available.").classes("text-red-600")
+            ui.label(tr("forms.connection_not_available_4af052")).classes(
+                "text-red-600"
+            )
             return
 
         try:
             engine, metadata = resolve_saved_engine(conn, state.secrets)
         except Exception as exc:
-            ui.label(f"Unable to open the report: {exc}").classes("text-red-600")
+            ui.label(
+                tr("reports.unable_to_open_the_report_exc_d5e01e", exc=exc)
+            ).classes("text-red-600")
             return
 
-        editor_title(definition["name"], "/reports", "Reports")
+        editor_title(definition["name"], "/reports", tr("reports.reports_88bc3f"))
         # ``row_key`` is the hidden column carrying each row's position in
         # ``rows``; it is how rows read back from the browser are matched to the
         # server copies (which keep exact decimals and real dates).
@@ -184,7 +203,7 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
                     label = (p.label or p.name) + (" *" if p.required else "")
                     default = p.default
                     if isinstance(default, list):
-                        default = ", ".join(map(str, default))
+                        default = join_text(", ", map(str, default))
                     param_inputs[p.name] = ui.input(
                         label, value=None if default is None else str(default)
                     ).classes("w-48")
@@ -192,35 +211,52 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
         # ``debounce``: the grid and the analysis follow when typing pauses,
         # instead of redrawing a large result at every key.
         search = (
-            ui.input(placeholder="Search in the report...")
+            ui.input(placeholder=tr("reports.search_in_the_report_4ae927"))
             .props("dense clearable debounce=250")
             .classes("w-72")
         )
         with (
-            ui.expansion("Grouping and subtotals", icon="table_rows").classes("w-full"),
+            ui.expansion(
+                tr("reports.grouping_and_subtotals_bbc5b3"), icon="table_rows"
+            ).classes("w-full"),
             ui.row().classes("items-end gap-2 flex-wrap"),
         ):
-            group_sel = ui.select([], label="Group by (levels)", multiple=True).classes(
-                "w-64"
+            group_sel = ui.select(
+                {}, label=tr("reports.group_by_levels_08c8d5"), multiple=True
+            ).classes("w-64")
+            gval_sel = ui.select({}, label=tr("reports.subtotal_field_cc6b58")).classes(
+                "w-40"
             )
-            gval_sel = ui.select([], label="Subtotal field").classes("w-40")
             gagg_sel = ui.select(
-                ["sum", "avg", "count", "min", "max"], value="sum", label="Aggregate"
+                {
+                    "sum": tr("reports.sum_e9dff3"),
+                    "avg": tr("reports.avg_97e778"),
+                    "count": tr("reports.count_ee9f38"),
+                    "min": tr("reports.min_b6c935"),
+                    "max": tr("reports.max_070602"),
+                },
+                value="sum",
+                label=tr("reports.aggregate_6a8e81"),
             ).classes("w-32")
             gsort_sel = ui.select(
-                {"caption": "Caption", "total": "Subtotal"},
+                {
+                    "caption": tr("reports.caption_3428d9"),
+                    "total": tr("reports.subtotal_97f735"),
+                },
                 value="caption",
-                label="Sort groups by",
+                label=tr("reports.sort_groups_by_4edc30"),
             ).classes("w-40")
-            gdesc = ui.switch("Descending")
+            gdesc = ui.switch(tr("reports.descending_36377a"))
             ui.button(
-                "Apply grouping",
+                tr("reports.apply_grouping_6ce186"),
                 icon="playlist_add_check",
                 on_click=lambda: apply_grouping(),
             ).props("color=primary")
-            ui.button("Clear", icon="clear", on_click=lambda: clear_grouping()).props(
-                "flat"
-            )
+            ui.button(
+                tr("analysis_view.clear_719ea3"),
+                icon="clear",
+                on_click=lambda: clear_grouping(),
+            ).props("flat")
 
         status = ui.label("").props('role="status"').classes("text-sm text-gray-600")
         source = ReportSource(definition, engine, metadata, report)
@@ -246,7 +282,7 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
                 or state_holder.get("grouped")
             ):
                 ui.notify(
-                    "This record is no longer in the report result.", type="warning"
+                    tr("reports.this_record_is_no_longer_in_the_572ab8"), type="warning"
                 )
                 return
             field = json.dumps(state_holder["row_key"])
@@ -386,7 +422,11 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
             if not changed:
                 return
             status.set_text(
-                f"{len(committed.rows)} rows · updated {datetime.now():%H:%M:%S}"
+                tr(
+                    "reports.len_committed_rows_rows_updated_datetime_now_50e9f6",
+                    len_committed_rows=len(committed.rows),
+                    datetime_now=datetime.now(),
+                )
             )
             grid = state_holder["grid"]
             if same_shape and grid is not None and not state_holder["grouped"]:
@@ -418,13 +458,25 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
             for r in flat:
                 if keys["_group"] in r:
                     # Indent nested groups with em spaces.
-                    r[keys["_group"]] = ("\u2003" * int(r[keys["_level"]])) + r[keys["_group"]]
+                    r[keys["_group"]] = ("\u2003" * int(r[keys["_level"]])) + r[
+                        keys["_group"]
+                    ]
             flat = [_display_row(r) for r in flat]
             col_defs: list[dict[str, Any]] = [
-                {"headerName": "Group", "field": keys["_group"], "minWidth": 260}
+                {
+                    "headerName": tr("reports.group_171a06"),
+                    "field": keys["_group"],
+                    "minWidth": 260,
+                }
             ]
             col_defs += [{"field": f, "resizable": True} for f in detail_fields]
-            col_defs.append({"headerName": "Count", "field": keys["_count"], "maxWidth": 110})
+            col_defs.append(
+                {
+                    "headerName": tr("form_layout.count_66e129"),
+                    "field": keys["_count"],
+                    "maxWidth": 110,
+                }
+            )
             state_holder["grouped"] = True
             # The grouped display has no column filters, sort or selection.
             source.column_filters, source.sort, source.selected_keys = (
@@ -456,7 +508,7 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
 
         def apply_grouping() -> None:
             if not state_holder["rows"]:
-                ui.notify("Load the data first.", type="warning")
+                ui.notify(tr("reports.load_the_data_first_9d8612"), type="warning")
                 return
             render(_current_rows())
 
@@ -477,7 +529,7 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
             source.params, source.limit = values, limit
             token = CancelToken()
             state_holder["loading"] = token
-            status.set_text("Loading…")
+            status.set_text(tr("reports.loading_33ce41"))
             load_btn.disable()
             cancel_btn.set_visibility(True)
             try:
@@ -490,12 +542,14 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
                 )
             except Cancelled:
                 status.set_text(
-                    "Loading cancelled. The rows shown are the previous ones."
+                    tr("reports.loading_cancelled_the_rows_shown_are_the_07d2c1")
                 )
                 return
             except Exception as exc:
                 status.set_text("")
-                ui.notify(f"Query error: {exc}", type="negative")
+                ui.notify(
+                    tr("reports.query_error_exc_95a1a2", exc=exc), type="negative"
+                )
                 return
             finally:
                 state_holder["loading"] = None
@@ -508,13 +562,19 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
             state_holder["truncated"] = loaded.truncated
             if loaded.truncated:
                 status.set_text(
-                    f"Showing the first {len(loaded.rows):,} rows; the query returns "
-                    "more. Totals, charts and exports cover only the rows shown. "
-                    "Narrow the report with parameters, or raise the row limit."
+                    tr(
+                        "reports.showing_the_first_len_loaded_rows_rows_c70886",
+                        len_loaded_rows=len(loaded.rows),
+                    )
                 )
                 status.classes(replace="text-sm text-amber-700")
             else:
-                status.set_text(f"{len(loaded.rows)} rows loaded.")
+                status.set_text(
+                    tr(
+                        "reports.len_loaded_rows_rows_loaded_446a1e",
+                        len_loaded_rows=len(loaded.rows),
+                    )
+                )
                 status.classes(replace="text-sm text-gray-600")
             _refresh_group_fields(loaded.fields)
             render(_current_rows())
@@ -588,7 +648,7 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
             Returns ``None`` after telling the user why nothing can be exported.
             """
             if not state_holder["rows"]:
-                ui.notify("Load the data first.", type="warning")
+                ui.notify(tr("reports.load_the_data_first_9d8612"), type="warning")
                 return None
             grid = state_holder["grid"]
             if state_holder["grouped"] or grid is None:
@@ -597,7 +657,7 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
                 shown = await grid.get_client_data(timeout=10, method="filtered_sorted")
             except TimeoutError:
                 ui.notify(
-                    "The grid did not answer. Try the export again.", type="warning"
+                    tr("reports.the_grid_did_not_answer_try_the_21c2dd"), type="warning"
                 )
                 return None
             rows, key = state_holder["rows"], state_holder["row_key"]
@@ -622,8 +682,7 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
                 details.append(
                     (
                         "Row limit",
-                        "The query has more rows than the row limit; only the rows "
-                        "loaded are included.",
+                        tr("reports.c2d3063fbb86"),
                     )
                 )
             path = writer(
@@ -635,7 +694,12 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
             )
             ui.download(str(path))
             ui.notify(
-                f"Snapshot of {len(rows)} rows saved: {path.name}", type="positive"
+                tr(
+                    "reports.snapshot_of_len_rows_rows_saved_path_21295e",
+                    len_rows=len(rows),
+                    path_name=path.name,
+                ),
+                type="positive",
             )
 
         async def _export_csv() -> None:
@@ -655,56 +719,62 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
                 rows = flatten_group_rows(tree, fields)
                 keys = group_row_keys(fields)
                 text = spreadsheet_csv(
-                    ["Group", *fields, "Count"], [keys["_group"], *fields, keys["_count"]], rows
+                    ["Group", *fields, "Count"],
+                    [keys["_group"], *fields, keys["_count"]],
+                    rows,
                 )
             else:
                 text = spreadsheet_csv(fields, fields, rows)
             ui.download(text.encode("utf-8-sig"), "report.csv")
 
         with ui.row().classes("gap-2"):
-            load_btn = ui.button("Load data", icon="play_arrow", on_click=load).props(
-                "color=primary"
-            )
+            load_btn = ui.button(
+                tr("reports.load_data_3eecc5"), icon="play_arrow", on_click=load
+            ).props("color=primary")
             host.button()
             cancel_btn = ui.button(
-                "Cancel loading", icon="stop", on_click=cancel_load
+                tr("reports.cancel_loading_784067"), icon="stop", on_click=cancel_load
             ).props("outline color=negative")
             cancel_btn.set_visibility(False)
             limit_sel = (
                 ui.select(
                     {n: f"{n:,} rows" for n in REPORT_ROW_CHOICES},
                     value=DEFAULT_REPORT_ROWS,
-                    label="Row limit",
+                    label=tr("reports.row_limit_282007"),
                 )
                 .props("dense outlined")
                 .classes("w-36")
-                .tooltip("The report loads at most this many rows")
+                .tooltip(tr("reports.the_report_loads_at_most_this_many_b21dbb"))
             )
             ui.button(
-                "Views",
+                tr("reports.views_24be61"),
                 icon="bookmark",
                 on_click=lambda: open_views_dialog(
                     definition_id, _capture_view, _apply_view
                 ),
             ).props("outline")
-            ui.button("Export CSV", icon="download", on_click=_export_csv).props(
-                "outline"
-            ).tooltip("The rows shown, with text made safe for spreadsheets")
             ui.button(
-                "Snapshot HTML",
+                tr("reports.export_csv_5755f9"), icon="download", on_click=_export_csv
+            ).props("outline").tooltip(
+                tr("reports.the_rows_shown_with_text_made_safe_a8d691")
+            )
+            ui.button(
+                tr("reports.snapshot_html_46e36d"),
                 icon="html",
                 on_click=lambda: _snapshot("html"),
             ).props("outline")
             ui.button(
-                "Snapshot Excel",
+                tr("reports.snapshot_excel_bf7d67"),
                 icon="grid_on",
                 on_click=lambda: _snapshot("xlsx"),
             ).props("outline")
             ui.button(
-                "Definition",
+                tr("forms.definition_bf1be2"),
                 icon="data_object",
                 on_click=lambda: edit_definition_json(definition, ui.navigate.reload),
-            ).props("flat").tooltip("Query, parameters and their defaults")
+            ).props("flat").tooltip(
+                tr("reports.query_parameters_and_their_defaults_8a602d")
+            )
 
         # Load once the page is displayed, without delaying its first paint.
         ui.timer(0, load, once=True)

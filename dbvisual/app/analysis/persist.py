@@ -8,6 +8,8 @@ window. Only settings are written: no rows, nothing from the target database.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 from typing import Any
 
 from dbvisual.app.analysis.model import AnalysisSpec
@@ -24,7 +26,7 @@ def _rewrite(state: AppState, definition: dict[str, Any], change) -> str | None:
     """
     current = state.store.get_definition(definition["id"])
     if current is None:
-        return "This definition no longer exists."
+        return tr("definition_json.this_definition_no_longer_exists_31fbce")
     model = MODELS[current["kind"]].model_validate_json(current["queryspec_json"])
     model.analyses = change(list(model.analyses))
     try:
@@ -36,7 +38,7 @@ def _rewrite(state: AppState, definition: dict[str, Any], change) -> str | None:
     if not state.store.replace_definition_spec(
         current["id"], current["queryspec_json"], new_json
     ):
-        return "The definition was changed elsewhere. Try saving again."
+        return tr("persist.7b2c0efb29ae")
     definition["queryspec_json"] = new_json
     return None
 

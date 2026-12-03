@@ -84,3 +84,5 @@ jobs:
         run: python -m pytest -q
       - name: Check Python errors
         run: ruff check dbvisual --select E9,F
+      - name: Check offline translations
+        run: python scripts/check_translations.py

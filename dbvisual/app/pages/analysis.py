@@ -12,6 +12,8 @@ live link ended and how to reopen the saved analysis.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 from nicegui import ui
 
 from dbvisual.app.analysis.session import get_session
@@ -29,25 +31,26 @@ def analysis_page(session_id: str) -> None:
     session = get_session(session_id)
     with ui.column().classes("w-full p-3 gap-2"):
         if session is None or session.ended:
-            ui.label("This analysis is no longer live").classes("text-xl font-bold")
-            ui.label(
-                "Its sheet or report was closed, or DBVisual was restarted. Open the "
-                "sheet or report again and choose the saved analysis under Analyze."
-            )
-            return
-        if session.identity != get_identity():
-            ui.label("This analysis belongs to another identity").classes(
+            ui.label(tr("analysis.this_analysis_is_no_longer_live_e0edc9")).classes(
                 "text-xl font-bold"
             )
+            ui.label(tr("analysis.its_sheet_or_report_was_closed_or_b96c1b"))
+            return
+        if session.identity != get_identity():
             ui.label(
-                "The local identity changed after the analysis was opened. Reopen it "
-                "from its sheet or report."
+                tr("analysis.this_analysis_belongs_to_another_identity_df47ca")
+            ).classes("text-xl font-bold")
+            ui.label(
+                tr("analysis.the_local_identity_changed_after_the_analysis_50be95")
             )
             return
         source = session.source
         with ui.row().classes("w-full items-center gap-3"):
             ui.label(source.title).classes("text-xl font-bold")
-            ui.label(f"Live analysis of this {source.kind}").classes(
-                "text-sm text-gray-600"
-            )
+            ui.label(
+                tr(
+                    "analysis.live_analysis_of_this_source_kind_ab79c2",
+                    source_kind=source.kind,
+                )
+            ).classes("text-sm text-gray-600")
         AnalysisView(session, detached=True)

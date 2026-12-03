@@ -9,6 +9,8 @@ a :class:`SheetSpec` — a query-spec plus the id of the connection it runs on.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import json
 from dataclasses import dataclass, field
 from hashlib import sha256
@@ -224,7 +226,11 @@ def build_view(spec: QuerySpec, metadata: MetaData) -> SheetView:
     rows but never edited). Columns coming from related tables are read-only.
     """
     table = get_table(metadata, spec.main_table)
-    pk_cols = set() if table.info.get("read_only") else set(get_primary_key(metadata, spec.main_table))
+    pk_cols = (
+        set()
+        if table.info.get("read_only")
+        else set(get_primary_key(metadata, spec.main_table))
+    )
     assigned_keys = set()
     columns: list[SheetColumn] = []
     pk_fields: list[str] = []
@@ -238,7 +244,9 @@ def build_view(spec: QuerySpec, metadata: MetaData) -> SheetView:
                 header=col.alias or col.name,
                 table=col.table,
                 column=col.name,
-                editable=is_main and not is_pk and bool(pk_cols)
+                editable=is_main
+                and not is_pk
+                and bool(pk_cols)
                 and getattr(table.c.get(col.name), "computed", None) is None,
             )
         )
@@ -356,7 +364,9 @@ def build_operations(
         return main_values(view, table, row, inserting=inserting)
 
     if update_originals is not None and len(update_originals) != len(updates):
-        raise ValueError("Each updated row requires its original values.")
+        raise ValueError(
+            tr("sheet_service.each_updated_row_requires_its_original_values_00fbd5")
+        )
     ops: list[Operation] = []
     for row in deletes:
         ops.append(
