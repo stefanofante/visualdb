@@ -248,6 +248,7 @@ def calculation(group, ids, engine, metadata, input_table):
                     widget.on('keydown.enter', js_handler='e => e.target.blur()')
         else:
             editable = grid(data, columns, singleClickEdit=True, stopEditingWhenCellsLoseFocus=True)
+            editable.classes('ac-editable-grid')
             editable.on('cellValueChanged', lambda e: save_value(e.args.get('colId'), e.args['data']))
         with ui.row():
             ui.link(t('acustica.sheet'), f"/sheets/{ids['sheet', 'Sheet · ' + input_names[name]]}")
