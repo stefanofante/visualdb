@@ -256,5 +256,7 @@
   "acustica.field.lc_db": "lc (dB)",
   "acustica.sheet": "Tabellenblatt",
   "acustica.rw_mean": "Mittelwert der sechs Verfahren (dB)",
-  "acustica.changed": "Wert in einem anderen Fenster geändert."
+  "acustica.changed": "Wert in einem anderen Fenster geändert.",
+  "acustica.home": "Startseite",
+  "acustica.record": "Datensatz bearbeiten"
 }

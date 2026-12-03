@@ -256,5 +256,7 @@
   "acustica.field.lc_db": "Lc db",
   "acustica.sheet": "Vista Sheet",
   "acustica.rw_mean": "Media dei sei metodi (dB)",
-  "acustica.changed": "Dato modificato in un’altra finestra."
+  "acustica.changed": "Dato modificato in un’altra finestra.",
+  "acustica.home": "Schermata iniziale",
+  "acustica.record": "Modifica record"
 }
