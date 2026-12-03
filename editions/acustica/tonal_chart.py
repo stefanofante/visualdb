@@ -1,5 +1,6 @@
 """The five chart sheets of the tonal workbook, fed by the current spectrum."""
 from nicegui import ui
+from dbvisual.i18n import t
 
 from lingua_acustica import field
 from tonal_reference import FREQUENCIES, ISO_2003, ISO_PREVIOUS
@@ -41,7 +42,7 @@ def options(view, spectrum, results):
 
 
 def render(spectrum, results, selection):
-    choice = ui.select(list(VIEWS), value=selection['view'], label='Excel').classes('w-full')
+    choice = ui.select(list(VIEWS), value=selection['view'], label=t('acustica.chart_choice')).classes('w-full ac-chart-choice')
     chart = ui.echart(options(choice.value, spectrum, results)).classes('w-full').style('height: 390px')
     def switch(event):
         selection['view'] = event.value

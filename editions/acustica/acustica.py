@@ -1,9 +1,8 @@
 """DBVisual ACUSTICA, native desktop edition."""
 from __future__ import annotations
 from pathlib import Path
-import math
 import os
-import shutil
+from workbooks import BOOKS, groups_for, install_book, register_math
 import socket
 import sqlite3
 from platformdirs import user_data_path
@@ -34,12 +33,7 @@ def install_math():
     def sql_math(conn, _record):
         if not isinstance(conn,sqlite3.Connection):
             return
-        for name,arity in [('pow',2),('sqrt',1),('log10',1),('tanh',1),('floor',1)]:
-            def safe(*args, f=getattr(math,name)):
-                if None in args: return None
-                try: return f(*args)
-                except (ValueError,OverflowError): return None
-            conn.create_function(name,arity,safe,deterministic=True)
+        register_math(conn)
 
 def setup(profile):
     from filelock import FileLock
@@ -51,36 +45,38 @@ def setup(profile):
     from dbvisual.app.sheet_service import resolve_saved_engine, SheetSpec
     profile.mkdir(exist_ok=True,parents=True)
     state=init_state(profile/'catalogo.sqlite',use_keyring=False,data_dir=profile)
-    db=profile/'ACUSTICA.sqlite'
+    catalogue = {}
     with FileLock(str(profile/'catalogo.lock')):
-        if not db.exists():
-            temp=db.with_suffix('.tmp')
-            shutil.copyfile(HERE/'ACUSTICA.sqlite',temp)
-            temp.replace(db)
-        from previsione import aggiorna
-        aggiorna(db)
-        store=state.store
-        cid=next((x['id'] for x in store.list_connections() if x.get('database')==str(db)),None)
-        if cid is None: cid=store.create_connection('ACUSTICA','sqlite',database=str(db))
-        engine,meta=resolve_saved_engine(store.get_connection(cid),state.secrets,refresh=True)
-        app_id=store.get_or_create_application('ACUSTICA')
-        ids={(r['kind'],r['name']):r['id'] for r in store.list_definitions(app_id)}
-        for _, forms,reports in GROUPS:
-            for kind,items in [('form',forms),('report',reports),('sheet',forms)]:
-                for table,label in items:
-                    if kind == "sheet":
-                        label = "Sheet · " + label
-                    if (kind,label) in ids: continue
-                    if kind=='form':
-                        cols=list(meta.tables[table].columns.keys())
-                        model=FormSpec(connection_id=cid,spec=build_queryspec(meta,table,cols,[]),fields=[FieldConfig(field=c,label=c.replace('_',' ').capitalize(),width=6) for c in cols])
-                    elif kind == 'sheet':
-                        model = SheetSpec(connection_id=cid, spec=build_queryspec(meta,table,list(meta.tables[table].columns.keys()),[]))
-                    else:
-                        model=ReportSpec(connection_id=cid,source='custom',custom_sql='SELECT * FROM '+table)
-                    data=validated_json(kind,model.model_dump(mode='json'),store)
-                    ids[kind,label]=store.create_definition_in(app_id,kind,label,data)
-        return ids, engine, meta
+        legacy = profile/'ACUSTICA.sqlite'
+        if legacy.exists():
+            from previsione import aggiorna
+            aggiorna(legacy)
+        store = state.store
+        for book in BOOKS:
+            db = install_book(book, GROUPS, profile)
+            cid = next((x['id'] for x in store.list_connections() if x.get('database') == str(db)), None)
+            if cid is None:
+                cid = store.create_connection(db.stem, 'sqlite', database=str(db))
+            engine, meta = resolve_saved_engine(store.get_connection(cid), state.secrets, refresh=True)
+            app_id = store.get_or_create_application(book.source)
+            ids = {(r['kind'],r['name']):r['id'] for r in store.list_definitions(app_id)}
+            catalogue[book.key] = (book, ids, engine, meta)
+            for _, forms, reports in groups_for(book, GROUPS):
+                for kind,items in [('form',forms),('report',reports),('sheet',forms)]:
+                    for table,label in items:
+                        if kind == "sheet":
+                            label = "Sheet · " + label
+                        if (kind,label) in ids: continue
+                        if kind=='form':
+                            cols=list(meta.tables[table].columns.keys())
+                            model=FormSpec(connection_id=cid,spec=build_queryspec(meta,table,cols,[]),fields=[FieldConfig(field=c,label=c.replace('_',' ').capitalize(),width=6) for c in cols])
+                        elif kind == 'sheet':
+                            model = SheetSpec(connection_id=cid, spec=build_queryspec(meta,table,list(meta.tables[table].columns.keys()),[]))
+                        else:
+                            model=ReportSpec(connection_id=cid,source='custom',custom_sql='SELECT * FROM '+table)
+                        data=validated_json(kind,model.model_dump(mode='json'),store)
+                        ids[kind,label]=store.create_definition_in(app_id,kind,label,data)
+    return catalogue
 
 def run():
     from nicegui import ui,app
@@ -105,16 +101,18 @@ def run():
         raise RuntimeError("DBVisual ACUSTICA è già in esecuzione. Controllare la finestra nella barra delle applicazioni.")
     try:
         install_math()
-        ids, engine, metadata = setup(PROFILE)
+        catalogue = setup(PROFILE)
         from worksheet import worksheet
         from dbvisual.app.pages import forms as forms_page
-        form_routes = {ids['form', name]: (group, table) for group in GROUPS for table, name in group[1]}
+        form_routes = {ids['form', name]: (group, table, book, ids, engine, metadata)
+                       for book, ids, engine, metadata in catalogue.values()
+                       for group in groups_for(book, GROUPS) for table, name in group[1]}
         def open_acoustic_form(definition_id):
             entry = form_routes.get(definition_id)
             if entry is None:
                 return False
-            group, table = entry
-            worksheet(group, ids, engine, metadata, input_table=table)
+            group, table, book, ids, engine, metadata = entry
+            worksheet(group, ids, engine, metadata, book, input_table=table)
             return True
         forms_page.open_acoustic_form = open_acoustic_form
         @ui.page('/acustica')
@@ -124,31 +122,42 @@ def run():
                     async def check_native_window():
                         ready = await ui.run_javascript("Boolean(window.pywebview?.api) && document.title.includes('ACUSTICA')", timeout=10)
                         if ready:
-                            Path(os.environ["DBVISUAL_NATIVE_TEST"]).write_text(f"{len(ids)} {port}", encoding="ascii")
+                            Path(os.environ["DBVISUAL_NATIVE_TEST"]).write_text(f"{len(catalogue)} {port}", encoding="ascii")
                     ui.timer(1, check_native_window)
                 with ui.row().classes('items-center justify-between w-full'):
                     ui.label('DBVisual ACUSTICA').classes('text-2xl font-bold')
                     ui.button(traduci('Chiudi applicazione'),icon='power_settings_new',on_click=app.shutdown).props('flat')
                 ui.link(traduci("Istruzioni e riferimenti per la previsione edilizia"),"/modelli-edilizi")
                 with ui.grid().classes('w-full grid-cols-1 lg:grid-cols-2 gap-4'):
-                    for title, forms, _ in GROUPS:
-                        ui.link(traduci(title), '/acustica/' + forms[0][0]).classes('text-lg')
+                    for book in BOOKS:
+                        with ui.column().classes('gap-0'):
+                            ui.link(book.source, '/acustica/' + book.key).classes('text-lg')
+                            ui.label(traduci(GROUPS[book.group][0])).classes('text-sm')
         @ui.page('/acustica/{calculation}')
-        def calculation_page(calculation: str):
+        def calculation_page(calculation: str, section: str = ''):
             from fastapi import HTTPException
-            from worksheet import worksheet
-            group = next((g for g in GROUPS if g[1][0][0] == calculation), None)
-            if group is None:
+            legacy_routes = {group[1][0][0]: (book.key, group[1][0][0])
+                             for book in reversed(BOOKS) for group in groups_for(book, GROUPS)}
+            if calculation not in catalogue and calculation in legacy_routes:
+                calculation, section = legacy_routes[calculation]
+            if calculation not in catalogue:
                 raise HTTPException(404)
+            book, ids, engine, metadata = catalogue[calculation]
+            groups = groups_for(book, GROUPS)
+            group = next((g for g in groups if g[1][0][0] == section), groups[0])
             with frame():
-                worksheet(group, ids, engine, metadata)
+                with ui.row():
+                    for g in groups:
+                        if g != group:
+                            ui.link(traduci(g[0]), f'/acustica/{book.key}?section={g[1][0][0]}')
+                worksheet(group, ids, engine, metadata, book)
         @ui.page('/modelli-edilizi')
         def istruzioni():
             with frame():
                 ui.label(traduci("Istruzioni e riferimenti per la previsione edilizia")).classes("text-2xl font-bold")
                 for i in range(5):
                     ui.label(t(f"acustica.guide{i}_0")).classes("text-lg font-semibold")
-                    ui.label(t(f"acustica.guide{i}_1")).classes("max-w-3xl whitespace-pre-line")
+                    ui.markdown(str(t(f"acustica.guide{i}_1"))).classes("max-w-3xl whitespace-pre-line")
                 ui.markdown((HERE/"guida_modelli.md").read_text(encoding="utf-8").split("## Riferimenti del modello")[1])
         main.bootstrap=lambda: None
         main.TITLE='DBVisual ACUSTICA'

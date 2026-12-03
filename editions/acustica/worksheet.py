@@ -33,7 +33,14 @@ SCOPES = {
 }
 
 
-def worksheet(group, ids, engine, metadata, input_table=None):
+def worksheet(group, ids, engine, metadata, book, input_table=None):
+    from workbook_ui import workbook_tabs
+    ui.label(book.source).classes('text-xl font-semibold')
+    with workbook_tabs(engine, book):
+        calculation(group, ids, engine, metadata, input_table)
+
+
+def calculation(group, ids, engine, metadata, input_table):
     title, inputs, outputs = group
     first = inputs[0][0]
     input_names, output_names = dict(inputs), dict(outputs)
@@ -50,7 +57,7 @@ def worksheet(group, ids, engine, metadata, input_table=None):
             query = f'SELECT * FROM "{name}"' + (' WHERE ' + where if where else '')
             return [dict(row) for row in conn.execute(text(query), filters).mappings()]
 
-    ui.label(label(title)).classes('text-xl font-semibold')
+    ui.label(label(title)).classes('text-lg font-medium')
     case = occupancy = None
     if first in SCOPES:
         table, key, caption = SCOPES[first]
@@ -124,6 +131,19 @@ def worksheet(group, ids, engine, metadata, input_table=None):
     @ui.refreshable
     def results():
         name = result_select.value
+        from formule import connection, definitions, open_editor, format_statement
+        with connection(engine) as db:
+            expression = definitions(db).get(name)
+        if expression:
+            with ui.row().classes('items-center'):
+                ui.label(t('acustica.formulas')).classes('font-semibold')
+                ui.button(t('acustica.edit_formula'), icon='edit', on_click=lambda: open_editor(
+                    engine,name,{k: str(label(v)) for k,v in outputs},results.refresh
+                )).props('flat dense no-caps id="edit-acoustic-formula"')
+            ui.code(format_statement(expression), language='sql').classes('w-full').style('max-height: 9rem; overflow: auto')
+        else:
+            ui.label(t('acustica.stored_value'))
+
         data = selected_rows(name)
         summary = {}
         if first == 'geometria_barriera':

@@ -19,7 +19,7 @@ def verify_tonal_views(page):
     for name, count in (("Grafico2 2003", 12), ("Grafico2", 14), ("Grafico1 2003", 11),
                         ("Grafico1", 13), ("Gr.Ton.", 3)):
         if name != "Grafico2 2003":
-            page.get_by_label("Excel", exact=True).click()
+            page.locator(".ac-chart-choice").click()
             page.get_by_role("option", name=name, exact=True).click()
         page.wait_for_function(ready + f"{chart}.series.length === {count}")
     before = page.evaluate(chart + ".series[1].data[0]")
@@ -36,11 +36,20 @@ def verify_worksheets(port):
         browser = playwright.chromium.launch(channel="chrome")
         page = browser.new_page(viewport={"width": 1680, "height": 1000})
         base = f"http://127.0.0.1:{port}/acustica"
-        for route in ("strati", "sala", "spettro_tonale", "spettri_edilizia", "pr_caso",
-                      "misure_livelli", "rt_scenario", "geometria_barriera"):
+        for route in ("massa", "modi", "tonale", "parete-1", "p1", "facciata", "f", "solaio-3", "riverbero", "barriera"):
             page.goto(base)
             page.locator(f'a[href="/acustica/{route}"]').click()
             expect(page.locator('.ag-center-cols-container .ag-cell').first).to_be_visible()
+            expect(page.get_by_role('tab').nth(1)).to_be_visible()
+            if route == "massa":
+                page.get_by_role('tab').nth(1).click()
+                expect(page.locator('.ac-source-cell')).to_contain_text('=C4*B4')
+                page.locator('.ag-center-cols-container [col-id=D]:visible').filter(has_text='587.5').first.click()
+                expect(page.locator('.ac-source-cell')).to_contain_text('=C5*B5')
+                page.get_by_role('tab').first.click()
+                page.locator('#edit-acoustic-formula').click()
+                expect(page.locator('.cm-content')).to_contain_text('log10')
+                page.keyboard.press('Escape')
             sheet_link = page.locator('a[href^="/sheets/"]')
             expect(sheet_link).to_be_visible()
             expect(page.locator('.ac-results').first).to_be_visible()
@@ -52,11 +61,11 @@ def verify_worksheets(port):
             page.locator('#acustica-home').click()
             expect(page.locator(f'a[href="/acustica/{route}"]')).to_be_visible()
             page.locator(f'a[href="/acustica/{route}"]').click()
-            if route == "spettro_tonale":
+            if route == "tonale":
                 verify_tonal_views(page)
-            if route not in ("rt_scenario", "geometria_barriera"):
+            if route not in ("riverbero", "barriera"):
                 continue
-            rt = route == "rt_scenario"
+            rt = route == "riverbero"
             column = "area_m2" if rt else "altezza_barriera_m"
             result = "t60_s" if rt else "attenuazione_db"
             cell = page.locator(f'.ag-center-cols-container [col-id="{column}"]').first
@@ -109,9 +118,9 @@ with tempfile.TemporaryDirectory() as work, ExitStack() as stack:
         stack.callback(child.terminate)
     for _ in range(120):
         ready = marker.read_text().split() if marker.exists() else []
-        if len(ready) == 2 and ready[0] == "80":
+        if len(ready) == 2 and ready[0] == "10":
             verify_worksheets(int(ready[1]))
-            print("Embedded native window displayed 26 sheets, 26 forms and 28 reports")
+            print("Embedded native window displayed ten workbooks")
             break
         time.sleep(1)
     else:

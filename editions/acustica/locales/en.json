@@ -258,5 +258,16 @@
   "acustica.rw_mean": "Mean of six methods (dB)",
   "acustica.changed": "Value changed in another window.",
   "acustica.home": "Home",
-  "acustica.record": "Edit record"
+  "acustica.record": "Edit record",
+  "acustica.formulas": "Result formula",
+  "acustica.edit_formula": "Edit SQL formula",
+  "acustica.calculation": "Calculation",
+  "acustica.preview_formula": "Preview",
+  "acustica.save_formula": "Save formula",
+  "acustica.restore_formula": "Restore original formula",
+  "acustica.close": "Close",
+  "acustica.keep_columns": "Keep the result columns",
+  "acustica.stored_value": "Value recorded in the source workbook",
+  "acustica.source_cell": "Select a cell to see its value or Excel formula.",
+  "acustica.chart_choice": "Chart"
 }
