@@ -247,7 +247,7 @@ def test_the_sample_database_travels_with_the_wheel_and_the_frozen_app() -> None
     root = Path(__file__).resolve().parents[1]
     with (root / "pyproject.toml").open("rb") as stream:
         setuptools = tomllib.load(stream)["tool"]["setuptools"]
-    assert setuptools["package-data"]["dbvisual.demo"] == ["assets/*.sqlite", "assets/reverberation-room.json"]
+    assert setuptools["package-data"]["dbvisual.demo"] == ["assets/*.sqlite", "assets/reverberation-room.json", "assets/workbooks/*.sql.gz"]
     # The installed package finds it as a resource, wherever it is installed.
     resource = demo_install.shipped_database()
     assert resource.is_file() and resource.name == DATABASE_NAME
@@ -442,7 +442,7 @@ async def test_open_demo_database_selects_the_personal_copy(user, user_data) -> 
     # The setup runs in a worker thread; the chooser opens when it is done.
     await user.should_see("Your own copy of DBVisual_Demo.sqlite", retries=100)
     for entry in ENTRIES:
-        await user.should_see(entry.title)
+        await user.should_see('Tonal component detection' if entry.open_key == "tn_report" else entry.title)
     assert personal_copy().is_file()
     state = app_state.get_state()
     assert [c["name"] for c in state.store.list_connections()] == ["DBVisual Demo"]
@@ -897,3 +897,27 @@ async def test_the_tonal_notebook_marks_the_candidate_and_only_it(
     assert not runtime.is_stale(read.id)
     # The room-treatment tables were not involved: this example has its own data.
     assert "rt_" not in "".join(c.source for c in notebook.cells)
+
+
+@pytest.mark.parametrize("key", ["riverbero", "tonale"])
+def test_demo_workbook_matches_acoustic_edition(key, installed, user_data, tmp_path):
+    from contextlib import closing
+    from dbvisual.demo.workbook_samples import SAMPLES, open_workbook
+    from editions.acustica.acustica import GROUPS
+    from editions.acustica.workbooks import HERE, materialize, register_math
+
+    book = SAMPLES[key]
+    reference = tmp_path / (key + ".sqlite")
+    materialize(book, GROUPS, HERE / "ACUSTICA.sqlite", reference,
+                HERE / "workbook-data" / (key + ".json.gz"))
+    open_workbook(key, app_state.get_state(), user_data)
+    with closing(sqlite3.connect(reference)) as src, closing(sqlite3.connect(installed.path)) as demo:
+        for db in (src, demo):
+            register_math(db)
+        for name, kind in src.execute("SELECT name,type FROM sqlite_schema WHERE type IN ('view','table')"):
+            actual = key + "_" + name if name.startswith("workbook_") else name
+            query = 'SELECT * FROM "{}"'
+            assert demo.execute(query.format(actual)).fetchall() == src.execute(query.format(name)).fetchall(), name
+            if kind == 'view':
+                sql = "SELECT sql FROM sqlite_schema WHERE name=?"
+                assert demo.execute(sql, (name,)).fetchone() == src.execute(sql, (name,)).fetchone()

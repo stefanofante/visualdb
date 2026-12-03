@@ -52,13 +52,20 @@ def show_examples(
             tr("demo_chooser.your_own_copy_of_dbvisual_demo_sqlite_cd9b6b")
         ).classes("text-sm text-gray-600")
         for entry in ENTRIES:
-            label, colour = _ORIGIN[entry.origin]
+            book = {"rt_report": "riverbero", "tn_report": "tonale"}.get(entry.open_key)
+            label, colour = _ORIGIN["workbook" if book else entry.origin]
             with ui.card().props("flat bordered").classes("w-full gap-1 p-3"):
                 with ui.row().classes("w-full items-center justify-between gap-2"):
-                    ui.label(source_text(entry.title)).classes("font-semibold")
+                    ui.label(tr("acustica.group4") if book == "tonale" else source_text(entry.title)).classes("font-semibold")
                     ui.badge(source_text(label), color=colour).props("outline")
-                ui.label(source_text(entry.summary)).classes("text-sm")
+                ui.label(tr("acustica.toni") if book == "tonale" else source_text(entry.summary)).classes("text-sm")
                 with ui.row().classes("gap-2"):
+                    if book:
+                        url = f"/demo/workbooks/{book}"
+                        ui.button(tr("acustica.calculation"), icon="table_chart",
+                                  on_click=lambda dest=url: go(dest)).props(f'color=primary size=sm data-workbook="{book}"')
+                        if book == "tonale":
+                            continue
                     if entry.open_key == "sales_sheet":
                         ui.button(
                             tr("demo_chooser.open_form_sales_and_margins_447a3b"),

@@ -12,7 +12,7 @@ if __name__ in {"__main__", "__mp_main__"}:
         sys.stderr = open(profile / "avvio.log", "a", encoding="utf-8", buffering=1)
     try:
         os.chdir(profile)
-        from acustica import run
+        from editions.acustica.acustica import run
         run()
     except Exception as error:
         import traceback

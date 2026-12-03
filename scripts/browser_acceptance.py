@@ -1166,11 +1166,11 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
         "Sales, costs and margins",
         "Purchases by supplier area",
         "Discount impact — Python notebook",
-        "Tonal component — Python notebook",
+        'Tonal component detection',
     ):
         expect(chooser().get_by_text(title, exact=True)).to_be_visible()
-    expect(chooser().get_by_text("Synthetic data")).to_have_count(6)
-    expect(chooser().get_by_text("From the supplied workbook")).to_have_count(1)
+    expect(chooser().get_by_text("Synthetic data")).to_have_count(5)
+    expect(chooser().get_by_text("From the supplied workbook")).to_have_count(2)
 
     # Room treatment: the report opens on its saved analysis, formulas included.
     chooser().get_by_role(
@@ -1248,23 +1248,15 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
     # The notebook example: nothing runs on opening; Run all marks the candidate.
     open_page(page, f"{app.url}/connections")
     _sample_database(page)
-    chooser().get_by_role(
-        "button", name="Open notebook: Tonal component — Python notebook"
-    ).click()
+    chooser().locator('[data-workbook="tonale"]').click()
+    expect(page.get_by_role('tab')).to_have_count(11)
+    expect(page.get_by_role('tab', name='ISO 226 2003', exact=True)).to_be_visible()
+    expect(page.locator('#edit-acoustic-formula')).to_be_visible()
+    page.get_by_role('link', name='Open notebook', exact=True).click()
     kernel = page.get_by_role("status").filter(has_text="Kernel")
     expect(kernel).to_have_text("Kernel: not started")
-    # The Markdown cell is shown formatted (its editor is closed).
-    expect(
-        page.get_by_role("heading", name="Candidate tonal components")
-    ).to_be_visible()
-    expect(page.locator(".nicegui-markdown").first).to_contain_text(
-        "This is a screening aid."
-    )
     page.get_by_role("button", name="Run all").click()
-    expect(page.get_by_text("1000 Hz: +6.0 dB and +5.0 dB")).to_be_visible(
-        timeout=60_000
-    )
-    expect(page.get_by_text("Published: Tonal screening")).to_be_visible()
+    expect(page.get_by_text("Published: Spettro e isofoniche")).to_be_visible(timeout=60_000)
     expect(page.locator(".nicegui-echart canvas").first).to_be_visible()
     expect(kernel).to_have_text("Kernel: idle")
 

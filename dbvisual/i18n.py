@@ -125,7 +125,10 @@ def catalog(language: str) -> dict[str, str]:
     language = language if language in LANGUAGES else "en"
     path = files("dbvisual.locales").joinpath(language + ".json")
     try:
-        return json.loads(path.read_text(encoding="utf-8-sig"))
+        messages = json.loads(path.read_text(encoding="utf-8-sig"))
+        acoustic = files("editions.acustica").joinpath("locales", language + ".json")
+        messages.update(json.loads(acoustic.read_text(encoding="utf-8")))
+        return messages
     except FileNotFoundError:
         return {} if language != "en" else {}
 
@@ -344,4 +347,4 @@ def source_text(english: str, /, **parameters) -> Message:
 
 @lru_cache(maxsize=1)
 def source_keys():
-    return {value: key for key, value in catalog("en").items()}
+    return {value: key for key, value in catalog("en").items() if not key.startswith("acustica.")}

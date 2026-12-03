@@ -84,16 +84,22 @@ def format_statement(statement):
     return sqlparse.format(statement, reindent=True, keyword_case='upper')
 
 
-def open_editor(engine, root, captions, refresh):
+def open_editor(engine, root, captions, refresh, demo_key=None):
     with connection(engine) as db:
         views = definitions(db)
         if root not in views:
             ui.notify(t('acustica.stored_value'))
             return
         names = related(db, root, views)
-    seed = SOURCE.parent / 'seeds' / Path(engine.url.database).name
-    with closing(sqlite3.connect((seed if seed.exists() else SOURCE).as_uri() + '?mode=ro', uri=True)) as db:
-        factory = definitions(db)
+    if demo_key:
+        from dbvisual.demo.workbook_samples import load_factory
+        with closing(sqlite3.connect(':memory:')) as db:
+            load_factory(db, demo_key)
+            factory = definitions(db)
+    else:
+        seed = SOURCE.parent / 'seeds' / Path(engine.url.database).name
+        with closing(sqlite3.connect((seed if seed.exists() else SOURCE).as_uri() + '?mode=ro', uri=True)) as db:
+            factory = definitions(db)
     with ui.dialog() as dialog, ui.card().classes('w-full max-w-5xl'):
         ui.label(t('acustica.formulas')).classes('text-xl font-semibold')
         selector = ui.select({n: f'{captions.get(n, n)} ({n})' if n in captions else n

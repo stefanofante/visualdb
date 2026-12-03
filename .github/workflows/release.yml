@@ -36,7 +36,10 @@ jobs:
           tag="$REQUESTED_TAG"
           if [[ "$FROM_BUILD" == true ]]; then
             subject="$(git log -1 --format=%s)"
-            tag="${subject#Release }"
+            case "$subject" in
+              "Rebuild installers v"*) tag="${subject#Rebuild installers }"; echo "REBUILD=true" >> "$GITHUB_ENV" ;;
+              *) tag="${subject#Release }" ;;
+            esac
           fi
           python3 scripts/release_notes.py "$tag" "$RUNNER_TEMP/release-notes.md"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -63,6 +66,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
+          if [[ "${REBUILD:-false}" == true ]]; then
+            gh release upload "$RELEASE_TAG" --clobber \
+              "$RUNNER_TEMP/installers/$WINDOWS_INSTALLER/$WINDOWS_INSTALLER" \
+              "$RUNNER_TEMP/installers/$MACOS_INSTALLER/$MACOS_INSTALLER"
+            exit 0
+          fi
           flags=()
           if [[ "$RELEASE_TAG" == *-rc.* ]]; then flags+=(--prerelease); fi
           gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --title "DBVisual $RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md" "${flags[@]}" \

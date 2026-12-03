@@ -8,7 +8,7 @@ replace its planned status with the release date before tagging.
 
 ### Desktop downloads
 
-Choose **DBVisual** for general database work or **DBVisual ACUSTICA** for a ready-to-use acoustic calculation database with 26 forms and 28 reports. Each package installs the complete desktop application.
+Both packages install the DBVisual desktop application. The standard sample database includes the room-treatment and tonal workbooks, with the same sheets, charts and editable calculation formulas as ACUSTICA. **DBVisual ACUSTICA** opens a catalogue of ten acoustic workbooks, each with its own editable SQLite database.
 
 | Package | Windows x64 | macOS Apple Silicon |
 | --- | --- | --- |

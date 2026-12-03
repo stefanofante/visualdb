@@ -69,7 +69,7 @@
                  ):
                      with ui.column().classes("gap-0"):
 -                        ui.label(d["name"]).classes("font-semibold")
-+                        ui.label(__import__("lingua_acustica").label(d["name"])).classes("font-semibold")
++                        ui.label(__import__("editions.acustica.lingua_acustica", fromlist=["label"]).label(d["name"])).classes("font-semibold")
                          ui.label(apps.get(d["app_id"], "—")).classes(
                              "text-sm text-gray-500"
                          )
@@ -79,7 +79,7 @@
  from typing import Any
  from dataclasses import replace
  
-+from lingua_acustica import label as ac_title, field as ac_field, built_in as ac_builtin
++from editions.acustica.lingua_acustica import label as ac_title, field as ac_field, built_in as ac_builtin
  from nicegui import ui
  
  from dbvisual.app.components.change_review import review_changes
@@ -123,7 +123,7 @@
  from datetime import datetime
  from typing import Any
  
-+from lingua_acustica import label as ac_title, field as ac_field, built_in as ac_builtin
++from editions.acustica.lingua_acustica import label as ac_title, field as ac_field, built_in as ac_builtin
  from nicegui import run, ui
  
  from dbvisual.app.ai.ui import ai_generate_dialog, ai_settings_dialog
