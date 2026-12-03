@@ -16,7 +16,7 @@ UninstPage instfiles
 Section
 SetOutPath "$INSTDIR"
 RMDir /r "$INSTDIR\Lib\site-packages\dbvisual-1.2.3.0.dist-info"
-File /r /x __pycache__ /x Uninstall.exe /x modelli.sql "payload/*"
+File /r /x __pycache__ /x Uninstall.exe /x modelli.sql "payload\*"
 CreateShortcut "$SMPROGRAMS\DBVisual ACUSTICA.lnk" "$INSTDIR\pythonw.exe" '"$INSTDIR\acustica.py"'
 WriteUninstaller "$INSTDIR\Uninstall.exe"
 WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DBVisualAcustica" "DisplayName" "DBVisual ACUSTICA"
