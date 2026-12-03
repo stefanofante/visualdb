@@ -182,7 +182,8 @@ Modern layout, designed for daily use by non-technical users.
   primary language means English immediately; do not try subsequent preferences.
   Japanese first and Italian second must therefore resolve to English.
 - Bundle English, Italian, French, German, Spanish and Portuguese message catalogs
-  with stable keys and named parameters, plus translated offline Help. Missing
+  with stable keys and named parameters, plus translated offline Help. Translate complete Help paragraphs, list items and table cells.
+  Named placeholders preserve inline markup and literal SQL or Python. Missing
   translations fall back to English. A mandatory catalog check reports missing or
   extra keys and inconsistent placeholders. No network service is needed to read
   UI text or Help. The GitHub Wiki and installer stay in English.
@@ -249,7 +250,7 @@ Modern layout, designed for daily use by non-technical users.
   summaries, chart groups and detail rows with an independent database calculation.
   Also cover legacy rendering, cancel preserving the saved definition, stale saves,
   read-only preview and responsive Compact layout. README and bundled Help describe
-  the exact designer/example entry points. Publication is a separate release step.
+  the exact designer/example entry points.
 
 ### CSV import and round trips
 
@@ -330,7 +331,7 @@ remain distinct from web browser tests; release build identity must work without
   Connections has no identity panel. Operations requiring an absent identity link
   directly to that setting. Interface text follows the language preference described below.
 - Each side-menu entry defines one English sentence describing what the user can
-  do, including Sample database. Hover and keyboard focus show it immediately in
+  do. Hover and keyboard focus show it immediately in
   a fixed-height bottom status bar. Leaving the menu with both pointer and focus,
   or closing it, restores the previous status. Help never obscures errors or active
   operations, and the footer reserves space so hovering does not shift the grid.
@@ -354,8 +355,9 @@ remain distinct from web browser tests; release build identity must work without
   beside it closes that database and releases its file; choosing another entry opens that
   one instead; **Open another database** leads to the dialog that adds a database which is
   not in the list. With no database open the page says so and what to do.
-- Actions that are occasional rather than daily work (the sample database) are entries at
-  the end of the side menu, not buttons on a page.
+- Database → Open database → Open demo database selects the personal SQLite copy
+  and opens its example chooser. Offer the same action when opening a new connection.
+  First use creates the copy. Reopening preserves the user's data and definitions.
 
 ## 7. Security (local context)
 

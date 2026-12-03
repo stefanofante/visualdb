@@ -257,38 +257,49 @@ def validation_message(error):
     )
 
 
+# Inline markup belongs to the English manual. Locales can move it within
+# a sentence, but cannot supply links, attributes, or executable markup.
+_HELP_BLOCK = re.compile(
+    r"(?P<open><(?P<tag>p|li|td|th|h[1-6]|a|summary|div)\b[^>]*>)"
+    r"(?P<body>(?:(?!</?(?:div|p|ol|ul|li|table|tr|th|td|section|nav|aside|details|summary|h[1-6]|pre)\b).)*?)"
+    r"(?P<close></(?P=tag)>)",
+    re.S | re.I,
+)
+_HELP_INLINE = re.compile(r"(<code\b[^>]*>.*?</code>|<[^>]+>)", re.S | re.I)
+
+
+def help_template(body):
+    parts = _HELP_INLINE.split(body.strip())
+    markup = {}
+    chunks = []
+    for index, part in enumerate(parts):
+        if index % 2:
+            name = f"tag{len(markup)}"
+            markup[name] = part
+            chunks.append("{" + name + "}")
+        else:
+            chunks.append(unescape(part).replace("{", "{{").replace("}", "}}"))
+    return " ".join("".join(chunks).split()), markup
+
+
 class HelpHTML(str):
-    """Translate readable manual nodes while preserving markup and code verbatim."""
+    """Render one complete translated manual block at a time."""
 
     def localized_html(self, language):
         if language == "en":
             return str(self)
-        skipped, result = [], []
-        translated = catalog(language)
-        for piece in re.split("(<[^>]+>)", self):
-            if piece.startswith("<"):
-                tag = re.match(r"</?([\w-]+)", piece)
-                if tag and tag[1].lower() in {"pre", "code", "style", "script"}:
-                    if piece.startswith("</"):
-                        if skipped:
-                            skipped.pop()
-                    else:
-                        skipped.append(tag[1].lower())
-                result.append(piece)
-            elif skipped or not piece.strip():
-                result.append(piece)
-            else:
-                key = source_keys().get(piece.strip())
-                value = translated.get(key) if key else None
-                if value is None:
-                    result.append(piece)
-                else:
-                    leading = piece[: len(piece) - len(piece.lstrip())]
-                    trailing = piece[len(piece.rstrip()) :]
-                    result.append(
-                        leading + escape(unescape(value), quote=False) + trailing
-                    )
-        return "".join(result)
+        translations = catalog(language)
+
+        def render(match):
+            body = match["body"]
+            template, markup = help_template(body)
+            key = source_keys().get(template)
+            if not key or key not in translations:
+                return match[0]
+            text = escape(translations[key], quote=False).format_map(markup)
+            return match["open"] + text + match["close"]
+
+        return _HELP_BLOCK.sub(render, self)
 
 
 def t(key: str, /, **parameters) -> Message:

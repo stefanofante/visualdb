@@ -101,12 +101,14 @@ def test_changed_behavior_is_described_in_the_spec():
         assert phrase in SPEC
 
 
-def test_next_release_notes_keep_the_published_package_version():
+def test_package_version_matches_the_latest_dated_changelog_entry():
     import tomllib
 
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == "1.2.2.0"
+    package = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## [1.2.3.0]" in changelog
+    dated = re.search(r"^## \[([^\]]+)\] [–-] \d{4}-\d{2}-\d{2}$", changelog, re.MULTILINE)
+    assert dated is not None
+    assert package["project"]["version"] == dated[1].replace("-rc.", "rc")
     assert "Unreleased" not in changelog
 
 

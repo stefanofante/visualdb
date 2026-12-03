@@ -159,8 +159,7 @@ If you opened <code>/help</code> directly, it takes you to Connections.</p>
 </ol>
 <h3 id="sample">Try the sample database</h3>
 <ol>
-  <li>Open the side menu and choose <strong>Sample database</strong>, its last
-  entry.
+  <li>Choose <strong>Database → Open database → Open demo database</strong>.
   The first time, DBVisual copies <code>DBVisual_Demo.sqlite</code> into your data
   folder and saves a connection named <strong>DBVisual Demo</strong>. No internet
   connection is needed.</li>
@@ -515,7 +514,6 @@ read-only. If someone else changed a row, the save is refused. Review the origin
 
 <section id="form-editor">
 <h2>Forms and visual layouts</h2>
-<p>Route <code>/forms</code>. One record at a time with navigation.</p>
 <p>Choose <strong>New form</strong>, a connection and query fields, and a purpose:
 <strong>Record editor</strong> or <strong>Results and dashboard</strong>. Open the
 saved form and select <strong>Edit layout</strong>.</p>
@@ -534,11 +532,10 @@ operate on the loaded source snapshot. The source limit defaults to 50,000 rows;
 if reached, every affected block visibly reports a partial result.</p>
 <p><strong>Show source rows</strong> explains a summary; clicking a chart point
 shows its contributing and excluded records. The detail table displays the same
-filtered snapshot. <strong>Preview</strong> uses the final renderer with writes
-disabled. <strong>Save layout</strong> saves only the definition and checks for
+filtered snapshot. <strong>Preview</strong> lets you try the form without changing records. <strong>Save layout</strong> saves only the definition and checks for
 concurrent changes. <strong>Cancel</strong> leaves the previous layout intact.
 Narrow windows stack blocks in the author's reading order.</p>
-<p>Try <strong>Sample database → Sales, costs and margins → Open form: Sales and
+<p>Try <strong>Database → Open database → Open demo database → Sales, costs and margins → Open form: Sales and
 margins</strong>. Select period start, period end and sales area. Revenue,
 production cost, gross margin, margin by product and sales detail use the same
 sales and the existing revenue and margin formulas. This is a normal saved form

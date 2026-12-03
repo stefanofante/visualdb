@@ -91,7 +91,7 @@ The required PyInstaller hidden imports are maintained in `scripts/build_desktop
 7. In the native window: **New connection → Browse…** opens the system Open
    dialog; choose a file, cancel once, reopen and choose again. Open **Help** and
    return to the page.
-8. **Menu → Sample database** with the network disconnected: the
+8. **Database → Open database → Open demo database** with the network disconnected: the
    chooser lists seven examples. Open **Room treatment**, then **Open data**,
    change a coefficient and see the chart follow before saving. Quit, start
    again, click the button again: the change is still there.

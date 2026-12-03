@@ -38,7 +38,7 @@ include Python and the application.
 | Windows 10 or 11, x64 | File ending in `Windows-x64-Setup.exe` | Double-click the installer, then open **DBVisual** from the Start menu. It installs for your Windows user and supplies the WebView2 runtime offline. |
 | macOS, Apple Silicon (M-series) | File ending in `macOS-arm64.dmg` | Open the disk image, drag DBVisual into Applications and open it from there. |
 
-The Windows installer for 1.2.2.0 is unsigned.
+The Windows installer is unsigned.
 The Mac application has no Apple notarization. Upgrades retain the per-user
 data directory shown in **Settings**.
 
@@ -242,8 +242,7 @@ editor.
 
 Open **Form → New form**, choose a connection and query fields, then select
 **Record editor** or **Results and dashboard**. Save and open the form, then
-choose **Edit layout**. The designer has available fields, a page canvas and
-properties for the selected element. Drag fields onto the page, place them side
+choose **Edit layout**. Drag fields onto the page, place them side
 by side, drag the bottom-right handle to resize, and edit their labels. Add titled
 sections to group fields. Arrow keys move the selected element; Shift+Left/Right
 resizes it. Labelled movement and width buttons provide the same operations.
@@ -257,13 +256,13 @@ loaded source rows after the form's filters, independently of another editor's p
 or selection. The designer exposes a source row limit (50,000 by default); a limit
 reached is shown as a partial result. Date filters accept ISO `YYYY-MM-DD` text.
 
-**Preview** uses the final renderer with writes disabled. **Save layout** stores
+**Preview** lets you try the form without changing records. **Save layout** stores
 only the definition and checks for concurrent changes. **Cancel** retains the
 previous definition. Existing record forms retain their field configuration,
 validation, rules and optimistic record-save review. Narrow windows stack elements
 in the author's reading order.
 
-Try **Sample database → Sales, costs and margins → Open form: Sales and margins**.
+Try **Database → Open database → Open demo database → Sales, costs and margins → Open form: Sales and margins**.
 Choose a period and sales area to compare revenue, production cost and gross margin,
 margin by product and sales detail. These blocks reuse the existing commercial
 formulas. The example is an ordinary saved form under **DBVisual Demo**: use
@@ -320,7 +319,7 @@ and clipboard text contain the table. HTML and Excel also record the scope,
 filters, sort order, preview status and statistics.
 
 ### Sample database
-**Sample database**, the last entry of the side menu, copies `DBVisual_Demo.sqlite` into your
+**Database → Open database → Open demo database** copies `DBVisual_Demo.sqlite` into your
 data folder on first use, registers it and lists editable examples,
 each with **Open analysis** or **Open notebook**, and **Open data**: measured T20 with replicate error bars,
 predicted reverberation time of a room with editable formulas (the numbers of a
@@ -517,7 +516,7 @@ point, slice, bar or histogram bin to inspect its input rows and exclusions. **S
 settings** remains separate. Resize the divider to compare data and analysis; at
 800 × 600 both stay visible, and phone layouts offer Data/Analysis controls.
 
-**Sample database → Sales, costs and margins** opens editable sales, revenue by
+**Database → Open database → Open demo database → Sales, costs and margins** opens editable sales, revenue by
 sales area, gross margin by product, and purchases by supplier area. January starts
 with EUR 300 North and EUR 200 South. Costs attributed to sales and purchase spending
 are separate. The **Discount impact** Python notebook explores the extra units needed

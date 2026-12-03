@@ -175,7 +175,7 @@ def _review_and_execute(
 
 
 @ui.page("/schema")
-def schema_page(connection_id: int = 0) -> None:
+def schema_page(connection_id: int = 0, demo: bool = False) -> None:
     """The Database tab: pick a connection, browse and edit its schema."""
     state = get_state()
     conns = state.store.list_connections()
@@ -192,6 +192,14 @@ def schema_page(connection_id: int = 0) -> None:
         )
     )
 
+    demo_option = -1
+
+    def database_options():
+        return {
+            **{c["id"]: c["name"] for c in conns},
+            demo_option: tr("database.open_demo"),
+        }
+
     with frame(active="/schema"):
         ui.label(tr("schema.database_schema_942d48")).classes("text-2xl font-bold")
         ui.label(tr("schema.the_ddl_is_always_shown_and_requires_54d868")).classes(
@@ -203,7 +211,7 @@ def schema_page(connection_id: int = 0) -> None:
         with ui.row().classes("w-full items-end gap-2 flex-wrap"):
             conn_select = (
                 ui.select(
-                    {c["id"]: c["name"] for c in conns},
+                    database_options(),
                     label=tr("connections.open_database_7051b8"),
                     value=selected_id,
                 )
@@ -222,7 +230,6 @@ def schema_page(connection_id: int = 0) -> None:
                 on_click=lambda: ui.navigate.to("/connections?new=1"),
             ).props("flat").tooltip(tr("schema.add_a_database_file_or_a_server_b67b4a"))
         if not conns:
-            conn_select.set_visibility(False)
             ui.link(
                 tr("schema.add_a_connection_to_open_a_database_8120e1"), "/connections"
             )
@@ -965,5 +972,27 @@ def schema_page(connection_id: int = 0) -> None:
                 )
             dlg.open()
 
-        conn_select.on_value_change(lambda _e: load())
+        async def open_demo():
+            from dbvisual.app.components.demo_chooser import open_sample_database
+
+            def select_demo(connection_id):
+                conns[:] = state.store.list_connections()
+                conn_select.set_options(database_options(), value=connection_id)
+
+            conn_select.disable()
+            try:
+                await open_sample_database(ui.navigate.to, select_demo)
+            finally:
+                if conn_select.value == demo_option:
+                    conn_select.value = opened["id"]
+                conn_select.enable()
+
+        def select_database(event):
+            if event.value == demo_option:
+                return open_demo()
+            load()
+
+        conn_select.on_value_change(select_database)
+        if demo:
+            ui.timer(0, open_demo, once=True)
         load()  # also with nothing open: the page then says so

@@ -1,18 +1,4 @@
-"""**Sample database** in the side menu: set it up on first use, list the examples.
-
-It is something a person does once or now and then, not daily work, so it has
-no button on a page: it is the last entry of the side menu. The first use
-copies the sample database into the user's data folder and registers its
-connection and examples (see :mod:`dbvisual.demo.install`); every later use
-only opens the chooser. The personal copy and whatever was changed in it are
-kept.
-
-Each example offers **Open**, which goes to its report, sheet or notebook with
-the saved analysis shown, and **Open data**, which goes to the sheet where its
-rows can be read and edited. Each line says whether the data is synthetic or
-comes from the supplied workbook. Leaving the current page from the chooser
-asks first when that page has unsaved edits, like the rest of the menu.
-"""
+"""Install or reopen the personal demo database and show its examples."""
 
 from __future__ import annotations
 
@@ -58,7 +44,6 @@ def _open_url(installed: Installed, entry: Entry) -> str:
 def show_examples(
     installed: Installed,
     go: Callable[[str], object],
-    on_close: Callable[[], object] | None = None,
 ) -> None:
     """The example chooser. ``go(url)`` leaves the page; it may ask first."""
     with ui.dialog() as dialog, ui.card().classes("w-[760px] max-w-full gap-2"):
@@ -98,20 +83,14 @@ def show_examples(
             ui.button(tr("analysis_view.close_bbfa77"), on_click=dialog.close).props(
                 "flat"
             )
-    if on_close is not None:
-        dialog.on("hide", lambda: on_close())
     dialog.open()
 
 
 async def open_sample_database(
     go: Callable[[str], object],
-    on_created: Callable[[], object] | None = None,
+    on_open: Callable[[int], None],
 ) -> None:
-    """Set up the sample database if needed, then show its examples.
-
-    ``on_created`` runs when the chooser closes after a first-time setup, so a
-    page that lists connections can show the new one.
-    """
+    """Select the personal copy before presenting its examples."""
     notice = ui.notification(
         tr("demo_chooser.f862cd4aa519"), spinner=True, timeout=None
     )
@@ -129,4 +108,5 @@ async def open_sample_database(
             tr("demo_chooser.the_sample_database_was_copied_to_your_03b1de"),
             type="positive",
         )
-    show_examples(installed, go, on_created if installed.created else None)
+    on_open(installed.connection_id)
+    show_examples(installed, go)
