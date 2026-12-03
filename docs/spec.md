@@ -166,6 +166,88 @@ Modern layout, designed for daily use by non-technical users.
   version source. About and diagnostics include the build revision when available;
   packaged builds capture it during build and need no Git on the installed machine.
 
+### Language and offline localization
+
+- Settings exposes Language with stable values `system`, `en`, `it`, `fr`, `de`, `es`,
+  and `pt`, displayed as System, English, Italiano, Français, Deutsch, Español and
+  Português. Language names remain in their own language. System also shows the
+  effective detected language. The existing settings.json stores the preference;
+  a missing key, including upgrades, means System. Explicit choices survive restarts.
+- System uses only the primary UI-language preference. On Windows use the preferred
+  Windows UI languages, not regional number/date settings; on macOS use the first
+  AppleLanguages entry. In web mode use the browser's primary language, initially
+  negotiated from Accept-Language and confirmed from navigator.languages. Normalize
+  regional tags (`de-CH` to `de`, `pt-BR` to `pt`). An unsupported or unavailable
+  primary language means English immediately; do not try subsequent preferences.
+  Japanese first and Italian second must therefore resolve to English.
+- Bundle English, Italian, French, German, Spanish and Portuguese message catalogs
+  with stable keys and named parameters, plus translated offline Help. Missing
+  translations fall back to English. A mandatory catalog check reports missing or
+  extra keys and inconsistent placeholders. No network service is needed to read
+  UI text or Help. The GitHub Wiki and installer stay in English.
+- Translate application-owned navigation, footer help, dialogs, validation, editors,
+  CSV controls, charts and contributor/exclusion explanations, notebooks, built-in
+  example chooser titles/descriptions and grid component strings. Never translate
+  real identifiers, records, Python/SQL, formulas, user-defined labels/titles or
+  saved content. Stored enum values, routes, source references and definition IDs
+  are independent of their displayed language.
+- Apply a language change to all mounted windows, including detached charts, by
+  updating text and component locale resources in place. Preserve open database,
+  route, editor instances, drafts, selection, filters, chart revision and notebook
+  kernel/output. Language changes alone must not issue database reads or execute
+  notebook cells. Localize component labels without changing their option values.
+- Language does not change numeric, ISO date/time, decimal or CSV parsing/writing
+  conventions. CSV choices remain explicit. Test English-to-Italian changes with
+  decimal amounts and an ambiguous date and verify identical stored/exported data.
+- Verify fresh and legacy settings, explicit/System persistence, regional tags and
+  unsupported primary languages. Keep OS detection separately injectable for tests;
+  report real-host Windows checks separately from simulated Windows/macOS choices.
+  Browser acceptance holds an edited sheet, executed notebook and detached chart
+  open together while changing language. Verify longer German labels in Compact
+  density at narrow and normal widths.
+
+### Visual form designer and result forms
+
+- Extend existing `kind="form"` definitions, FormSpec, FieldConfig and the form page;
+  do not introduce a separate storage system. Legacy definitions retain field order,
+  twelve-column row/width layout, validation, conditional rules, defaults, lookup
+  values and read-only/main-table authorization. New layout data is additive and
+  uses stable element IDs. Legacy forms open and edit without migration loss.
+- Forms offers creation from a database/query source and a visible Edit layout
+  command on saved forms. The designer has an available-fields/block palette,
+  twelve-column canvas and selected-element properties. Drag fields onto the page,
+  place them side by side, resize them, set readable labels and insert titled
+  sections. Provide keyboard movement/resizing and equivalent labelled buttons;
+  authors must not edit JSON or assign row numbers for these actions.
+- Support record fields and presentation blocks: filters, summaries, detail tables
+  and charts. Reuse saved sheets/reports/query specifications and saved analyses.
+  Each block identifies its source in the designer. Summary/chart properties state
+  field, aggregation and row scope. Filters target explicit block IDs, and their
+  values are runtime state rather than persisted translated identifiers.
+- Record forms use the existing optimistic save/review and field authorization.
+  Result forms expose filters and read-only summaries, chart and rows rather than
+  record-write commands. Every aggregate/chart opens its contributing source rows;
+  filtered scope, loaded count, page-only scope and truncation are visible. All
+  displayed blocks use the same frozen source/filter result for a refresh.
+- Preview and daily use share a renderer. Preview disables all record writes.
+  Save layout validates and atomically replaces only the form definition using the
+  existing compare-and-replace guard. Cancel discards the designer copy without
+  changing the saved definition. A stale designer cannot overwrite another save.
+  On narrow windows blocks stack in the author's reading order and labels/values
+  remain readable. Switching language never recreates or reloads form state.
+- Sample database supplies a normal, editable saved result form named Sales and
+  margins (Vendite e margini in Italian). Reuse the commercial data and existing
+  revenue/production-cost/gross-margin formulas. Include period and area filters,
+  revenue, production cost and gross margin summaries, margin by product, and sales
+  detail with source rows. It can be opened in Edit layout and adapted to other
+  databases, and existing personal demo changes remain intact on later setup.
+- Browser acceptance creates a form, places two fields side by side, saves/reopens
+  it and edits a record. A second path filters Sales and margins and compares all
+  summaries, chart groups and detail rows with an independent database calculation.
+  Also cover legacy rendering, cancel preserving the saved definition, stale saves,
+  read-only preview and responsive Compact layout. README and bundled Help describe
+  the exact designer/example entry points. Publication is a separate release step.
+
 ### CSV import and round trips
 
 - Infer presence and key uniqueness on the actual destination type with the same
@@ -243,7 +325,7 @@ remain distinct from web browser tests; release build identity must work without
   the same database open; empty databases immediately offer Create table and Import CSV.
 - PostgreSQL identity is configured only in Settings → Identity / Row-Level Security.
   Connections has no identity panel. Operations requiring an absent identity link
-  directly to that setting. Localization is deferred; interface labels remain English.
+  directly to that setting. Interface text follows the language preference described below.
 - Each side-menu entry defines one English sentence describing what the user can
   do, including Sample database. Hover and keyboard focus show it immediately in
   a fixed-height bottom status bar. Leaving the menu with both pointer and focus,
