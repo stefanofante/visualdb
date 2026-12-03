@@ -1,4 +1,4 @@
-"""DBVisual ACUSTICA, private Windows edition."""
+"""DBVisual ACUSTICA, native desktop edition."""
 from __future__ import annotations
 from pathlib import Path
 import math
@@ -6,14 +6,13 @@ import os
 import shutil
 import socket
 import sqlite3
-import sys
-import webbrowser
+from platformdirs import user_data_path
 from contextlib import closing
 from lingua_acustica import label as traduci
 from dbvisual.i18n import t
 
 HERE = Path(__file__).resolve().parent
-PROFILE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "DBVisual-ACUSTICA"
+PROFILE = user_data_path("DBVisual-ACUSTICA", appauthor=False, ensure_exists=True)
 GROUPS = [
  ("Riverberazione e trattamento", [("rt_scenario","Ambienti"),("rt_surface","Superfici"),("rt_surface_band","Coefficienti di assorbimento"),("rt_band","Bande e assorbimento delle sedute"),("rt_occupancy","Occupazione"),("rt_source","Sorgente"),("rt_distance","Distanze"),("rt_calibration","Calibrazione")], [("riverbero","T60 e obiettivo per banda"),("campo_sonoro","Livello a distanza"),("calibrazione","Pressione e potenza")]),
  ("Potere fonoisolante per massa", [("strati","Materiali e spessori")],[("potere_fonoisolante","Rw secondo i sei metodi"),("massa_frequenza","Isolamento per frequenza")]),
@@ -88,15 +87,7 @@ def run():
     address=PROFILE/'port'
     try: lock.acquire(timeout=0)
     except Timeout:
-        import time
-        for _ in range(60):
-            try:
-                port=int(address.read_text())
-                with socket.create_connection(('127.0.0.1',port),timeout=.2):pass
-                webbrowser.open(f'http://127.0.0.1:{port}/acustica')
-                return
-            except (OSError,ValueError):time.sleep(.25)
-        raise RuntimeError("Il processo di DBVisual ACUSTICA non risponde.")
+        return
     try:
         address.unlink(missing_ok=True)
         install_math()
@@ -104,6 +95,12 @@ def run():
         @ui.page('/acustica')
         def home():
             with frame():
+                if os.environ.get("DBVISUAL_NATIVE_TEST"):
+                    async def check_native_window():
+                        ready = await ui.run_javascript("Boolean(window.pywebview?.api) && document.title.includes('ACUSTICA')", timeout=10)
+                        if ready:
+                            Path(os.environ["DBVISUAL_NATIVE_TEST"]).write_text(str(len(ids)), encoding="ascii")
+                    ui.timer(1, check_native_window)
                 with ui.row().classes('items-center justify-between w-full'):
                     ui.label('DBVisual ACUSTICA').classes('text-2xl font-bold')
                     ui.button(traduci('Chiudi applicazione'),icon='power_settings_new',on_click=app.shutdown).props('flat')
@@ -133,21 +130,9 @@ def run():
             s.bind(('127.0.0.1',0))
             port=s.getsockname()[1]
         address.write_text(str(port))
-        main.run(mode='web',port=port)
+        import webview  # required for the native window
+        main.run(mode='desktop',port=port)
     finally:
         address.unlink(missing_ok=True)
         lock.release()
 
-if __name__=='__main__':
-    PROFILE.mkdir(parents=True,exist_ok=True)
-    os.chdir(PROFILE)
-    if sys.stdout is None or sys.stderr is None:
-        sys.stdout=sys.stderr=open(PROFILE/'avvio.log','a',encoding='utf-8',buffering=1)
-    try: run()
-    except Exception:
-        import traceback
-        traceback.print_exc()
-        if os.name=='nt':
-            import ctypes
-            ctypes.windll.user32.MessageBoxW(0,f'Avvio non riuscito. Dettagli in {PROFILE / "avvio.log"}','DBVisual ACUSTICA',16)
-        raise

@@ -12,7 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 DEMO_ASSETS = ROOT / "dbvisual" / "demo" / "assets"
 
 
-def main() -> None:
+def main(acustica=False) -> None:
+    name = "DBVisual ACUSTICA" if acustica else "DBVisual"
+    edition = ROOT / "editions" / "acustica"
     args = [
         sys.executable,
         "-m",
@@ -20,7 +22,7 @@ def main() -> None:
         "--noconfirm",
         "--clean",
         "--name",
-        "DBVisual",
+        name,
         "--onedir",
         "--windowed",
         "--specpath",
@@ -33,6 +35,10 @@ def main() -> None:
         "--add-data",
         f"{ROOT / 'dbvisual' / 'locales'}{os.pathsep}{os.path.join('dbvisual', 'locales')}",
     ]
+    if acustica:
+        args.extend(["--paths", str(ROOT), "--paths", str(edition)])
+        for file in ("ACUSTICA.sqlite", "previsione_r2.sql", "etichette.json", "guida_modelli.md"):
+            args.extend(["--add-data", f"{edition / file}{os.pathsep}."])
     for dist in ("dbvisual", "nicegui", "duckdb-engine", "keyring"):
         args.extend(["--copy-metadata", dist])
     for pkg in ("sqlglot.dialects", "duckdb_engine", "sqlalchemy.dialects"):
@@ -59,7 +65,7 @@ def main() -> None:
                 "--target-arch",
                 "arm64",
                 "--osx-bundle-identifier",
-                "it.st-line.dbvisual",
+                "it.st-line.dbvisual.acustica" if acustica else "it.st-line.dbvisual",
                 "--hidden-import",
                 "keyring.backends.macOS",
             ]
@@ -77,8 +83,8 @@ def main() -> None:
         revision_file = ROOT / "build" / "build-revision.txt"
         revision_file.write_text(revision, encoding="utf-8")
         args.extend(["--add-data", f"{revision_file}{os.pathsep}dbvisual"])
-    subprocess.run([*args, str(ROOT / "main.py")], cwd=ROOT, check=True)
+    subprocess.run([*args, str((edition if acustica else ROOT) / "main.py")], cwd=ROOT, check=True)
 
 
 if __name__ == "__main__":
-    main()
+    main("--acustica" in sys.argv[1:])

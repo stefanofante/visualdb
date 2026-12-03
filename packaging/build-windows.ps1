@@ -1,3 +1,4 @@
+param([switch]$Acustica)
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
@@ -11,5 +12,7 @@ $tool = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6/ISCC.exe"
 if (-not (Test-Path $tool)) { $tool = (Get-Command ISCC.exe -ErrorAction Stop).Source }
 $version = python -c "from importlib.metadata import version; print(version('dbvisual'))"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-& $tool "/DAppVersion=$version" "packaging/windows.iss"
+$flags = @("/DAppVersion=$version")
+if ($Acustica) { $flags += "/DAcustica" }
+& $tool @flags "packaging/windows.iss"
 exit $LASTEXITCODE
