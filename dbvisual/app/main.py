@@ -25,6 +25,7 @@ from dbvisual.app.pages import analysis as _analysis  # noqa: F401
 # Importing the page modules registers their routes with NiceGUI.
 from dbvisual.app.pages import applications as _applications  # noqa: F401
 from dbvisual.app.pages import connections as _connections  # noqa: F401
+from dbvisual.app.pages import demo_workbooks as _demo_workbooks  # noqa: F401
 from dbvisual.app.pages import forms as _forms  # noqa: F401
 from dbvisual.app.pages import help as _help  # noqa: F401
 from dbvisual.app.pages import master_detail as _master_detail  # noqa: F401
@@ -51,6 +52,8 @@ def bootstrap(
     data_dir: str | Path | None = None,
 ) -> None:
     """Initialise the shared app state (metadata store + secrets)."""
+    from editions.acustica.acustica import install_math
+    install_math()
     app_state.init_state(db_path, use_keyring=use_keyring, data_dir=data_dir)
 
 

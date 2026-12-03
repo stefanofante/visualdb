@@ -3,10 +3,11 @@ from openpyxl.utils import get_column_letter
 from dbvisual.i18n import t
 
 
-def workbook_tabs(engine, book):
+def workbook_tabs(engine, book, shared_demo=False):
     """Keep sheet names visible above the calculation and read source cells on demand."""
+    prefix = book.key + '_' if shared_demo else ''
     with engine.connect() as conn:
-        sheets = list(conn.exec_driver_sql('SELECT id,title,kind FROM workbook_sheets ORDER BY id'))
+        sheets = list(conn.exec_driver_sql(f'SELECT id,title,kind FROM {prefix}workbook_sheets ORDER BY id'))
     with ui.tabs().classes('w-full').props('align=left outside-arrows mobile-arrows') as tabs:
         ui.tab('live', label=t('acustica.calculation'))
         for idx, title, kind in sheets:
@@ -23,12 +24,12 @@ def workbook_tabs(engine, book):
         _, title, kind = next(s for s in sheets if str(s[0]) == key)
         with host, engine.connect() as conn:
             if kind == 'chart':
-                from tonal_chart import options
+                from editions.acustica.tonal_chart import options
                 spectrum = list(conn.exec_driver_sql('SELECT * FROM spettro_tonale').mappings())
                 result = list(conn.exec_driver_sql('SELECT * FROM toni').mappings())
                 ui.echart(options(title,spectrum,result)).classes('w-full h-96')
                 return
-            cells = conn.exec_driver_sql('SELECT row_no,col_no,value,formula FROM workbook_cells WHERE sheet=? ORDER BY row_no,col_no',(int(key),))
+            cells = conn.exec_driver_sql(f'SELECT row_no,col_no,value,formula FROM {prefix}workbook_cells WHERE sheet=? ORDER BY row_no,col_no',(int(key),))
             rows, formulas, columns = {}, {}, set()
             for row, col, value, formula in cells:
                 letter = get_column_letter(col)

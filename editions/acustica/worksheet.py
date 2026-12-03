@@ -8,7 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from dbvisual.core.events import CrudEvent, emit
 from dbvisual.i18n import t
-from lingua_acustica import field, label
+from editions.acustica.lingua_acustica import field, label
 
 # Each workbench starts with the input and result normally used for a variation.
 DEFAULTS = {
@@ -33,14 +33,14 @@ SCOPES = {
 }
 
 
-def worksheet(group, ids, engine, metadata, book, input_table=None):
-    from workbook_ui import workbook_tabs
+def worksheet(group, ids, engine, metadata, book, input_table=None, shared_demo=False):
+    from editions.acustica.workbook_ui import workbook_tabs
     ui.label(book.source).classes('text-xl font-semibold')
-    with workbook_tabs(engine, book):
-        calculation(group, ids, engine, metadata, input_table)
+    with workbook_tabs(engine, book, shared_demo):
+        calculation(group, ids, engine, metadata, input_table, book.key if shared_demo else None)
 
 
-def calculation(group, ids, engine, metadata, input_table):
+def calculation(group, ids, engine, metadata, input_table, demo_key):
     title, inputs, outputs = group
     first = inputs[0][0]
     input_names, output_names = dict(inputs), dict(outputs)
@@ -131,14 +131,14 @@ def calculation(group, ids, engine, metadata, input_table):
     @ui.refreshable
     def results():
         name = result_select.value
-        from formule import connection, definitions, open_editor, format_statement
+        from editions.acustica.formule import connection, definitions, open_editor, format_statement
         with connection(engine) as db:
             expression = definitions(db).get(name)
         if expression:
             with ui.row().classes('items-center'):
                 ui.label(t('acustica.formulas')).classes('font-semibold')
                 ui.button(t('acustica.edit_formula'), icon='edit', on_click=lambda: open_editor(
-                    engine,name,{k: str(label(v)) for k,v in outputs},results.refresh
+                    engine,name,{k: str(label(v)) for k,v in outputs},results.refresh, demo_key
                 )).props('flat dense no-caps id="edit-acoustic-formula"')
             ui.code(format_statement(expression), language='sql').classes('w-full').style('max-height: 9rem; overflow: auto')
         else:
@@ -166,11 +166,11 @@ def calculation(group, ids, engine, metadata, input_table):
             'geometria_barriera': 'diffrazione',
         }.get(first)
         if name == 'toni':
-            from tonal_chart import render
+            from editions.acustica.tonal_chart import render
             render(rows('spettro_tonale'), data, tonal_selection)
         elif plot:
             chart(plot, data if name == plot else selected_rows(plot))
-        from prospetto import present
+        from editions.acustica.prospetto import present
         present(first, rows, selected_rows, case, occupancy)
         if data and name not in ('potere_fonoisolante', 'operazioni_livelli'):
             grid(data, [{'field': k, 'headerName': str(field(k))} for k in data[0]])

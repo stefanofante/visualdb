@@ -1,6 +1,6 @@
 """Compact result tables arranged like the calculation workbooks."""
 from nicegui import ui
-from lingua_acustica import field, label
+from editions.acustica.lingua_acustica import field, label
 
 
 def number(v):

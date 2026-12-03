@@ -2,8 +2,8 @@
 from nicegui import ui
 from dbvisual.i18n import t
 
-from lingua_acustica import field
-from tonal_reference import FREQUENCIES, ISO_2003, ISO_PREVIOUS
+from editions.acustica.lingua_acustica import field
+from editions.acustica.tonal_reference import FREQUENCIES, ISO_2003, ISO_PREVIOUS
 
 VIEWS = ('Grafico2 2003', 'Grafico2', 'Grafico1 2003', 'Grafico1', 'Gr.Ton.')
 

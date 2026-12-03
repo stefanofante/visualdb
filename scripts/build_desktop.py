@@ -35,12 +35,16 @@ def main(acustica=False) -> None:
         "--add-data",
         f"{ROOT / 'dbvisual' / 'locales'}{os.pathsep}{os.path.join('dbvisual', 'locales')}",
     ]
+    acoustic_dir = os.path.join("editions", "acustica")
+    for item in ("locales", "etichette.json"):
+        dest = os.path.join(acoustic_dir, item) if (edition / item).is_dir() else acoustic_dir
+        args.extend(["--add-data", f"{edition / item}{os.pathsep}{dest}"])
     if acustica:
         args.extend(["--paths", str(ROOT), "--paths", str(edition)])
         for folder in ("seeds", "workbook-data"):
-            args.extend(["--add-data", f"{edition / folder}{os.pathsep}{folder}"])
-        for file in ( "previsione_r2.sql", "etichette.json", "guida_modelli.md"):
-            args.extend(["--add-data", f"{edition / file}{os.pathsep}."])
+            args.extend(["--add-data", f"{edition / folder}{os.pathsep}{os.path.join(acoustic_dir, folder)}"])
+        for file in ("previsione_r2.sql", "guida_modelli.md"):
+            args.extend(["--add-data", f"{edition / file}{os.pathsep}{acoustic_dir}"])
     for dist in ("dbvisual", "nicegui", "duckdb-engine", "keyring"):
         args.extend(["--copy-metadata", dist])
     for pkg in ("sqlglot.dialects", "duckdb_engine", "sqlalchemy.dialects"):
