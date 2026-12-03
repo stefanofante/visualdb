@@ -28,7 +28,7 @@ jobs:
           architecture: ${{ matrix.arch }}
       - if: runner.os == 'macOS'
         run: brew install unixodbc
-      - run: python -m pip install ".[dev,all-drivers,packaging]"
+      - run: python -m pip install ".[dev,all-drivers,packaging]" playwright
       - run: python editions/acustica/build.py
       - if: runner.os == 'Windows'
         shell: pwsh
