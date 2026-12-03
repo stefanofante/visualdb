@@ -1,0 +1,153 @@
+"""DBVisual ACUSTICA, private Windows edition."""
+from __future__ import annotations
+from pathlib import Path
+import math
+import os
+import shutil
+import socket
+import sqlite3
+import sys
+import webbrowser
+from contextlib import closing
+from lingua_acustica import label as traduci
+from dbvisual.i18n import t
+
+HERE = Path(__file__).resolve().parent
+PROFILE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "DBVisual-ACUSTICA"
+GROUPS = [
+ ("Riverberazione e trattamento", [("rt_scenario","Ambienti"),("rt_surface","Superfici"),("rt_surface_band","Coefficienti di assorbimento"),("rt_band","Bande e assorbimento delle sedute"),("rt_occupancy","Occupazione"),("rt_source","Sorgente"),("rt_distance","Distanze"),("rt_calibration","Calibrazione")], [("riverbero","T60 e obiettivo per banda"),("campo_sonoro","Livello a distanza"),("calibrazione","Pressione e potenza")]),
+ ("Potere fonoisolante per massa", [("strati","Materiali e spessori")],[("potere_fonoisolante","Rw secondo i sei metodi"),("massa_frequenza","Isolamento per frequenza")]),
+ ("Barriera acustica",[("geometria_barriera","Geometria e correzioni"),("spettro_barriera","Spettro della sorgente")],[("diffrazione","Diffrazione per banda"),("livelli_barriera","Livello globale con e senza barriera")]),
+ ("Modi della sala rettangolare",[("sala","Dimensioni e velocità del suono")],[("modi","Frequenze e spaziatura dei modi"),("conteggio_modale","Numero di modi per terzo di ottava"),("intervalli_modali","Intervalli e coincidenze"),("dimensionamento_sala","Dimensioni per rapporto geometrico")]),
+ ("Ricerca della componente tonale",[("spettro_tonale","Livelli in terzi di ottava")],[("toni","Picchi e confronto delle due isofoniche")]),
+ ("Pareti, facciate e solai",[("spettri_edilizia","Spettri per prospetto")],[("prospetti","Indici e adattamenti originali"),("elementi_edilizia","Stratigrafie dei prospetti"),("verifica_spettri","Scarti dalla curva di riferimento"),("indici_spettri","Indici ricalcolati dagli spettri")]),
+ ("Previsione edilizia per bande",[("pr_caso","Casi e geometria"),("pr_elemento","Elementi, superfici e masse"),("pr_prestazione","Prestazioni e rivestimenti per banda"),("pr_giunto","Percorsi e giunti"),("pr_accoppiamento","Dati di accoppiamento per banda"),("pr_forma","Forma di facciata per banda"),("pr_rivestimento","Rivestimenti dei prospetti")],[("pr_spettro_elemento","Spettri impiegati nel calcolo"),("pr_trasmissioni","Contributi dei percorsi laterali"),("pr_previsione","Spettro previsto e stato degli ingressi"),("pr_indici","Indici previsti su 16 bande"),("pr_diretto_globale","Stima diretta dai dati globali del prospetto")]),
+ ("Operazioni sui livelli",[("misure_livelli","Livelli, orari e durate"),("propagazione","Distanza, sorgente e fondo"),("livelli_banda","Spettro da ponderare"),("periodi","Orari dei periodi"),("percentile","Percentuale di superamento")],[("operazioni_livelli","Somma energetica, media e Leq"),("conversioni","Propagazione e conversioni"),("medie_periodi","Leq giorno, sera e notte"),("indicatori_giornalieri","Lden e CNEL"),("livello_percentile","Livello di superamento"),("ponderati","Livelli A e C per banda"),("totali_ponderati","Livelli globali A e C")])
+]
+NOTES = {"Previsione edilizia per bande":"Aprire un caso o uno dei tre esempi. Usare R e Ln in opera per banda. Indicare 0 per una correzione nulla. Per il giunto scegliere Dv in opera, K con lunghezze di assorbimento, oppure T/croce rigidi per elementi massivi. La stima di massa è facoltativa e usa la formula del foglio per parete in CLS. Il report dello spettro segnala i dati mancanti.","Barriera acustica":"Inserire le distanze orizzontali dai due lati della barriera. Il livello schermato è disponibile quando il bordo intercetta la linea sorgente–ricettore.",
+"Pareti, facciate e solai":"Selezionare il prospetto tramite il suo ID. Il ricalcolo usa i livelli di banda e trasla la curva del prospetto a passi di 1 dB. Stratigrafie e termini di adattamento sono valori del documento originale.",
+"Ricerca della componente tonale":"Confronto fra i due metodi del foglio. Il controllo vale 1 se nessuna banda supera la curva al decimo di dB.",
+"Modi della sala rettangolare":"Il calcolo usa le 999 terne di indici del modello originale."}
+def install_math():
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+    @event.listens_for(Engine, 'connect')
+    def sql_math(conn, _record):
+        if not isinstance(conn,sqlite3.Connection):
+            return
+        for name,arity in [('pow',2),('sqrt',1),('log10',1),('tanh',1),('floor',1)]:
+            def safe(*args, f=getattr(math,name)):
+                if None in args: return None
+                try: return f(*args)
+                except (ValueError,OverflowError): return None
+            conn.create_function(name,arity,safe,deterministic=True)
+
+def setup(profile):
+    from filelock import FileLock
+    from dbvisual.app.state import init_state
+    from dbvisual.app.definitions import validated_json
+    from dbvisual.app.form_service import FormSpec, FieldConfig
+    from dbvisual.app.report_service import ReportSpec
+    from dbvisual.app.query_builder import build_queryspec
+    from dbvisual.app.sheet_service import resolve_saved_engine
+    profile.mkdir(exist_ok=True,parents=True)
+    state=init_state(profile/'catalogo.sqlite',use_keyring=False,data_dir=profile)
+    db=profile/'ACUSTICA.sqlite'
+    with FileLock(str(profile/'catalogo.lock')):
+        if not db.exists():
+            temp=db.with_suffix('.tmp')
+            shutil.copyfile(HERE/'ACUSTICA.sqlite',temp)
+            temp.replace(db)
+        from previsione import aggiorna
+        aggiorna(db)
+        store=state.store
+        cid=next((x['id'] for x in store.list_connections() if x.get('database')==str(db)),None)
+        if cid is None: cid=store.create_connection('ACUSTICA','sqlite',database=str(db))
+        _,meta=resolve_saved_engine(store.get_connection(cid),state.secrets,refresh=True)
+        app_id=store.get_or_create_application('ACUSTICA')
+        ids={(r['kind'],r['name']):r['id'] for r in store.list_definitions(app_id)}
+        for _, forms,reports in GROUPS:
+            for kind,items in [('form',forms),('report',reports)]:
+                for table,label in items:
+                    if (kind,label) in ids: continue
+                    if kind=='form':
+                        cols=list(meta.tables[table].columns.keys())
+                        model=FormSpec(connection_id=cid,spec=build_queryspec(meta,table,cols,[]),fields=[FieldConfig(field=c,label=c.replace('_',' ').capitalize(),width=6) for c in cols])
+                    else:
+                        model=ReportSpec(connection_id=cid,source='custom',custom_sql='SELECT * FROM '+table)
+                    data=validated_json(kind,model.model_dump(mode='json'),store)
+                    ids[kind,label]=store.create_definition_in(app_id,kind,label,data)
+        return ids
+
+def run():
+    from nicegui import ui,app
+    from filelock import FileLock,Timeout
+    from dbvisual.app import main
+    from dbvisual.app.shell import frame
+    lock=FileLock(str(PROFILE/'running.lock'))
+    address=PROFILE/'port'
+    try: lock.acquire(timeout=0)
+    except Timeout:
+        import time
+        for _ in range(60):
+            try:
+                port=int(address.read_text())
+                with socket.create_connection(('127.0.0.1',port),timeout=.2):pass
+                webbrowser.open(f'http://127.0.0.1:{port}/acustica')
+                return
+            except (OSError,ValueError):time.sleep(.25)
+        raise RuntimeError("Il processo di DBVisual ACUSTICA non risponde.")
+    try:
+        address.unlink(missing_ok=True)
+        install_math()
+        ids=setup(PROFILE)
+        @ui.page('/acustica')
+        def home():
+            with frame():
+                with ui.row().classes('items-center justify-between w-full'):
+                    ui.label('DBVisual ACUSTICA').classes('text-2xl font-bold')
+                    ui.button(traduci('Chiudi applicazione'),icon='power_settings_new',on_click=app.shutdown).props('flat')
+                ui.link(traduci("Istruzioni e riferimenti per la previsione edilizia"),"/modelli-edilizi")
+                with ui.grid().classes('w-full grid-cols-1 lg:grid-cols-2 gap-4'):
+                    for title,forms,reports in GROUPS:
+                        with ui.card().classes('w-full'):
+                            ui.label(traduci(title)).classes('text-lg font-semibold')
+                            if title in NOTES:ui.label(traduci(NOTES[title])).classes('text-sm')
+                            with ui.row().classes('gap-8'):
+                                for category,items,path in [('Ingressi',forms,'form'),('Risultati',reports,'report')]:
+                                    with ui.column().classes('gap-1'):
+                                        ui.label(traduci(category)).classes('font-medium')
+                                        for _,name in items:
+                                            ui.link(traduci(name),f'/{path}s/{ids[path,name]}')
+        @ui.page('/modelli-edilizi')
+        def istruzioni():
+            with frame():
+                ui.label(traduci("Istruzioni e riferimenti per la previsione edilizia")).classes("text-2xl font-bold")
+                for i in range(5):
+                    ui.label(t(f"acustica.guide{i}_0")).classes("text-lg font-semibold")
+                    ui.label(t(f"acustica.guide{i}_1")).classes("max-w-3xl whitespace-pre-line")
+                ui.markdown((HERE/"guida_modelli.md").read_text(encoding="utf-8").split("## Riferimenti del modello")[1])
+        main.bootstrap=lambda: None
+        main.TITLE='DBVisual ACUSTICA'
+        with closing(socket.socket()) as s:
+            s.bind(('127.0.0.1',0))
+            port=s.getsockname()[1]
+        address.write_text(str(port))
+        main.run(mode='web',port=port)
+    finally:
+        address.unlink(missing_ok=True)
+        lock.release()
+
+if __name__=='__main__':
+    PROFILE.mkdir(parents=True,exist_ok=True)
+    os.chdir(PROFILE)
+    if sys.stdout is None or sys.stderr is None:
+        sys.stdout=sys.stderr=open(PROFILE/'avvio.log','a',encoding='utf-8',buffering=1)
+    try: run()
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        if os.name=='nt':
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0,f'Avvio non riuscito. Dettagli in {PROFILE / "avvio.log"}','DBVisual ACUSTICA',16)
+        raise
