@@ -6,6 +6,19 @@ replace its planned status with the release date before tagging.
 
 ## [1.2.3.0] - planned
 
+- Add offline English, Italian, French, German, Spanish and Portuguese interfaces
+  and Help, with persistent System/explicit language selection. Detect the primary
+  desktop UI or browser language; unsupported primary languages fall directly to
+  English. Update mounted windows without discarding edits, reading rows or rerunning
+  notebook cells. Keep numeric, date/time and explicit CSV conventions unchanged.
+- Add a visual form designer with drag, keyboard movement, resizing, sections,
+  source-linked filters, summaries, detail tables and saved charts. Preserve legacy
+  forms, record-save review and concurrent definition checks. Share read-only preview
+  and final rendering, show source rows and partial-result limits, and supply an
+  editable Sales and margins form through Sample database.
+- Check catalog keys and named parameters in CI and add reproducible Chromium
+  acceptance coverage for forms, numerical source agreement and live language changes.
+
 - Keep encrypted DuckDB readers and writers on independent transactions. Match floating-point
   optimistic guards at column precision and omit types without safe equality operators.
 - Fix clipboard confirmations, automatic desktop ports, loopback-only binds and the web-mode

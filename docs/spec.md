@@ -175,7 +175,8 @@ Modern layout, designed for daily use by non-technical users.
   a missing key, including upgrades, means System. Explicit choices survive restarts.
 - System uses only the primary UI-language preference. On Windows use the preferred
   Windows UI languages, not regional number/date settings; on macOS use the first
-  AppleLanguages entry. In web mode use the browser's primary language, initially
+  Core Foundation preferred-language entry (AppleLanguages). In web mode use the
+  browser's primary language, initially
   negotiated from Accept-Language and confirmed from navigator.languages. Normalize
   regional tags (`de-CH` to `de`, `pt-BR` to `pt`). An unsupported or unavailable
   primary language means English immediately; do not try subsequent preferences.
@@ -227,8 +228,10 @@ Modern layout, designed for daily use by non-technical users.
 - Record forms use the existing optimistic save/review and field authorization.
   Result forms expose filters and read-only summaries, chart and rows rather than
   record-write commands. Every aggregate/chart opens its contributing source rows;
-  filtered scope, loaded count, page-only scope and truncation are visible. All
-  displayed blocks use the same frozen source/filter result for a refresh.
+  filtered scope, loaded count and truncation are visible. Form blocks always use
+  all loaded source rows after linked form filters, independently of another
+  editor's current page or selection. All displayed blocks use the same frozen
+  source/filter result for a refresh.
 - Preview and daily use share a renderer. Preview disables all record writes.
   Save layout validates and atomically replaces only the form definition using the
   existing compare-and-replace guard. Cancel discards the designer copy without
