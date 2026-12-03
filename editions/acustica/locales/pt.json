@@ -253,5 +253,8 @@
   "acustica.field.indicatore_db": "Indicador (dB)",
   "acustica.field.lx_db": "Lx (dB)",
   "acustica.field.la_db": "la (dB)",
-  "acustica.field.lc_db": "lc (dB)"
+  "acustica.field.lc_db": "lc (dB)",
+  "acustica.sheet": "Folha",
+  "acustica.rw_mean": "Média dos seis métodos (dB)",
+  "acustica.changed": "Valor alterado noutra janela."
 }

@@ -48,7 +48,7 @@ def setup(profile):
     from dbvisual.app.form_service import FormSpec, FieldConfig
     from dbvisual.app.report_service import ReportSpec
     from dbvisual.app.query_builder import build_queryspec
-    from dbvisual.app.sheet_service import resolve_saved_engine
+    from dbvisual.app.sheet_service import resolve_saved_engine, SheetSpec
     profile.mkdir(exist_ok=True,parents=True)
     state=init_state(profile/'catalogo.sqlite',use_keyring=False,data_dir=profile)
     db=profile/'ACUSTICA.sqlite'
@@ -62,21 +62,25 @@ def setup(profile):
         store=state.store
         cid=next((x['id'] for x in store.list_connections() if x.get('database')==str(db)),None)
         if cid is None: cid=store.create_connection('ACUSTICA','sqlite',database=str(db))
-        _,meta=resolve_saved_engine(store.get_connection(cid),state.secrets,refresh=True)
+        engine,meta=resolve_saved_engine(store.get_connection(cid),state.secrets,refresh=True)
         app_id=store.get_or_create_application('ACUSTICA')
         ids={(r['kind'],r['name']):r['id'] for r in store.list_definitions(app_id)}
         for _, forms,reports in GROUPS:
-            for kind,items in [('form',forms),('report',reports)]:
+            for kind,items in [('form',forms),('report',reports),('sheet',forms)]:
                 for table,label in items:
+                    if kind == "sheet":
+                        label = "Sheet · " + label
                     if (kind,label) in ids: continue
                     if kind=='form':
                         cols=list(meta.tables[table].columns.keys())
                         model=FormSpec(connection_id=cid,spec=build_queryspec(meta,table,cols,[]),fields=[FieldConfig(field=c,label=c.replace('_',' ').capitalize(),width=6) for c in cols])
+                    elif kind == 'sheet':
+                        model = SheetSpec(connection_id=cid, spec=build_queryspec(meta,table,list(meta.tables[table].columns.keys()),[]))
                     else:
                         model=ReportSpec(connection_id=cid,source='custom',custom_sql='SELECT * FROM '+table)
                     data=validated_json(kind,model.model_dump(mode='json'),store)
                     ids[kind,label]=store.create_definition_in(app_id,kind,label,data)
-        return ids
+        return ids, engine, meta
 
 def run():
     from nicegui import ui,app
@@ -101,7 +105,7 @@ def run():
         raise RuntimeError("DBVisual ACUSTICA è già in esecuzione. Controllare la finestra nella barra delle applicazioni.")
     try:
         install_math()
-        ids=setup(PROFILE)
+        ids, engine, metadata = setup(PROFILE)
         @ui.page('/acustica')
         def home():
             with frame():
@@ -109,23 +113,24 @@ def run():
                     async def check_native_window():
                         ready = await ui.run_javascript("Boolean(window.pywebview?.api) && document.title.includes('ACUSTICA')", timeout=10)
                         if ready:
-                            Path(os.environ["DBVISUAL_NATIVE_TEST"]).write_text(str(len(ids)), encoding="ascii")
+                            Path(os.environ["DBVISUAL_NATIVE_TEST"]).write_text(f"{len(ids)} {port}", encoding="ascii")
                     ui.timer(1, check_native_window)
                 with ui.row().classes('items-center justify-between w-full'):
                     ui.label('DBVisual ACUSTICA').classes('text-2xl font-bold')
                     ui.button(traduci('Chiudi applicazione'),icon='power_settings_new',on_click=app.shutdown).props('flat')
                 ui.link(traduci("Istruzioni e riferimenti per la previsione edilizia"),"/modelli-edilizi")
                 with ui.grid().classes('w-full grid-cols-1 lg:grid-cols-2 gap-4'):
-                    for title,forms,reports in GROUPS:
-                        with ui.card().classes('w-full'):
-                            ui.label(traduci(title)).classes('text-lg font-semibold')
-                            if title in NOTES:ui.label(traduci(NOTES[title])).classes('text-sm')
-                            with ui.row().classes('gap-8'):
-                                for category,items,path in [('Ingressi',forms,'form'),('Risultati',reports,'report')]:
-                                    with ui.column().classes('gap-1'):
-                                        ui.label(traduci(category)).classes('font-medium')
-                                        for _,name in items:
-                                            ui.link(traduci(name),f'/{path}s/{ids[path,name]}')
+                    for title, forms, _ in GROUPS:
+                        ui.link(traduci(title), '/acustica/' + forms[0][0]).classes('text-lg')
+        @ui.page('/acustica/{calculation}')
+        def calculation_page(calculation: str):
+            from fastapi import HTTPException
+            from worksheet import worksheet
+            group = next((g for g in GROUPS if g[1][0][0] == calculation), None)
+            if group is None:
+                raise HTTPException(404)
+            with frame():
+                worksheet(group, ids, engine, metadata)
         @ui.page('/modelli-edilizi')
         def istruzioni():
             with frame():

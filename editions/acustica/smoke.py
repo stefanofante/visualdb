@@ -10,6 +10,43 @@ import time
 from filelock import FileLock
 from platformdirs import user_data_path
 
+from playwright.sync_api import expect, sync_playwright
+
+
+def verify_worksheets(port):
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="chrome")
+        page = browser.new_page(viewport={"width": 1680, "height": 1000})
+        base = f"http://127.0.0.1:{port}/acustica"
+        for route in ("strati", "sala", "spettro_tonale", "spettri_edilizia", "pr_caso",
+                      "misure_livelli", "rt_scenario", "geometria_barriera"):
+            page.goto(base)
+            page.locator(f'a[href="/acustica/{route}"]').click()
+            expect(page.locator('.ag-center-cols-container .ag-cell').first).to_be_visible()
+            sheet_link = page.locator('a[href^="/sheets/"]')
+            expect(sheet_link).to_be_visible()
+            if route not in ("rt_scenario", "geometria_barriera"):
+                continue
+            rt = route == "rt_scenario"
+            column = "area_m2" if rt else "altezza_barriera_m"
+            result = "t60_s" if rt else "attenuazione_db"
+            cell = page.locator(f'.ag-center-cols-container [col-id="{column}"]').first
+            output = page.locator(f'.ag-center-cols-container [col-id="{result}"]').first
+            before = output.inner_text()
+            new = str(float(cell.inner_text()) + 0.5)
+            cell.click()
+            editor = page.locator('.ag-cell-inline-editing input')
+            editor.fill(new)
+            editor.press("Enter")
+            expect(output).not_to_have_text(before)
+            page.reload()
+            expect(cell).to_have_text(new)
+            sheet_link.click()
+            expect(page.locator('.ag-center-cols-container .ag-cell').first).to_be_visible()
+            print(f"{route}: saved {column}={new}, recalculated {result}, opened Sheet")
+        browser.close()
+
+
 with tempfile.TemporaryDirectory() as work, ExitStack() as stack:
     marker = Path(work) / "native"
     env = dict(os.environ, DBVISUAL_NATIVE_TEST=str(marker))
@@ -35,8 +72,10 @@ with tempfile.TemporaryDirectory() as work, ExitStack() as stack:
         child = subprocess.Popen([sys.argv[1]], env=env)
         stack.callback(child.terminate)
     for _ in range(120):
-        if marker.exists() and marker.read_text() == "54":
-            print("Embedded native window displayed 26 forms and 28 reports")
+        ready = marker.read_text().split() if marker.exists() else []
+        if len(ready) == 2 and ready[0] == "80":
+            verify_worksheets(int(ready[1]))
+            print("Embedded native window displayed 26 sheets, 26 forms and 28 reports")
             break
         time.sleep(1)
     else:

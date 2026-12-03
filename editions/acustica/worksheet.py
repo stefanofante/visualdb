@@ -1,0 +1,230 @@
+"""Editable worksheet and live results for the acoustic catalogue."""
+from math import isfinite
+from statistics import mean
+
+from nicegui import ui
+from sqlalchemy import update
+from sqlalchemy.exc import SQLAlchemyError
+
+from dbvisual.core.events import CrudEvent, emit
+from dbvisual.i18n import t
+from lingua_acustica import field, label
+
+# Each workbench starts with the input and result normally used for a variation.
+DEFAULTS = {
+    'rt_scenario': ('rt_surface', 'riverbero'),
+    'spettri_edilizia': ('spettri_edilizia', 'verifica_spettri'),
+    'pr_caso': ('pr_caso', 'pr_previsione'),
+}
+CHARTS = {
+    'diffrazione': ('hz', ['lp_db', 'lp_schermato_db'], 'dB'),
+    'riverbero': ('centre_hz', ['t60_s', 'obiettivo_s'], 's'),
+    'massa_frequenza': ('hz', ['r_db'], 'dB'),
+    'toni': ('hz', ['livello_db', 'curva_2003_db', 'curva_precedente_db'], 'dB'),
+    'conteggio_modale': ('hz', ['numero_modi'], ''),
+    'verifica_spettri': ('hz', ['livello_db', 'riferimento_originale_db'], 'dB'),
+    'pr_previsione': ('hz', ['previsione_db'], 'dB'),
+    'ponderati': ('hz', ['lp_db', 'la_db', 'lc_db'], 'dB'),
+}
+SCOPES = {
+    'rt_scenario': ('rt_scenario', 'scenario', 'title'),
+    'spettri_edilizia': ('prospetti', 'id', 'file_origine'),
+    'pr_caso': ('pr_caso', 'id', 'nome'),
+}
+
+
+def worksheet(group, ids, engine, metadata):
+    title, inputs, outputs = group
+    first = inputs[0][0]
+    input_names, output_names = dict(inputs), dict(outputs)
+    initial_input, initial_output = DEFAULTS.get(first, (first, outputs[0][0]))
+    tables = metadata.tables
+    # SQLAlchemy reflects input tables; calculation views are read-only.
+    def rows(name, **filters):
+        with engine.connect() as conn:
+            from sqlalchemy import text
+            # Identifiers here come exclusively from the built-in catalogue and schema.
+            where = ' AND '.join(f'"{key}" = :{key}' for key in filters)
+            query = f'SELECT * FROM "{name}"' + (' WHERE ' + where if where else '')
+            return [dict(row) for row in conn.execute(text(query), filters).mappings()]
+
+    ui.link('DBVisual ACUSTICA', '/acustica')
+    ui.label(label(title)).classes('text-xl font-semibold')
+    case = occupancy = None
+    if first in SCOPES:
+        table, key, caption = SCOPES[first]
+        choices = {r[key]: r[caption] for r in rows(table)}
+        case = ui.select(choices, value=next(iter(choices), None), label=field(caption))
+    if first == 'rt_scenario':
+        choices = {r['occupied_fraction']: f"{r['occupied_fraction']:.0%}" for r in rows('rt_occupancy')}
+        occupancy = ui.select(choices, value=next(iter(choices), None), label=label('Occupazione'))
+
+    def selected_rows(name):
+        if not case:
+            return rows(name)
+        key = case.value
+        if key is None:
+            return []
+        caption = case.options[key]
+        if first == 'rt_scenario':
+            if name in ('rt_scenario', 'rt_surface'):
+                return rows(name, scenario=key)
+            if name == 'riverbero':
+                return rows(name, scenario_title=caption, occupied_fraction=occupancy.value)
+            if name == 'campo_sonoro':
+                return rows(name, scenario_title=caption)
+            if name == 'rt_surface_band':
+                keys = {r['surface_id'] for r in rows('rt_surface', scenario=key)}
+                return [r for r in rows(name) if r['surface_id'] in keys]
+        if first == 'spettri_edilizia':
+            if name in ('spettri_edilizia', 'elementi_edilizia'):
+                return rows(name, prospetto_id=key)
+            return rows(name, file_origine=caption)
+        if first == 'pr_caso':
+            if name == 'pr_caso':
+                return rows(name, id=key)
+            if name in ('pr_indici', 'pr_diretto_globale'):
+                return rows(name, nome=caption)
+            if name in ('pr_prestazione', 'pr_spettro_elemento', 'pr_rivestimento', 'pr_accoppiamento'):
+                join = 'giunto' if name == 'pr_accoppiamento' else 'elemento'
+                keys = {r['id'] for r in rows('pr_' + join, caso=key)}
+                return [r for r in rows(name) if r[join] in keys]
+            return rows(name, caso=key)
+        return rows(name)
+
+    def format_number(value):
+        return '—' if value is None else f'{value:.2f}'
+
+    def chart(name, data):
+        if name not in CHARTS or not data:
+            return
+        x, ys, unit = CHARTS[name]
+        data = sorted(data, key=lambda row: row[x])
+        ui.echart({
+            'tooltip': {'trigger': 'axis'}, 'legend': {},
+            'grid': {'containLabel': True, 'left': 8, 'right': 36, 'bottom': 10},
+            'xAxis': {'type': 'category', 'name': 'Hz', 'data': [r[x] for r in data]},
+            'yAxis': {'type': 'value', 'name': unit},
+            'series': [{'name': str(field(y)), 'type': 'line', 'data': [r[y] for r in data]} for y in ys],
+        }).classes('w-full h-56')
+
+    def grid(data, columns, **options):
+        return ui.aggrid({'columnDefs': columns, 'rowData': data,
+                          'suppressColumnVirtualisation': True,
+                          'defaultColDef': {'width': 132, 'resizable': True, 'sortable': True, 'minWidth': 100},
+                          **options}).classes('w-full').style('height: 310px')
+
+    @ui.refreshable
+    def results():
+        name = result_select.value
+        data = selected_rows(name)
+        summary = {}
+        if first == 'geometria_barriera':
+            totals = rows('livelli_barriera')
+            summary = totals[0] if totals else {}
+        elif first == 'strati':
+            estimates = [r['rw_db'] for r in rows('potere_fonoisolante') if r['rw_db'] is not None]
+            summary = {'massa_kg_m2': rows('massa')[0]['massa_kg_m2'],
+                       'rw_mean': mean(estimates) if estimates else None}
+        elif first == 'spettri_edilizia':
+            ratings = selected_rows('indici_spettri')
+            if ratings:
+                summary = {k: ratings[0][k] for k in ('valore_dichiarato_db', 'indice_curva_db')}
+        with ui.row():
+            for col, value in summary.items():
+                heading = t('acustica.rw_mean') if col == 'rw_mean' else field(col)
+                ui.label(f'{heading} · {format_number(value)}').classes('font-semibold').mark(col)
+        plot = name if name in CHARTS else {
+            'strati': 'massa_frequenza', 'sala': 'conteggio_modale',
+            'geometria_barriera': 'diffrazione',
+        }.get(first)
+        if plot:
+            chart(plot, data if name == plot else selected_rows(plot))
+        if data:
+            grid(data, [{'field': k, 'headerName': str(field(k))} for k in data[0]])
+        ui.link(label(output_names[name]), f"/reports/{ids['report', output_names[name]]}")
+
+    @ui.refreshable
+    def inputs_grid():
+        name = input_select.value
+        table = tables[name]
+        data = selected_rows(name)
+        bands = {}
+        if name == 'rt_surface':
+            bands = {f"alpha_{r['band_id']}": r for r in rows('rt_band')}
+            cells = {(r['surface_id'], r['band_id']): r['alpha'] for r in selected_rows('rt_surface_band')}
+            for r in data:
+                r.update({col: cells.get((r['surface_id'], b['band_id'])) for col, b in bands.items()})
+        protected = {c.name for c in table.primary_key} | {c.name for c in table.c if c.foreign_keys}
+        if case and name == SCOPES[first][0]:
+            protected.add(SCOPES[first][2])
+        columns = []
+        for col in [*table.c.keys(), *bands]:
+            if col in protected and col in ('id', 'surface_id', 'scenario', 'caso', 'prospetto_id'):
+                continue
+            heading = f"α {bands[col]['centre_hz']:g} Hz" if col in bands else str(field(col))
+            columns.append({'field': col, 'headerName': heading, 'editable': col not in protected,
+                            'headerTooltip': heading, 'wrapHeaderText': True, 'autoHeaderHeight': True})
+        editable = grid(data, columns, singleClickEdit=True, stopEditingWhenCellsLoseFocus=True)
+        allowed = {c['field'] for c in columns if c['editable']}
+        primary = [c.name for c in table.primary_key]
+        originals = {tuple(r[k] for k in primary): r for r in data}
+
+        def changed(event):
+            args = event.args
+            col = args.get('colId')
+            if col not in allowed:
+                return
+            record = args['data']
+            original = originals.get(tuple(record.get(k) for k in primary))
+            if original is None:
+                return
+            target, target_col = table, col
+            keys = {k: original[k] for k in primary}
+            if col in bands:
+                target, target_col = tables['rt_surface_band'], 'alpha'
+                keys = {'surface_id': original['surface_id'], 'band_id': bands[col]['band_id']}
+            column = target.c[target_col]
+            try:
+                raw = record[col]
+                value = None if raw in (None, '') else column.type.python_type(raw)
+                if isinstance(value, float) and not isfinite(value):
+                    raise ValueError(raw)
+                if target_col == 'alpha' and (value is None or not 0 <= value <= 1):
+                    raise ValueError('0 ≤ α ≤ 1')
+                with engine.begin() as conn:
+                    stmt = update(target).where(*(target.c[k] == v for k, v in keys.items()),
+                                                column.is_not_distinct_from(original[col]))
+                    if conn.execute(stmt.values({target_col: value})).rowcount != 1:
+                        raise ValueError(str(t('acustica.changed')))
+            except (TypeError, ValueError, SQLAlchemyError) as error:
+                ui.notify(str(error), type='negative')
+                inputs_grid.refresh()
+                results.refresh()
+                return
+            original[col] = value
+            emit(CrudEvent('updated', target.name, {**keys, target_col: value}))
+            results.refresh()
+        editable.on('cellValueChanged', changed)
+        with ui.row():
+            ui.link(t('acustica.sheet'), f"/sheets/{ids['sheet', 'Sheet · ' + input_names[name]]}")
+            ui.link(label(input_names[name]), f"/forms/{ids['form', input_names[name]]}")
+
+    with ui.element('div').classes('grid grid-cols-1 xl:grid-cols-2 gap-4 w-full'):
+        with ui.column().classes('min-w-0 w-full'):
+            input_select = ui.select({k: str(label(v)) for k, v in inputs}, value=initial_input,
+                                     label=label('Ingressi')).classes('w-full')
+            inputs_grid()
+            input_select.on_value_change(lambda: inputs_grid.refresh())
+        with ui.column().classes('min-w-0 w-full'):
+            result_select = ui.select({k: str(label(v)) for k, v in outputs}, value=initial_output,
+                                      label=label('Risultati')).classes('w-full')
+            results()
+            result_select.on_value_change(lambda: results.refresh())
+    def change_case():
+        inputs_grid.refresh()
+        results.refresh()
+    if case:
+        case.on_value_change(change_case)
+    if occupancy:
+        occupancy.on_value_change(lambda: results.refresh())
