@@ -4,7 +4,7 @@ Before creating a tag, give its changes their published version and release date
 Use that entry as the GitHub release notes. Record development changes under the next version;
 replace its planned status with the release date before tagging.
 
-## [1.2.3.0] - planned
+## [1.2.4.0] - 
 
 - Add offline English, Italian, French, German, Spanish and Portuguese interfaces
   and Help, with persistent System/explicit language selection. Detect the primary
