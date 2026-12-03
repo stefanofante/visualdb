@@ -9,9 +9,11 @@ application's control and is not intercepted.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+from dbvisual.i18n import source_text
+
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-import json
 from weakref import WeakKeyDictionary
 
 from nicegui import Client, ui
@@ -48,7 +50,7 @@ def editor_title(name: str, list_route: str, list_name: str) -> ui.label:
             list_name, icon="arrow_back", on_click=lambda: leave(list_route)
         ).props(f'flat dense no-caps size=md aria-label="Back to {list_name}"').classes(
             "-ml-2 text-gray-700"
-        ).tooltip(f"Back to {list_name}")
+        ).tooltip(tr("shell.back_to_list_name_66501f", list_name=list_name))
         return ui.label(name).classes("text-2xl font-bold")
 
 
@@ -104,7 +106,7 @@ _SAMPLE_HELP = "Open editable examples and explore their data."
 
 
 def _menu_help(element, description):
-    element.props("data-menu-help=" + json.dumps(description))
+    element._props["data-menu-help"] = source_text(description)
     element.on(
         "pointerenter",
         js_handler="e => window.dbvMenuHelp?.(e.currentTarget.dataset.menuHelp,'pointer')",
@@ -147,7 +149,7 @@ def frame(active: str = "") -> Iterator[None]:
         .classes("bg-gray-50 text-gray-700 border-t px-3 py-1")
         .style("height:30px; min-height:30px")
     ):
-        ui.label("Ready").props(
+        ui.label(tr("common.ready")).props(
             'id="dbv-menu-status" role="status" aria-live="polite"'
         ).classes("text-xs truncate")
         # A separate stable slot remains visible while contextual help changes.
@@ -173,15 +175,15 @@ def frame(active: str = "") -> Iterator[None]:
 
     with ui.header().classes("items-center justify-between bg-primary text-white"):
         with ui.row().classes("items-center gap-2"):
-            menu = ui.button("Menu", icon="menu", on_click=toggle_menu).props(
-                'outline no-caps color=white aria-controls="app-navigation"'
-            )
-            ui.label("DBVisual").classes("text-xl font-bold")
+            menu = ui.button(
+                tr("shell.menu_57f5f5"), icon="menu", on_click=toggle_menu
+            ).props('outline no-caps color=white aria-controls="app-navigation"')
+            ui.label(tr("shell.dbvisual_6f887b")).classes("text-xl font-bold")
         with ui.row().classes("items-center gap-3"):
-            ui.label("Local visual DB builder").classes(
+            ui.label(tr("shell.local_visual_db_builder_15e86f")).classes(
                 "hidden sm:block text-sm opacity-80"
             )
-            ui.button("Help", icon="help", on_click=guide.open).props(
+            ui.button(tr("shell.help_c47ae1"), icon="help", on_click=guide.open).props(
                 "flat color=white"
             ).classes("text-white")
 
@@ -214,7 +216,9 @@ def frame(active: str = "") -> Iterator[None]:
                 js_handler="e => { if(!e.currentTarget.contains(e.relatedTarget))window.dbvMenuHelp?.('','focus'); }",
             )
             close_button = (
-                ui.button("Close menu", icon="close", on_click=close_menu)
+                ui.button(
+                    tr("shell.close_menu_6c9fc9"), icon="close", on_click=close_menu
+                )
                 .props("flat no-caps align=left")
                 .classes("w-full")
             )
@@ -227,7 +231,7 @@ def frame(active: str = "") -> Iterator[None]:
                     if route == active:
                         link.props('aria-current="page"')
                     ui.icon(icon).props('aria-hidden="true"')
-                    ui.label(label)
+                    ui.label(source_text(label))
             # Occasional, not daily: the examples live at the end of the menu.
             ui.separator().classes("my-1")
 
@@ -241,10 +245,14 @@ def frame(active: str = "") -> Iterator[None]:
                 )
 
             sample = (
-                ui.button("Sample database", icon="science", on_click=sample_database)
+                ui.button(
+                    tr("shell.sample_database_cba744"),
+                    icon="science",
+                    on_click=sample_database,
+                )
                 .props("flat no-caps align=left")
                 .classes("w-full dbv-nav-action")
-                .tooltip("Ready-to-use examples on a database you can edit")
+                .tooltip(tr("shell.ready_to_use_examples_on_a_database_ee78eb"))
             )
             _menu_help(sample, _SAMPLE_HELP)
 

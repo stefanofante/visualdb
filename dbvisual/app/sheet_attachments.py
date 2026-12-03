@@ -8,6 +8,8 @@ Deleting a row cascades to its files. Related (lookup) columns are never touched
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import json
 from typing import Any
 
@@ -31,12 +33,16 @@ def record_key(view: SheetView, row: dict[str, Any]) -> str:
 def inserted_record_key(view: SheetView, primary_key) -> str:
     """Project the database key into the same field order used by the saved view."""
     if primary_key is None or not view.pk_fields:
-        raise ValueError("An attachment needs a complete record key.")
+        raise ValueError(
+            tr("sheet_attachments.an_attachment_needs_a_complete_record_key_346f7f")
+        )
     columns = view.field_to_column
     keys = primary_key._mapping
     projected = {field: keys.get(columns[field]) for field in view.pk_fields}
     if len(projected) != len(primary_key) or None in projected.values():
-        raise ValueError("An attachment needs a complete record key.")
+        raise ValueError(
+            tr("sheet_attachments.an_attachment_needs_a_complete_record_key_346f7f")
+        )
     return record_key(view, projected)
 
 

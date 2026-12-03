@@ -17,6 +17,8 @@ keeps its point and gets no statistical interval, with the reason stated.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import math
 from dataclasses import dataclass
 from typing import Any
@@ -24,14 +26,14 @@ from typing import Any
 from dbvisual.app.numeric import to_number
 
 METHOD_LABELS = {
-    "fixed": "± fixed amount",
-    "percent": "± percentage of the value",
-    "column": "± uncertainty column",
-    "columns": "−/+ uncertainty columns",
-    "bounds": "lower/upper endpoints",
-    "sd": "± sample standard deviation",
-    "sem": "± standard error of the mean",
-    "ci": "confidence interval of the mean (Student's t)",
+    "fixed": tr("uncertainty.328a2e5df252"),
+    "percent": tr("uncertainty.b4e361083990"),
+    "column": tr("uncertainty.fbe925bb75ce"),
+    "columns": tr("uncertainty.c255ad5c48ef"),
+    "bounds": tr("uncertainty.e5f3896e0083"),
+    "sd": tr("uncertainty.ea1ccacbc140"),
+    "sem": tr("uncertainty.1e8b95a4c4f3"),
+    "ci": tr("uncertainty.10ee7d01c050"),
 }
 
 
@@ -165,9 +167,11 @@ def t_cdf(t: float, df: int) -> float:
 def t_critical(level: float, df: int) -> float:
     """Two-sided critical value: ``P(|T| <= t) = level`` (e.g. 0.95, df 2 -> 4.3027)."""
     if not 0 < level < 1:
-        raise ValueError("The confidence level is a fraction between 0 and 1.")
+        raise ValueError(
+            tr("uncertainty.the_confidence_level_is_a_fraction_between_773937")
+        )
     if df < 1:
-        raise ValueError("At least one degree of freedom is needed.")
+        raise ValueError(tr("uncertainty.at_least_one_degree_of_freedom_is_3359aa"))
     target = 0.5 + level / 2.0
     low, high = 0.0, 1.0
     while t_cdf(high, df) < target:

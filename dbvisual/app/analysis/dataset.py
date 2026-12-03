@@ -115,18 +115,26 @@ class Revision:
 
     def describe(self) -> str:
         """The scope and count shown beside every chart and before every export."""
-        label = {
-            "all": "All filtered rows",
-            "page": "Current page",
-            "selected": "Selected rows",
-        }[self.scope]
-        text = f"{label} · {self.count:,} row{'' if self.count == 1 else 's'}"
+        from dbvisual.i18n import source_text, t
+
+        label = source_text(
+            {
+                "all": "All filtered rows",
+                "page": "Current page",
+                "selected": "Selected rows",
+            }[self.scope]
+        )
+        text = t(
+            "scope.row" if self.count == 1 else "scope.rows",
+            scope=label,
+            count=self.count,
+        )
         if self.scope != "all":
-            text += f" of {self.matching_count:,} matching"
+            text += t("scope.matching", count=self.matching_count)
         if self.preview:
-            text += " · Preview (unsaved edits)"
+            text += t("scope.preview")
         if self.truncated:
-            text += " · first rows only (row limit reached)"
+            text += t("scope.limited")
         return text
 
 

@@ -8,6 +8,8 @@ updatable; related columns are added read-only.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 from sqlalchemy import MetaData
 
 from dbvisual.core.introspect import (
@@ -67,7 +69,12 @@ def build_queryspec(
             if constraint.referred_table is target
         ]
         if len(matches) > 1 or target is main:
-            raise ValueError(f"Choose an unambiguous lookup table for {rtable}.")
+            raise ValueError(
+                tr(
+                    "query_builder.choose_an_unambiguous_lookup_table_for_rtable_e96eb4",
+                    rtable=rtable,
+                )
+            )
         if not matches:  # not on the "one" side -> reject (would duplicate main rows)
             continue
         fk = matches[0].elements[0]

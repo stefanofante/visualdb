@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import os
 import tempfile
 from pathlib import Path, PureWindowsPath
@@ -18,13 +20,12 @@ def existing_database_path(value: str) -> str:
     """
     if value == ":memory:":
         raise ValueError(
-            "An in-memory database cannot be saved as a connection. "
-            "Choose a database file, or use Create database."
+            tr("database_files.an_in_memory_database_cannot_be_saved_e8b57d")
         )
     path = Path(value).expanduser()
     if not value or not path.is_file():
         raise ValueError(
-            "Choose an existing database file. To make a new one, use Create database."
+            tr("database_files.choose_an_existing_database_file_to_make_c608b7")
         )
     return str(path.resolve())
 
@@ -45,23 +46,25 @@ def create_database_file(
     into place only when complete; an existing file is never replaced.
     """
     if dialect not in {"sqlite", "duckdb"}:
-        raise ValueError("Choose SQLite or DuckDB.")
+        raise ValueError(tr("database_files.choose_sqlite_or_duckdb_10ef30"))
     filename = filename.strip()
     if (
         not filename
         or filename in {".", "..", ":memory:"}
         or Path(filename).name != filename
     ):
-        raise ValueError("Enter a file name and select its folder separately.")
+        raise ValueError(tr("database_files.enter_a_file_name_and_select_its_80dd4a"))
     if os.name == "nt" and (
         _is_reserved_windows_name(filename)
         or filename.endswith(".")
         or any(c in '<>:"|?*' or ord(c) < 32 for c in filename)
     ):
-        raise ValueError("Choose a valid Windows file name.")
+        raise ValueError(tr("database_files.choose_a_valid_windows_file_name_743a4d"))
     directory = Path(folder).expanduser()
     if not folder.strip() or not directory.is_absolute() or not directory.is_dir():
-        raise ValueError("Select an existing folder or enter its full path.")
+        raise ValueError(
+            tr("database_files.select_an_existing_folder_or_enter_its_564c72")
+        )
     target = directory / filename
     if not target.suffix:
         target = target.with_suffix("." + dialect)

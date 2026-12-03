@@ -218,6 +218,18 @@ def definitions(connection_id, metadata):
         ),
         Definition("sales_report", "report", "Sales and gross margins", sales_report),
         Definition(
+            "sales_form_source",
+            "report",
+            "Sales and margins source",
+            ReportSpec(
+                connection_id=connection_id,
+                spec=build_queryspec(
+                    metadata, "sale", list(metadata.tables["sale"].c.keys()), []
+                ),
+                analyses=[revenue.model_copy(deep=True), margin.model_copy(deep=True)],
+            ),
+        ),
+        Definition(
             "purchases_sheet",
             "sheet",
             "Material purchases",
@@ -237,6 +249,100 @@ def definitions(connection_id, metadata):
             ),
         ),
     ]
+
+
+def sales_form(connection_id, metadata, source_id):
+    """An ordinary editable definition using the existing commercial formulas."""
+    from dbvisual.app.form_service import FormElement, FormSpec
+
+    blocks = ["revenue", "cost", "margin", "margin_chart", "sales_detail"]
+    common = {"source_definition_id": source_id, "analysis_id": "an_sales_margin"}
+    return FormSpec(
+        connection_id=connection_id,
+        spec=build_queryspec(
+            metadata, "sale", list(metadata.tables["sale"].c.keys()), []
+        ),
+        mode="results",
+        layout=[
+            FormElement(id="heading", kind="section", label="Sales and margins", row=0),
+            FormElement(
+                id="start",
+                kind="filter",
+                label="Period start",
+                field="sale_date",
+                filter_type="date",
+                filter_operator="ge",
+                default="2026-01-01",
+                row=1,
+                width=4,
+                targets=blocks,
+            ),
+            FormElement(
+                id="end",
+                kind="filter",
+                label="Period end",
+                field="sale_date",
+                filter_type="date",
+                filter_operator="le",
+                default="2026-01-31",
+                row=1,
+                column=4,
+                width=4,
+                targets=blocks,
+            ),
+            FormElement(
+                id="area",
+                kind="filter",
+                label="Sales area",
+                field="sales_area",
+                filter_type="choice",
+                default="",
+                row=1,
+                column=8,
+                width=4,
+                targets=blocks,
+            ),
+            FormElement(
+                id="revenue",
+                kind="summary",
+                label="Revenue (EUR)",
+                field="revenue_eur",
+                row=2,
+                width=4,
+                **common,
+            ),
+            FormElement(
+                id="cost",
+                kind="summary",
+                label="Production cost (EUR)",
+                field="production_cost_eur",
+                row=2,
+                column=4,
+                width=4,
+                **common,
+            ),
+            FormElement(
+                id="margin",
+                kind="summary",
+                label="Gross margin (EUR)",
+                field="gross_margin_eur",
+                row=2,
+                column=8,
+                width=4,
+                **common,
+            ),
+            FormElement(
+                id="margin_chart",
+                kind="chart",
+                label="Gross margin by product",
+                row=3,
+                **common,
+            ),
+            FormElement(
+                id="sales_detail", kind="table", label="Sales detail", row=4, **common
+            ),
+        ],
+    )
 
 
 CONFIG = """# Change these choices, then Run all. Opening this notebook executes nothing.

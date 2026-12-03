@@ -1,5 +1,10 @@
 """Query filters, parameter prompts and page navigation shared by forms and sheets."""
 
+from dbvisual.i18n import join_text
+
+from dbvisual.i18n import t as tr
+
+
 from nicegui import ui
 
 from dbvisual.app.components.common import confirm_discard
@@ -48,7 +53,7 @@ class EditorPager:
                 else:
                     default = self.values[prompt.name]
                     text = (
-                        ", ".join(map(str, default))
+                        join_text(", ", map(str, default))
                         if isinstance(default, list)
                         else default
                     )
@@ -63,16 +68,21 @@ class EditorPager:
                         self.inputs[prompt.depends_on].on_value_change(
                             lambda _, p=prompt: self.options(p)
                         )
-            ui.button("Apply filters", on_click=lambda: self.load(0, apply=True))
+            ui.button(
+                tr("editor_query.apply_filters_926161"),
+                on_click=lambda: self.load(0, apply=True),
+            )
             # (handlers return the coroutine of ``load``; NiceGUI awaits it)
-            ui.button("Discard edits", on_click=self.discard).props("flat")
+            ui.button(
+                tr("editor_query.discard_edits_2486eb"), on_click=self.discard
+            ).props("flat")
             self.previous = (
                 ui.button(
                     icon="chevron_left",
                     on_click=lambda: self.load(self.page.index - 1),
                 )
                 .props('aria-label="Previous page"')
-                .tooltip("Previous page")
+                .tooltip(tr("editor_query.previous_page_81f547"))
             )
             self.next = (
                 ui.button(
@@ -80,16 +90,18 @@ class EditorPager:
                     on_click=lambda: self.load(self.page.index + 1),
                 )
                 .props('aria-label="Next page"')
-                .tooltip("Next page")
+                .tooltip(tr("editor_query.next_page_4bfc19"))
             )
             self.limit = ui.select(
-                [25, 50, 100, 250], value=self.size, label="Rows per page"
-            )
+                [25, 50, 100, 250],
+                value=self.size,
+                label=tr("editor_query.rows_per_page_af2f9c"),
+            ).classes("w-40")
             ui.button(
                 icon="tune",
                 on_click=lambda: self.configure(definition, model),
             ).props('flat dense aria-label="Query settings"').tooltip(
-                "Query settings"
+                tr("editor_query.query_settings_753199")
             ).set_visibility(not definition.get("temporary"))
         self.status.move()
         self.previous.disable()
@@ -116,7 +128,11 @@ class EditorPager:
             # Same place as page-load errors, so a broken lookup query is visible.
             opts = []
             self.status.set_text(
-                f"Choices for {prompt.label or prompt.name} could not be loaded: {exc}"
+                tr(
+                    "editor_query.choices_for_prompt_label_or_prompt_name_0e0397",
+                    prompt_label_or_prompt_name=prompt.label or prompt.name,
+                    exc=exc,
+                )
             )
         widget.set_options(
             {o["value"]: o["label"] for o in opts}, value=[] if prompt.multi else None
@@ -143,15 +159,13 @@ class EditorPager:
         self.busy = True
         try:
             page = await editor_io(
-                fetch_page,
-                self.engine, self.metadata, self.spec, values, index, size
+                fetch_page, self.engine, self.metadata, self.spec, values, index, size
             )
             if page is None:
                 return
             if not page.rows and index:
                 page = await editor_io(
-                    fetch_page,
-                    self.engine, self.metadata, self.spec, values, 0, size
+                    fetch_page, self.engine, self.metadata, self.spec, values, 0, size
                 )
                 if page is None:
                     return
@@ -163,10 +177,17 @@ class EditorPager:
         self.page, self.values, self.size, self.ready = page, values, size, True
         self.previous.set_enabled(page.index > 0)
         self.next.set_enabled(page.has_next)
-        scope = "Page totals, search and exports use the loaded rows."
+        scope = tr("pager.scope")
         if not list(resolve_table(self.metadata, self.spec.main_table).primary_key):
-            scope = "Preview only. This table has no primary key for paging."
-        self.status.set_text(f"Page {page.index + 1} · {len(page.rows)} rows. {scope}")
+            scope = tr("pager.keyless")
+        self.status.set_text(
+            tr(
+                "editor_query.page_page_index_1_len_page_rows_b75d04",
+                page_index_1=page.index + 1,
+                len_page_rows=len(page.rows),
+                scope=scope,
+            )
+        )
         self.show(page.rows)
 
     async def refresh(self):
@@ -178,7 +199,9 @@ class EditorPager:
         if not await self.allow_navigation():
             return
         with ui.dialog() as dlg, ui.card().classes("w-[750px] max-w-full"):
-            ui.label("Query settings").classes("text-xl font-bold")
+            ui.label(tr("editor_query.query_settings_753199")).classes(
+                "text-xl font-bold"
+            )
             draft = model.model_copy(deep=True)
             listing = ui.column().classes("w-full")
 
@@ -193,7 +216,7 @@ class EditorPager:
                             ui.button(
                                 icon="delete", on_click=lambda f=flt: remove(f)
                             ).props('flat dense aria-label="Remove filter"').tooltip(
-                                "Remove filter"
+                                tr("editor_query.remove_filter_97f6a4")
                             )
 
             def remove(flt):
@@ -206,24 +229,40 @@ class EditorPager:
 
             render()
             cols = {c.alias or c.name: c for c in draft.spec.columns}
-            column = ui.select(list(cols), label="Field")
+            column = ui.select(list(cols), label=tr("editor_query.field_c326a4"))
             with ui.row():
                 op = ui.select(
-                    ["eq", "ne", "lt", "le", "gt", "ge", "like", "in"],
+                    {
+                        "eq": tr("editor_query.eq_a9c619"),
+                        "ne": tr("editor_query.ne_f60d2a"),
+                        "lt": tr("editor_query.lt_5f3acf"),
+                        "le": tr("editor_query.le_593b74"),
+                        "gt": tr("editor_query.gt_7ddf98"),
+                        "ge": tr("editor_query.ge_a9060b"),
+                        "like": tr("editor_query.like_c4eb7d"),
+                        "in": tr("editor_query.in_af10ef"),
+                    },
                     value="eq",
-                    label="Comparison",
+                    label=tr("editor_query.comparison_2dfcf8"),
                 )
                 kind = ui.select(
-                    ["string", "integer", "float", "boolean", "date", "datetime"],
+                    {
+                        "string": tr("editor_query.string_ecb252"),
+                        "integer": tr("editor_query.integer_1178ca"),
+                        "float": tr("editor_query.float_685e80"),
+                        "boolean": tr("editor_query.boolean_486474"),
+                        "date": tr("editor_query.date_e927d0"),
+                        "datetime": tr("editor_query.datetime_89ffad"),
+                    },
                     value="string",
-                    label="Value type",
+                    label=tr("editor_query.value_type_a95648"),
                 )
-                caption = ui.input("Prompt label")
-                required = ui.checkbox("Required", value=True)
+                caption = ui.input(tr("editor_query.prompt_label_bd4b2f"))
+                required = ui.checkbox(tr("editor_query.required_eed6bf"), value=True)
 
             def add():
                 if not column.value:
-                    ui.notify("Choose a field.")
+                    ui.notify(tr("editor_query.choose_a_field_43cc19"))
                     return
                 col = cols[column.value]
                 name = col.name
@@ -249,7 +288,7 @@ class EditorPager:
                 )
                 render()
 
-            ui.button("Add filter", on_click=add)
+            ui.button(tr("editor_query.add_filter_85425f"), on_click=add)
 
             def save():
                 ok = get_state().store.replace_definition_spec(
@@ -257,7 +296,9 @@ class EditorPager:
                 )
                 if not ok:
                     ui.notify(
-                        "The definition changed. Reopen it before saving.",
+                        tr(
+                            "editor_query.the_definition_changed_reopen_it_before_saving_3ea187"
+                        ),
                         type="warning",
                     )
                     return
@@ -265,6 +306,6 @@ class EditorPager:
                 ui.navigate.reload()
 
             with ui.row():
-                ui.button("Save query settings", on_click=save)
-                ui.button("Cancel", on_click=dlg.close).props("flat")
+                ui.button(tr("editor_query.save_query_settings_1d17bf"), on_click=save)
+                ui.button(tr("common.cancel"), on_click=dlg.close).props("flat")
         dlg.open()

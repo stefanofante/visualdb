@@ -41,7 +41,12 @@ from dbvisual.app.sheet_service import resolve_saved_engine
 from dbvisual.app.state import AppState
 from dbvisual.demo.build import DATABASE_NAME
 from dbvisual.demo.examples import APPLICATION, NOTEBOOK, definitions, tonal_notebook
-from dbvisual.demo.sales import DISCOUNT_NOTEBOOK, discount_notebook, ensure_data
+from dbvisual.demo.sales import (
+    DISCOUNT_NOTEBOOK,
+    discount_notebook,
+    ensure_data,
+    sales_form,
+)
 
 FOLDER = "demo"
 CONNECTION = "DBVisual Demo"
@@ -165,6 +170,18 @@ def install(state: AppState, dir_override: str | Path | None = None) -> Installe
                         app_id, definition.kind, definition.name, text
                     )
                 installed.definitions[definition.key] = existing[key]
+            key = ("form", "Sales and margins")
+            if key not in existing:
+                form = sales_form(
+                    connection_id, metadata, installed.definitions["sales_form_source"]
+                )
+                existing[key] = state.store.create_definition_in(
+                    app_id,
+                    "form",
+                    key[1],
+                    validated_json("form", form.model_dump(mode="json"), state.store),
+                )
+            installed.definitions["sales_form"] = existing[key]
             for key, definition_id in installed.definitions.items():
                 installed.analyses[key] = {
                     analysis.name: analysis.id

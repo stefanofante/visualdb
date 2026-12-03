@@ -21,6 +21,8 @@ leftover).
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import logging
 from typing import Any
 
@@ -96,9 +98,7 @@ def create_profile(
     try:
         connection_id = state.store.create_connection(dialect=dialect, **values)
     except IntegrityError:
-        raise ProfileError(
-            "That connection name is already in use. Choose another name."
-        ) from None
+        raise ProfileError(tr("connection_profiles.22ea7b817a8f")) from None
     except SQLAlchemyError as exc:
         raise ProfileError(f"The connection could not be saved: {exc}") from exc
 
@@ -121,13 +121,16 @@ def create_profile(
         except SQLAlchemyError:
             logger.exception("Could not remove a connection saved without secrets")
             raise ProfileError(
-                "The credentials could not be stored in the system keychain "
-                f"({_keychain_reason(exc)}). The connection was saved without "
-                "them: edit it and enter the password again."
+                tr(
+                    "connection_profiles.280c82c92399",
+                    keychain_reason_exc=_keychain_reason(exc),
+                )
             ) from exc
         raise ProfileError(
-            "The credentials could not be stored in the system keychain "
-            f"({_keychain_reason(exc)}). The connection was not saved."
+            tr(
+                "connection_profiles.89f80fb0d5e5",
+                keychain_reason_exc=_keychain_reason(exc),
+            )
         ) from exc
     clear_engine_cache()
     return connection_id
@@ -149,7 +152,7 @@ def update_profile(
     """
     row = state.store.get_connection(connection_id)
     if row is None:
-        raise ProfileError("This connection no longer exists.")
+        raise ProfileError(tr("connection_profiles.839ce11cfe56"))
     password_key, passphrase_key = _secret_keys(connection_id)
     wanted = {
         key: value
@@ -161,8 +164,10 @@ def update_profile(
         previous = {key: state.secrets.get_secret(key) for key in wanted}
     except Exception as exc:
         raise ProfileError(
-            "The system keychain could not be read "
-            f"({_keychain_reason(exc)}). Nothing was changed."
+            tr(
+                "connection_profiles.6db476c33bce",
+                keychain_reason_exc=_keychain_reason(exc),
+            )
         ) from exc
 
     written: list[str] = []
@@ -180,21 +185,21 @@ def update_profile(
     except Exception as exc:
         logger.exception("Could not store the credentials of an edited connection")
         raise unchanged(
-            "The credentials could not be stored in the system keychain "
-            f"({_keychain_reason(exc)})."
+            tr(
+                "connection_profiles.29daf4aa3094",
+                keychain_reason_exc=_keychain_reason(exc),
+            )
         ) from exc
     try:
         updated = state.store.update_connection(connection_id, **values)
     except IntegrityError:
-        raise unchanged(
-            "That connection name is already in use. Choose another name."
-        ) from None
+        raise unchanged(tr("connection_profiles.22ea7b817a8f")) from None
     except SQLAlchemyError as exc:
-        raise unchanged(f"The connection could not be saved: {exc}.") from exc
+        raise unchanged(tr("connection_profiles.9e17296a596e", exc=exc)) from exc
     if not updated:
         # Removed in another window between the read above and this write.
         _restore_secrets(state, dict.fromkeys(written))
-        raise ProfileError("This connection no longer exists.")
+        raise ProfileError(tr("connection_profiles.839ce11cfe56"))
     clear_engine_cache()
 
 
@@ -208,9 +213,7 @@ def remove_profile(state: AppState, connection_id: int) -> list[str]:
     try:
         state.store.delete_connection(connection_id)
     except SQLAlchemyError as exc:
-        raise ProfileError(
-            f"The connection could not be removed: {exc}. Nothing was changed."
-        ) from exc
+        raise ProfileError(tr("connection_profiles.a399f7281b7f", exc=exc)) from exc
     clear_engine_cache()
     warnings: list[str] = []
     for key in _secret_keys(connection_id):
@@ -219,10 +222,11 @@ def remove_profile(state: AppState, connection_id: int) -> list[str]:
         except Exception as exc:
             logger.exception("Could not delete a secret of a removed connection")
             warnings.append(
-                "The connection was removed, but a stored credential could not be "
-                f"deleted from the system keychain ({_keychain_reason(exc)}). "
-                f"It is kept there under the name “{key}” of the service "
-                "“dbvisual” and can be deleted with the system's keychain tool."
+                tr(
+                    "connection_profiles.eb935346fe58",
+                    keychain_reason_exc=_keychain_reason(exc),
+                    key=key,
+                )
             )
             break
     return warnings

@@ -6,6 +6,8 @@ choices and turn them into a :class:`QuerySpec` with the shared query builder.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 from collections.abc import Callable
 from typing import Any
 
@@ -30,7 +32,7 @@ class QueryPicker:
         self,
         report: Callable[[str], None],
         *,
-        related_label: str = "Related tables (read-only)",
+        related_label: str = tr("ui.85a00413c5cf"),
         on_connection: Callable[[dict[str, Any] | None], None] | None = None,
     ) -> None:
         self._state = get_state()
@@ -43,10 +45,13 @@ class QueryPicker:
         self._related: ui.select | None = None
         conns = self._state.store.list_connections()
         self.connection = ui.select(
-            {c["id"]: c["name"] for c in conns}, label="Connection"
+            {c["id"]: c["name"] for c in conns},
+            label=tr("query_picker.connection_6512ee"),
         ).classes("w-full")
         if not conns:
-            ui.link("Add a connection first", "/connections").classes("text-sm")
+            ui.link(
+                tr("query_picker.add_a_connection_first_47da60"), "/connections"
+            ).classes("text-sm")
         self._box = ui.column().classes("w-full gap-3")
         self.connection.on_value_change(lambda _e: self._load())
 
@@ -72,13 +77,15 @@ class QueryPicker:
             self._on_connection(conn)
         if conn is None:
             return
-        self._report("Reading the schema…")
+        self._report(tr("query_picker.ae59bdeda663"))
         try:
             resolved = await run.io_bound(
                 lambda: resolve_saved_engine(conn, self._state.secrets, refresh=True)
             )
         except Exception as exc:
-            self._report(f"The schema could not be read: {exc}")
+            self._report(
+                tr("master_detail.the_schema_could_not_be_read_exc_a66934", exc=exc)
+            )
             return
         if resolved is None or self.connection_id != conn["id"]:
             return  # shutting down, or the user already picked another connection
@@ -86,14 +93,14 @@ class QueryPicker:
         _engine, metadata = resolved
         self.metadata = metadata
         with self._box:
-            self._main = ui.select(list_tables(metadata), label="Main table").classes(
-                "w-full"
-            )
-            self._columns = ui.select([], label="Columns", multiple=True).classes(
-                "w-full"
-            )
+            self._main = ui.select(
+                list_tables(metadata), label=tr("query_picker.main_table_464f77")
+            ).classes("w-full")
+            self._columns = ui.select(
+                {}, label=tr("query_picker.columns_cf723c"), multiple=True
+            ).classes("w-full")
             self._related = ui.select(
-                [], label=self._related_label, multiple=True
+                {}, label=self._related_label, multiple=True
             ).classes("w-full")
             self._main.on_value_change(lambda _e: self._on_main())
 
@@ -114,7 +121,9 @@ class QueryPicker:
         missing or a related table cannot be joined unambiguously.
         """
         if self.metadata is None or self._main is None or not self._main.value:
-            raise ValueError("Choose a connection and its main table.")
+            raise ValueError(
+                tr("query_picker.choose_a_connection_and_its_main_table_dbb785")
+            )
         return build_queryspec(
             self.metadata,
             self._main.value,

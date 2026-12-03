@@ -1,5 +1,8 @@
 """Select an existing database on the machine running DBVisual."""
 
+from dbvisual.i18n import t as tr
+
+
 from pathlib import Path
 
 from nicegui import app, run, ui
@@ -29,16 +32,25 @@ async def _browse_local_folder(start: Path) -> str | None:
     """The loopback web UI selects the original file, without uploading a copy."""
     current = start
     with ui.dialog() as dialog, ui.card().classes("w-[520px] max-w-full"):
-        ui.label("Open database file").classes("text-lg font-semibold")
-        with ui.row().classes("items-center w-full"):
-            location = ui.input("Folder", value=str(start)).classes("min-w-0 flex-1")
-            go = ui.button("Go", on_click=lambda: load(Path(location.value)))
-            up = ui.button(
-                "Up", icon="arrow_upward", on_click=lambda: load(current.parent)
-            )
-        choice = ui.select({}, label="Folders and files", with_input=True).classes(
-            "w-full"
+        ui.label(tr("database_picker.open_database_file_7553ac")).classes(
+            "text-lg font-semibold"
         )
+        with ui.row().classes("items-center w-full"):
+            location = ui.input(
+                tr("database_picker.folder_30baa2"), value=str(start)
+            ).classes("min-w-0 flex-1")
+            go = ui.button(
+                tr("database_picker.go_2e0b45"),
+                on_click=lambda: load(Path(location.value)),
+            )
+            up = ui.button(
+                tr("database_picker.up_2038bd"),
+                icon="arrow_upward",
+                on_click=lambda: load(current.parent),
+            )
+        choice = ui.select(
+            {}, label=tr("database_picker.folders_and_files_d107ac"), with_input=True
+        ).classes("w-full")
         message = ui.label().props('role="status"').classes("text-sm")
 
         async def load(folder: Path) -> None:
@@ -51,13 +63,15 @@ async def _browse_local_folder(start: Path) -> str | None:
                 folder = current / folder.expanduser()
                 options = await run.io_bound(_entries, folder)
             except (OSError, RuntimeError, ValueError) as exc:
-                message.set_text(f"Cannot open this folder: {exc}")
+                message.set_text(
+                    tr("database_picker.cannot_open_this_folder_exc_94bbf6", exc=exc)
+                )
                 location.set_value(str(current))
             else:
                 current = folder
                 location.set_value(str(current))
                 choice.set_options(options, value=None)
-                message.set_text("" if options else "This folder is empty.")
+                message.set_text("" if options else tr("database_picker.60db81ce6b8c"))
             finally:
                 go.enable()
                 up.set_enabled(current != current.parent)
@@ -74,11 +88,13 @@ async def _browse_local_folder(start: Path) -> str | None:
                 dialog.submit(str(path))
             else:
                 await load(current)
-                message.set_text("That item is no longer available.")
+                message.set_text(
+                    tr("database_picker.that_item_is_no_longer_available_7ef0ab")
+                )
 
         with ui.row().classes("w-full justify-end"):
-            ui.button("Cancel", on_click=dialog.close).props("flat")
-            open_button = ui.button("Open", on_click=select)
+            ui.button(tr("common.cancel"), on_click=dialog.close).props("flat")
+            open_button = ui.button(tr("analysis_host.open_cf9b77"), on_click=select)
         choice.on_value_change(lambda e: open_button.set_enabled(e.value is not None))
         location.on(
             "keydown.enter",

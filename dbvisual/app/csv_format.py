@@ -30,30 +30,36 @@ exactly what is written to the database.
 
 from __future__ import annotations
 
+from dbvisual.i18n import t as tr
+
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any
 
-DELIMITERS = {",": "Comma (,)", ";": "Semicolon (;)", "\t": "Tab"}
-DECIMALS = {".": "Point (12.50)", ",": "Comma (12,50)"}
-DATES = {
-    "iso": "Year-month-day (2026-12-31)",
-    "dmy": "Day/month/year (31/12/2026)",
-    "mdy": "Month/day/year (12/31/2026)",
+DELIMITERS = {
+    ",": tr("ui.65011f852eda"),
+    ";": tr("ui.d5c917221a58"),
+    "\t": tr("ui.fe06eb6459c8"),
 }
-TIMES = {"24": "24 hours (13:30)", "12": "12 hours (1:30 PM)"}
+DECIMALS = {".": tr("ui.f3f5d22c7e9f"), ",": tr("ui.c25862e71676")}
+DATES = {
+    "iso": tr("ui.a5e632c8ec09"),
+    "dmy": tr("ui.af8ee5e5dcbe"),
+    "mdy": tr("ui.89f9d9d8b528"),
+}
+TIMES = {"24": tr("ui.6e35b2f23e46"), "12": tr("ui.4dc75187e70f")}
 
 #: Column types an import can propose, most specific first.
 TYPES = ("integer", "decimal", "date", "timestamp", "time", "text")
 TYPE_LABELS = {
-    "integer": "Whole number",
-    "decimal": "Decimal number",
-    "date": "Date",
-    "timestamp": "Date and time",
-    "time": "Time",
-    "text": "Text",
+    "integer": tr("csv_format.2d2c54082e1a"),
+    "decimal": tr("csv_format.5b7088c3751c"),
+    "date": tr("form_layout.date_eb9a4b"),
+    "timestamp": tr("csv_format.07c9c3a5e0d9"),
+    "time": tr("csv_format.6c82e6dd8680"),
+    "text": tr("form_layout.text_c3328c"),
 }
 
 
@@ -68,14 +74,16 @@ class CsvFormat:
 
     def __post_init__(self) -> None:
         if self.delimiter not in DELIMITERS:
-            raise ValueError("The delimiter must be a comma, a semicolon or a tab.")
+            raise ValueError(tr("csv_format.the_delimiter_must_be_a_comma_a_d5e12b"))
         if self.decimal not in DECIMALS:
-            raise ValueError("The decimal separator must be a point or a comma.")
+            raise ValueError(
+                tr("csv_format.the_decimal_separator_must_be_a_point_ab486a")
+            )
         if self.date not in DATES or self.time not in TIMES:
-            raise ValueError("Unknown date or time format.")
+            raise ValueError(tr("csv_format.unknown_date_or_time_format_a38277"))
         if self.delimiter == self.decimal:
             raise ValueError(
-                "The decimal separator and the column delimiter cannot both be a comma."
+                tr("csv_format.the_decimal_separator_and_the_column_delimiter_2868fe")
             )
 
 
@@ -232,7 +240,9 @@ def converter(kind: str, fmt: CsvFormat):
             return None
         value = read(text)
         if value is None:
-            raise ValueError(f"{text!r} is not a {label}.")
+            raise ValueError(
+                tr("csv_format.text_r_is_not_a_label_57585c", text=text, label=label)
+            )
         return value
 
     return to_value
