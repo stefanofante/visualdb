@@ -13,6 +13,24 @@ from platformdirs import user_data_path
 from playwright.sync_api import expect, sync_playwright
 
 
+def verify_tonal_views(page):
+    chart = "getElement(Number(document.querySelector('[_echarts_instance_]').id.slice(1))).chart.getOption()"
+    ready = "document.querySelector('[_echarts_instance_]') && "
+    for name, count in (("Grafico2 2003", 12), ("Grafico2", 14), ("Grafico1 2003", 11),
+                        ("Grafico1", 13), ("Gr.Ton.", 3)):
+        if name != "Grafico2 2003":
+            page.get_by_label("Excel", exact=True).click()
+            page.get_by_role("option", name=name, exact=True).click()
+        page.wait_for_function(ready + f"{chart}.series.length === {count}")
+    before = page.evaluate(chart + ".series[1].data[0]")
+    page.locator('.ag-center-cols-container [col-id="livello_db"]').nth(1).click()
+    editor = page.locator('.ag-cell-inline-editing input')
+    editor.fill("120")
+    editor.press("Enter")
+    page.wait_for_function(ready + f"{chart}.series[0].data[1].value === 120 && "
+                           + f"{chart}.series[1].data[0] !== {before}")
+
+
 def verify_worksheets(port):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome")
@@ -34,6 +52,8 @@ def verify_worksheets(port):
             page.locator('#acustica-home').click()
             expect(page.locator(f'a[href="/acustica/{route}"]')).to_be_visible()
             page.locator(f'a[href="/acustica/{route}"]').click()
+            if route == "spettro_tonale":
+                verify_tonal_views(page)
             if route not in ("rt_scenario", "geometria_barriera"):
                 continue
             rt = route == "rt_scenario"

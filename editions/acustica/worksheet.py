@@ -119,6 +119,8 @@ def worksheet(group, ids, engine, metadata, input_table=None):
                           'defaultColDef': {'width': 132, 'resizable': True, 'sortable': True, 'minWidth': 100},
                           **options}).classes('w-full').style(f'height: {min(310, 75 + len(data) * 44)}px')
 
+    tonal_selection = {'view': 'Grafico2 2003'}
+
     @ui.refreshable
     def results():
         name = result_select.value
@@ -143,7 +145,10 @@ def worksheet(group, ids, engine, metadata, input_table=None):
             'strati': 'massa_frequenza', 'sala': 'conteggio_modale',
             'geometria_barriera': 'diffrazione',
         }.get(first)
-        if plot:
+        if name == 'toni':
+            from tonal_chart import render
+            render(rows('spettro_tonale'), data, tonal_selection)
+        elif plot:
             chart(plot, data if name == plot else selected_rows(plot))
         from prospetto import present
         present(first, rows, selected_rows, case, occupancy)
