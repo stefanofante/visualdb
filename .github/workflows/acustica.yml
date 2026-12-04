@@ -1,14 +1,7 @@
-name: Publish ACUSTICA desktop packages
+name: Build ACUSTICA desktop packages
 on:
+  workflow_call:
   workflow_dispatch:
-  push:
-    branches: [release]
-    paths:
-      - 'editions/acustica/**'
-      - 'dbvisual/app/pages/sheets.py'
-      - 'dbvisual/app/components/sheet_formula.py'
-      - 'dbvisual/app/formula.py'
-      - '.github/workflows/acustica.yml'
 permissions:
   contents: read
 jobs:
@@ -63,19 +56,3 @@ jobs:
             dist/*ACUSTICA*-Setup.exe
             dist/*ACUSTICA*.dmg
           if-no-files-found: error
-  publish:
-    needs: package
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag=v$(python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
-          gh run download "$GITHUB_RUN_ID" --name acustica-x64 --name acustica-arm64 --dir installers
-          gh release upload "$tag" installers/acustica-x64/*.exe installers/acustica-arm64/*.dmg --clobber
-          previous="DBVisual-ACUSTICA-${tag#v}-r2-win-x64-setup.exe"
-          if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx "$previous"; then gh release delete-asset "$tag" "$previous" --yes; fi

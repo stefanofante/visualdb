@@ -4,6 +4,35 @@ Before creating a tag, give its changes their published version and release date
 Use that entry as the GitHub release notes. Record development changes under the next version;
 replace its planned status with the release date before tagging.
 
+## [1.2.4.1] – 2026-12-04
+
+### Desktop downloads
+
+Both packages install the DBVisual desktop application. The standard sample database includes the room-treatment and tonal workbooks, with the same sheets, charts and editable calculation formulas as ACUSTICA. **DBVisual ACUSTICA** opens a catalogue of ten acoustic workbooks, each with its own editable SQLite database.
+
+| Package | Windows x64 | macOS Apple Silicon |
+| --- | --- | --- |
+| **DBVisual · standard** | [Download installer (.exe)](https://github.com/stefanofante/visualdb/releases/download/v1.2.4.1/DBVisual-1.2.4.1-Windows-x64-Setup.exe) | [Download disk image (.dmg)](https://github.com/stefanofante/visualdb/releases/download/v1.2.4.1/DBVisual-1.2.4.1-macOS-arm64.dmg) |
+| **DBVisual ACUSTICA · acoustic database included** | [Download installer (.exe)](https://github.com/stefanofante/visualdb/releases/download/v1.2.4.1/DBVisual-ACUSTICA-1.2.4.1-Windows-x64-Setup.exe) | [Download disk image (.dmg)](https://github.com/stefanofante/visualdb/releases/download/v1.2.4.1/DBVisual-ACUSTICA-1.2.4.1-macOS-arm64.dmg) |
+
+### Changes
+
+- Create and edit calculated columns from the toolbar of a saved sheet. Select
+  fields, preview the result on sample rows and save the formula with the sheet.
+- Design forms with sections, filters, summaries, detail tables and charts.
+  The sales and margins example links its figures to the underlying sales rows.
+- Open the sample database from the database picker. The standard demo and
+  ACUSTICA share the room-treatment and tonal calculations. Both include the
+  tonal Python notebook for plotting the spectrum and equal-loudness contours.
+- Open each of the ten acoustic workbooks in its own local database. Use the
+  Home button to return to the catalogue. The tonal workbook includes five
+  worksheets and five charts. Select a source cell to inspect its Excel formula,
+  or preview and edit the SQL formula used by a calculated result.
+- Fix ACUSTICA startup from the Windows Start menu after an upgrade.
+- Use DBVisual and its Help offline in English, Italian, French, German,
+  Spanish or Portuguese. Settings can follow the system language or save an
+  explicit choice. An unsupported system language defaults to English.
+
 ## [1.2.4.0] – 2026-12-03
 
 ### Desktop downloads
