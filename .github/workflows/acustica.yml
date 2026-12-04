@@ -5,6 +5,9 @@ on:
     branches: [release]
     paths:
       - 'editions/acustica/**'
+      - 'dbvisual/app/pages/sheets.py'
+      - 'dbvisual/app/components/sheet_formula.py'
+      - 'dbvisual/app/formula.py'
       - '.github/workflows/acustica.yml'
 permissions:
   contents: read
