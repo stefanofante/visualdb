@@ -76,12 +76,13 @@ jobs:
           path: dist/${{ env.INSTALLER_NAME }}
           if-no-files-found: error
 
+  acustica:
+    uses: ./.github/workflows/acustica.yml
+
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release' && (startsWith(github.event.head_commit.message, 'Release v') || startsWith(github.event.head_commit.message, 'Rebuild installers v'))
-    needs: desktop
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release' && startsWith(github.event.head_commit.message, 'Release v')
+    needs: [desktop, acustica]
     permissions:
       actions: read
       contents: write
     uses: ./.github/workflows/release.yml
-    with:
-      release_commit: true

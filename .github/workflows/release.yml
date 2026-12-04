@@ -1,94 +1,70 @@
 name: Publish desktop release
 on:
-  push:
-    branches: [release]
-    paths: [CHANGELOG.md]
   workflow_call:
-    inputs:
-      release_commit:
-        type: boolean
-        default: false
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Versioned changelog tag, for example v1.2.0.0
-        required: true
-        type: string
-
 permissions:
   contents: read
-
 jobs:
   publish:
-    if: github.ref == 'refs/heads/release' && (github.event_name != 'push' || inputs.release_commit == true)
+    if: github.ref == 'refs/heads/release'
     runs-on: ubuntu-latest
     permissions:
       contents: write
       actions: read
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - name: Check changelog before tagging
-        id: version
-        env:
-          REQUESTED_TAG: ${{ inputs.tag }}
-          FROM_BUILD: ${{ inputs.release_commit }}
-        run: |
-          tag="$REQUESTED_TAG"
-          if [[ "$FROM_BUILD" == true ]]; then
-            subject="$(git log -1 --format=%s)"
-            case "$subject" in
-              "Rebuild installers v"*) tag="${subject#Rebuild installers }"; echo "REBUILD=true" >> "$GITHUB_ENV" ;;
-              *) tag="${subject#Release }" ;;
-            esac
-          fi
-          python3 scripts/release_notes.py "$tag" "$RUNNER_TEMP/release-notes.md"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          windows=$(python3 scripts/download_installers.py --print-name windows)
-          macos=$(python3 scripts/download_installers.py --print-name macos)
-          echo "WINDOWS_INSTALLER=$windows" >> "$GITHUB_ENV"
-          echo "MACOS_INSTALLER=$macos" >> "$GITHUB_ENV"
-      - name: Get successful native builds for the same commit
-        env:
-          FROM_BUILD: ${{ inputs.release_commit }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ "$FROM_BUILD" == true ]]; then
-            run_id="$GITHUB_RUN_ID"
-          else
-            run_id="$(gh run list --workflow desktop.yml --branch release --commit "$GITHUB_SHA" --status success --json databaseId --jq '.[0].databaseId // empty')"
-          fi
-          test -n "$run_id" || { echo 'No successful desktop build for this commit.'; exit 1; }
-          gh run download "$run_id" --name "$WINDOWS_INSTALLER" --name "$MACOS_INSTALLER" --dir "$RUNNER_TEMP/installers"
-          test -s "$RUNNER_TEMP/installers/$WINDOWS_INSTALLER/$WINDOWS_INSTALLER"
-          test -s "$RUNNER_TEMP/installers/$MACOS_INSTALLER/$MACOS_INSTALLER"
-      - name: Publish tag, notes and installers
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          if [[ "${REBUILD:-false}" == true ]]; then
-            gh release upload "$RELEASE_TAG" --clobber \
-              "$RUNNER_TEMP/installers/$WINDOWS_INSTALLER/$WINDOWS_INSTALLER" \
-              "$RUNNER_TEMP/installers/$MACOS_INSTALLER/$MACOS_INSTALLER"
-            exit 0
-          fi
-          flags=()
-          if [[ "$RELEASE_TAG" == *-rc.* ]]; then flags+=(--prerelease); fi
-          gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --title "DBVisual $RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md" "${flags[@]}" \
-            "$RUNNER_TEMP/installers/$WINDOWS_INSTALLER/$WINDOWS_INSTALLER" \
-            "$RUNNER_TEMP/installers/$MACOS_INSTALLER/$MACOS_INSTALLER"
-
-  refresh-notes:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release' && !inputs.release_commit && !startsWith(github.event.head_commit.message, 'Release v')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - name: Update the existing release from the dated changelog
+      - name: Validate version, notes and four native packages
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=v$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          tag="v$version"
+          test "$(git log -1 --format=%s)" = "Release $tag"
           python scripts/release_notes.py "$tag" "$RUNNER_TEMP/notes.md"
-          gh release edit "$tag" --notes-file "$RUNNER_TEMP/notes.md"
+          mkdir "$RUNNER_TEMP/packages"
+          cd "$RUNNER_TEMP/packages"
+          for suffix in Windows-x64-Setup.exe macOS-arm64.dmg; do
+            name="DBVisual-$version-$suffix"
+            gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "$name" -D .
+            test -s "$name"
+          done
+          for pair in 'x64 Windows-x64-Setup.exe' 'arm64 macOS-arm64.dmg'; do
+            read -r arch suffix <<< "$pair"
+            gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "acustica-$arch" -D .
+            test -s "DBVisual-ACUSTICA-$version-$suffix"
+          done
+          test "$(find . -type f | wc -l)" -eq 4
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - name: Publish and verify the tag, notes and installer digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git ls-remote origin refs/heads/release | cut -f1)" = "$GITHUB_SHA"
+          ref="refs/tags/$TAG"
+          old=$(git ls-remote origin "$ref" | cut -f1)
+          if [[ -z "$old" ]]; then
+            git push origin "$GITHUB_SHA:$ref"
+          else
+            test "$old" = "$GITHUB_SHA"
+          fi
+          test "$(git ls-remote origin "$ref" | cut -f1)" = "$GITHUB_SHA"
+          assets=("$RUNNER_TEMP"/packages/*)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber "${assets[@]}"
+            gh release edit "$TAG" --target "$GITHUB_SHA" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            flags=()
+            if [[ "$TAG" == *-rc.* ]]; then flags+=(--prerelease); fi
+            gh release create "$TAG" --verify-tag --title "DBVisual $TAG" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}" "${assets[@]}"
+          fi
+          gh release view "$TAG" --json assets,body > "$RUNNER_TEMP/published.json"
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          temp = Path(os.environ["RUNNER_TEMP"])
+          release = json.loads((temp / "published.json").read_text())
+          assert release["body"].strip() == (temp / "notes.md").read_text().strip()
+          published = {a["name"]: a["digest"] for a in release["assets"]}
+          for artifact in (temp / "packages").iterdir():
+              with artifact.open("rb") as stream:
+                  assert published[artifact.name] == "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()
+          PY
