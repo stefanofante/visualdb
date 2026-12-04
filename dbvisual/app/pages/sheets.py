@@ -26,6 +26,7 @@ from dbvisual.app.components.common import (
 from dbvisual.app.components.definition_json import edit_definition_json
 from dbvisual.app.components.editor_query import EditorPager
 from dbvisual.app.components.grid import SheetGrid
+from dbvisual.app.components.sheet_formula import edit_sheet_formula
 from dbvisual.app.components.query_picker import QueryPicker
 from dbvisual.app.components.views_ui import open_views_dialog
 from dbvisual.app.components.webhooks_ui import open_webhooks_dialog
@@ -199,6 +200,13 @@ async def sheet_editor(
                 save_btn = ui.button(tr("common.save"), icon="save").props(
                     "color=primary"
                 )
+                if not temporary:
+                    ui.button(
+                        tr("analysis_view.add_calculated_column_ce4990"), icon="functions",
+                        on_click=lambda: edit_sheet_formula(
+                            definition, grid, state.store, pager.allow_navigation
+                        ),
+                    ).props("outline no-caps")
                 host = AnalysisHost(definition, None)
                 host.button()
                 with ui.dropdown_button(tr("grid.more"), icon="more_horiz").props(

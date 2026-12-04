@@ -359,3 +359,21 @@ async def test_connection_dialog_saves_schema_list(user, user_data):
     await user.should_see("With schemas")
     saved = next(c for c in app_state.get_state().store.list_connections() if c["name"] == "With schemas")
     assert saved["schemas"] == ["main"]
+
+
+@pytest.mark.anyio
+async def test_sheet_formula_from_toolbar_survives_reopen(user, user_data):
+    ids = _seed(user_data)
+    url = f"/sheets/{ids['sheet']}"
+    await user.open(url)
+    user.find("Add calculated column").click()
+    await user.should_see("Save column")
+    user.find(kind=ui.input, content="Column name").type("annual")
+    user.find(kind=ui.textarea, content="Expression").type("=double * 12")
+    await user.should_see("252")
+    user.find("Save column").click()
+    await user.should_not_see("Save column")
+    await user.open(url)
+    grids = user.find(kind=ui.aggrid).elements
+    assert any(g.options.get("rowData") and g.options["rowData"][0].get("annual") == 252
+               for g in grids)

@@ -245,6 +245,20 @@ def names_used(expression: str) -> set[str]:
     return used - (called & set(_FUNCS)) - {"None", "null"}
 
 
+def validate_expression(expression: str) -> None:
+    """Check all branches without depending on the values of the preview rows."""
+    allowed = (ast.Expression, ast.Constant, ast.Name, ast.Load, ast.BinOp, ast.UnaryOp,
+               ast.BoolOp, ast.And, ast.Or, ast.Compare, ast.IfExp, ast.Call, ast.List,
+               ast.Tuple, *_BIN_OPS, *_UNARY_OPS, *_CMP_OPS)
+    for node in ast.walk(parse(expression)):
+        if not isinstance(node, allowed):
+            raise FormulaError(tr("formula.expression_not_allowed_f8139c"))
+        if isinstance(node, ast.Call) and (
+            not isinstance(node.func, ast.Name) or node.func.id not in _FUNCS or node.keywords
+        ):
+            raise FormulaError(tr("formula.function_not_allowed_e4cd8d"))
+
+
 def function_names() -> list[str]:
     """The functions a formula may call, for the editor's help."""
     return sorted(_FUNCS)
