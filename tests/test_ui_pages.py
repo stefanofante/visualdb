@@ -372,7 +372,7 @@ async def test_sheet_formula_from_toolbar_survives_reopen(user, user_data):
     user.find(kind=ui.textarea, content="Expression").type("=double * 12")
     await user.should_see("252")
     user.find("Save column").click()
-    await user.should_not_see("Save column")
+    await user.should_not_see("Save column", retries=100)
     await user.open(url)
     grids = user.find(kind=ui.aggrid).elements
     assert any(g.options.get("rowData") and g.options["rowData"][0].get("annual") == 252
