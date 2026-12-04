@@ -1,7 +1,8 @@
 """Start the installed edition and wait for its native window to render."""
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -78,17 +79,31 @@ def verify_worksheets(port):
             rt = route == "riverbero"
             column = "area_m2" if rt else "altezza_barriera_m"
             result = "t60_s" if rt else "attenuazione_db"
-            cell = page.locator(f'.ag-center-cols-container [col-id="{column}"]').first
+            cell = page.locator(f'.ac-editable-grid [row-index="0"] [col-id="{column}"]')
             output = page.locator(f'.ag-center-cols-container [col-id="{result}"]').first
             if not rt:
                 cell = page.locator(f'.ac-input-{column} input')
             before = output.inner_text()
+            float(before)  # The first result must already have been rendered.
             new = str(float(cell.inner_text() if rt else cell.input_value()) + 0.5)
-            cell.click()
-            editor = page.locator('.ag-cell-inline-editing input') if rt else cell
+            table = "rt_surface" if rt else "geometria_barriera"
+            path = user_data_path("DBVisual-ACUSTICA", appauthor=False) / (route + ".sqlite")
+            query = f'SELECT count(*) FROM "{table}" WHERE "{column}" = ?'
+            def saved_count():
+                with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
+                    return db.execute(query, (float(new),)).fetchone()[0]
+            count = saved_count()
+            if rt:
+                cell.press("F2")
+            editor = cell.locator('input') if rt else cell
             editor.fill(new)
             editor.press("Enter")
+            deadline = time.monotonic() + 15
+            while saved_count() == count and time.monotonic() < deadline:
+                time.sleep(.1)
+            assert saved_count() == count + 1, f"{table}.{column}: edit not committed"
             expect(output).not_to_have_text(before)
+            float(output.inner_text())
             page.reload()
             if rt:
                 expect(cell).to_have_text(new)
