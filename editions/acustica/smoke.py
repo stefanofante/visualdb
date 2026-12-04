@@ -10,7 +10,7 @@ import time
 from filelock import FileLock
 from platformdirs import user_data_path
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, expect, sync_playwright
 
 
 def verify_tonal_views(page):
@@ -24,11 +24,19 @@ def verify_tonal_views(page):
         page.wait_for_function(ready + f"{chart}.series.length === {count}")
     before = page.evaluate(chart + ".series[1].data[0]")
     cell = page.locator('.ac-editable-grid [row-index="1"] [col-id="livello_db"]')
-    cell.focus()
-    cell.press("F2")
-    editor = page.locator('.ag-cell-inline-editing input')
-    editor.fill("120")
-    editor.press("Enter")
+    expect(page.get_by_role("listbox")).not_to_be_visible()
+    editor = cell.locator('input')
+    for attempt in range(3):
+        try:
+            cell.click()
+            if not editor.is_visible():
+                cell.press("F2")
+            editor.fill("120", timeout=2500)
+            editor.press("Enter", timeout=2500)
+            break
+        except PlaywrightTimeout:
+            if attempt == 2:
+                raise
     page.wait_for_function(ready + f"{chart}.series[0].data[1].value === 120 && "
                            + f"{chart}.series[1].data[0] !== {before}")
 
