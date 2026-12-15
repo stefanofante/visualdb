@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Test / coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Local dbvisual data (metadata store, secrets)
+/metadata.db
+/dbvisual.db
+/userdata/
+dbvisual.log
+settings.json.corrupt-*
+secret.key
+secrets.enc
+
+# Packaging output (nicegui-pack / PyInstaller)
+*.spec
+*.build/
+*.dist/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Downloaded public release assets
+/installers/
+
+# Generated verification output (product images and test fixtures remain visible).
+/test-results/
+/playwright-report/
+/benchmark-output/
+/verification-output/
+
+/editions/acustica/seeds/

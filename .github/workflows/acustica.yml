@@ -1,0 +1,58 @@
+name: Build ACUSTICA desktop packages
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.ref == 'refs/heads/release'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            arch: x64
+          - os: macos-15
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.arch }}
+      - if: runner.os == 'macOS'
+        run: brew install unixodbc
+      - run: python -m pip install ".[dev,all-drivers,packaging]" playwright
+      - run: python editions/acustica/build.py
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./packaging/build-windows.ps1 -Acustica
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dir = "$env:RUNNER_TEMP\Installed ACUSTICA"
+          $exe = (Get-ChildItem dist/*ACUSTICA*-Setup.exe).FullName
+          $process = Start-Process $exe -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dir`""
+          if ($process.ExitCode) { exit $process.ExitCode }
+          python editions/acustica/smoke.py "$dir\DBVisual ACUSTICA.exe"
+      - if: runner.os == 'macOS'
+        run: |
+          v=$(python -c "from importlib.metadata import version;print(version('dbvisual'))")
+          mkdir -p build/dmg
+          ditto 'dist/DBVisual ACUSTICA.app' 'build/dmg/DBVisual ACUSTICA.app'
+          ln -s /Applications build/dmg/Applications
+          dmg="dist/DBVisual-ACUSTICA-$v-macOS-arm64.dmg"
+          hdiutil create -volname "DBVisual ACUSTICA" -srcfolder build/dmg -format UDZO "$dmg"
+          hdiutil verify "$dmg"
+          hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$RUNNER_TEMP/acustica-dmg"
+          ditto "$RUNNER_TEMP/acustica-dmg/DBVisual ACUSTICA.app" "$RUNNER_TEMP/DBVisual ACUSTICA.app"
+          hdiutil detach "$RUNNER_TEMP/acustica-dmg"
+          python editions/acustica/smoke.py "$RUNNER_TEMP/DBVisual ACUSTICA.app/Contents/MacOS/DBVisual ACUSTICA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: acustica-${{ matrix.arch }}
+          path: |
+            dist/*ACUSTICA*-Setup.exe
+            dist/*ACUSTICA*.dmg
+          if-no-files-found: error

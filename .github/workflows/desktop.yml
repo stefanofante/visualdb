@@ -1,0 +1,88 @@
+name: Desktop candidates
+on:
+  workflow_dispatch:
+  push:
+    branches: [release]
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    if: github.ref == 'refs/heads/release'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            architecture: x64
+            browser: chromium
+            platform: windows
+          - os: macos-15
+            architecture: arm64
+            browser: webkit
+            platform: macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.architecture }}
+      - name: Set installer filename
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          printf 'INSTALLER_NAME=' >> "$GITHUB_ENV"
+          python scripts/download_installers.py --print-name "$PLATFORM" >> "$GITHUB_ENV"
+      - name: Install the native ODBC driver manager
+        if: runner.os == 'macOS'
+        run: brew install unixodbc
+      - name: Install build dependencies
+        run: python -m pip install ".[dev,all-drivers,packaging]"
+      - name: Test source
+        run: python -m pytest -q -rs
+      - name: Freeze the application
+        run: python scripts/build_desktop.py
+      - name: Test the frozen application layout
+        run: |
+          python -m pip install playwright
+          python -m playwright install ${{ matrix.browser }}
+          python scripts/smoke_desktop.py --browser ${{ matrix.browser }}
+      - name: Record resolved versions and the application's diagnostics
+        run: python scripts/record_environment.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: environment-${{ matrix.os }}-${{ matrix.architecture }}
+          path: dist/environment/
+          if-no-files-found: error
+      - name: Create Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./packaging/build-windows.ps1
+      - name: Create macOS disk image
+        if: runner.os == 'macOS'
+        run: |
+          test "$(uname -m)" = arm64
+          mkdir build/dmg
+          ditto dist/DBVisual.app build/dmg/DBVisual.app
+          ln -s /Applications build/dmg/Applications
+          hdiutil create -volname DBVisual -srcfolder build/dmg -format UDZO "dist/$INSTALLER_NAME"
+          hdiutil verify "dist/$INSTALLER_NAME"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ env.INSTALLER_NAME }}
+          path: dist/${{ env.INSTALLER_NAME }}
+          if-no-files-found: error
+
+  acustica:
+    uses: ./.github/workflows/acustica.yml
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release' && startsWith(github.event.head_commit.message, 'Release v')
+    needs: [desktop, acustica]
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/release.yml
