@@ -302,6 +302,7 @@ class Assistant:
                 )
             tasks = {
                 "application": t("ap.title"),
+                "review": t("ap.review"),
                 "report": a("report"),
                 "schema": t("workspace.structure"),
                 "sheet": t("navigation.53bc47a77acc"),
@@ -344,7 +345,7 @@ class Assistant:
             self.entry = ui.textarea(
                 label=a("ask"), value=session.draft, on_change=self.edit
             ).props("outlined dense rows=3 data-testid=ai-draft")
-            example = a("describe" if session.task == "report" else session.task)
+            example = t("ap.question") if session.task=="review" else a("describe" if session.task == "report" else session.task)
             ui.button(
                 example, on_click=lambda: self.entry.set_value(str(example))
             ).props("flat dense no-caps align=left").classes("text-sm")
@@ -505,8 +506,10 @@ class Assistant:
         from dbvisual.app.ai.conversation import authorized_schema
 
         text = session.request(rows, code, authorized_schema(session,self.state.store,self.target,meta))
+        from dbvisual.app.ai.applications import REVIEW_SYSTEM
         from dbvisual.app.ai.applications import SYSTEM as application_system
-        prepared = transport.request(cfg, key, application_system if session.task == "application" else SYSTEM, text)
+        system = {"application": application_system, "review": REVIEW_SYSTEM}.get(session.task, SYSTEM)
+        prepared = transport.request(cfg, key, system, text)
         return cfg, prepared, schema, len(rows or []), bool(rows or code)
 
     async def review(self, private):
@@ -602,6 +605,8 @@ class Assistant:
             if rev != self.version:
                 return
             plan = Proposal.parse(response)
+            if self.thread.task == "review" and (plan.kind != "explain" or not plan.text.strip()):
+                raise ValueError("review")
             if self.thread.task == "application" and plan.kind not in {"application","explain"}:
                 raise ValueError("proposal")
             engine, meta = await run.io_bound(self.context, True)

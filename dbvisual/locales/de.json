@@ -2916,7 +2916,7 @@
   "auto.active": "Aktiv bei geöffnetem DBVisual",
   "ap.title": "Anwendung erstellen",
   "ap.review": "Anwendung prüfen",
-  "ap.help": "Wählen Sie sichtbare Felder und prüfen Sie Ziel und Anfrage vor dem Senden. Prüfen Sie Gruppierungsschlüssel und Nenner und wählen Sie die zu speichernden Objekte. Die lokale Prüfung zeigt Schlüssel, Verknüpfungen und Formeln. Entwürfe und Regeln bleiben inaktiv.",
+  "ap.help": "Wählen Sie sichtbare Felder und prüfen Sie Ziel und Anfrage vor dem Senden. Prüfen Sie Gruppierungsschlüssel und Nenner und wählen Sie die zu speichernden Objekte. Die lokale Prüfung zeigt Schlüssel, Verknüpfungen und Formeln. Entwürfe und Regeln bleiben inaktiv. Eine fehlende Eindeutigkeitsbedingung löst eine Warnung aus. Prüfen Sie die Treffer lokal, bevor Sie einen Join ändern. Wiederholt sich ein Schlüssel, prüfen Sie die Frage und die beiden Verknüpfungsfelder vor dem Senden an den Assistenten.",
   "workspace.ai_application": "Erstelle ein Dashboard nach eindeutiger ID mit dem Verhältnis der Summen.",
   "ap.duplicate": "Wiederholter Ausdruck",
   "ap.join": "Eindeutigkeit der verknüpften Seite prüfen",
@@ -2940,5 +2940,11 @@
   "pkg.include": "SQLite-Beispieldaten zur Prüfung aufnehmen (bis zu 200 Zeilen je Tabelle)",
   "pkg.create": "Eine separate SQLite-Datenbank aus diesen Zeilen erstellen",
   "pkg.unsupported": "Prüfen Sie Tabellen, Schlüssel, Zeilenzahl und sensible Felder. Sie können auch nur die Definitionen exportieren.",
-  "pkg.keep": "Zum Entfernen vorhandener Definitionen ist eine separate Installation erforderlich."
+  "pkg.keep": "Zum Entfernen vorhandener Definitionen ist eine separate Installation erforderlich.",
+  "ap.repeated": "Bestätigt. Mindestens ein Quellschlüssel passt zu mehreren Zeilen.",
+  "ap.unique": "Im aktuellen Join wiederholt sich kein Quellschlüssel.",
+  "ap.unverified": "Prüfung nicht verfügbar. Verwenden Sie einen einzelnen ungefilterten SQLite-Join mit Primärschlüssel und bis zu 5.000 Zeilen je Tabelle.",
+  "ap.check_join": "Treffer lokal prüfen",
+  "ap.consult": "Frage für den Assistenten vorbereiten",
+  "ap.question": "Eine Quellzeile hat mehrere Treffer. Wie wirkt sich das auf Summen aus? Wie kann ich den Join prüfen und korrigieren?"
 }

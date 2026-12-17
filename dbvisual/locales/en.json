@@ -2916,7 +2916,7 @@
   "auto.active": "Active while DBVisual is open",
   "ap.title": "Build application",
   "ap.review": "Review application",
-  "ap.help": "Select the fields the assistant can see. Check the destination and request before sending. Verify the grouping key and denominator, then select the objects to save. The local review lists keys, joins and formulas to check. Notebook drafts stay inactive and rules start paused.",
+  "ap.help": "Select the fields the assistant can see. Check the destination and request before sending. Verify the grouping key and denominator, then select the objects to save. The local review lists keys, joins and formulas to check. Notebook drafts stay inactive and rules start paused. A missing uniqueness constraint is a warning. Check the matching rows locally before changing a join. If the check finds a repeated key, you can review a question and the two key fields before sending them to the assistant.",
   "workspace.ai_application": "Build a dashboard grouped by a unique identifier and calculate a ratio of totals.",
   "ap.duplicate": "Repeated expression",
   "ap.join": "Check uniqueness on the joined side",
@@ -2940,5 +2940,11 @@
   "pkg.include": "Include SQLite sample rows for review (up to 200 per table)",
   "pkg.create": "Create a separate SQLite database from these rows",
   "pkg.unsupported": "Check the selected tables, keys, row counts and sensitive fields. You can export the definitions alone.",
-  "pkg.keep": "Removing existing definitions requires a separate installation."
+  "pkg.keep": "Removing existing definitions requires a separate installation.",
+  "ap.repeated": "Verified. At least one source key matches more than one row.",
+  "ap.unique": "No repeated source key in the current join.",
+  "ap.unverified": "Check unavailable. Use one unfiltered SQLite join with a primary key and up to 5,000 rows per table.",
+  "ap.check_join": "Check matching rows locally",
+  "ap.consult": "Prepare a question for the assistant",
+  "ap.question": "A source row matches several rows. How can this affect sums? How can I check and correct the join?"
 }

@@ -2916,7 +2916,7 @@
   "auto.active": "Ativa com o DBVisual aberto",
   "ap.title": "Criar aplicação",
   "ap.review": "Rever aplicação",
-  "ap.help": "Selecione os campos visíveis. Verifique o destino e o pedido antes de enviar. Confirme a chave de agrupamento e o denominador antes de guardar. A revisão local indica chaves, junções e fórmulas a verificar. Os rascunhos e as regras permanecem inativos.",
+  "ap.help": "Selecione os campos visíveis. Verifique o destino e o pedido antes de enviar. Confirme a chave de agrupamento e o denominador antes de guardar. A revisão local indica chaves, junções e fórmulas a verificar. Os rascunhos e as regras permanecem inativos. A falta de uma restrição de unicidade gera um aviso. Verifique as correspondências localmente antes de alterar uma junção. Se uma chave se repetir, reveja a pergunta e os dois campos de ligação antes do envio ao assistente.",
   "workspace.ai_application": "Crie um painel por identificador único e calcule uma razão entre totais.",
   "ap.duplicate": "Expressão repetida",
   "ap.join": "Verifique a unicidade na tabela associada",
@@ -2940,5 +2940,11 @@
   "pkg.include": "Incluir dados de exemplo SQLite para revisão (até 200 linhas por tabela)",
   "pkg.create": "Criar uma base SQLite separada com estas linhas",
   "pkg.unsupported": "Verifique as tabelas, as chaves, o número de linhas e os campos sensíveis. Pode exportar apenas as definições.",
-  "pkg.keep": "Para remover definições existentes, instale uma cópia separada."
+  "pkg.keep": "Para remover definições existentes, instale uma cópia separada.",
+  "ap.repeated": "Verificado. Pelo menos uma chave de origem corresponde a várias linhas.",
+  "ap.unique": "A junção atual não repete chaves de origem.",
+  "ap.unverified": "Verificação indisponível. Use uma única junção SQLite sem filtros com chave primária e até 5000 linhas por tabela.",
+  "ap.check_join": "Verificar correspondências localmente",
+  "ap.consult": "Preparar uma pergunta para o assistente",
+  "ap.question": "Uma linha de origem tem várias correspondências. Como afeta as somas? Como posso verificar e corrigir a junção?"
 }

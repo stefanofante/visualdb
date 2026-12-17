@@ -2916,7 +2916,7 @@
   "auto.active": "Active lorsque DBVisual est ouvert",
   "ap.title": "Créer une application",
   "ap.review": "Examiner l’application",
-  "ap.help": "Choisissez les champs visibles, puis vérifiez la destination et la demande avant l’envoi. Contrôlez la clé de regroupement et le dénominateur avant de sélectionner les objets à enregistrer. L’examen local indique les clés, jointures et formules à vérifier. Les brouillons et règles restent inactifs.",
+  "ap.help": "Choisissez les champs visibles, puis vérifiez la destination et la demande avant l’envoi. Contrôlez la clé de regroupement et le dénominateur avant de sélectionner les objets à enregistrer. L’examen local indique les clés, jointures et formules à vérifier. Les brouillons et règles restent inactifs. L’absence de contrainte d’unicité est un avertissement. Vérifiez les correspondances en local avant de modifier une jointure. Si une clé se répète, examinez la question et les deux champs de liaison avant l’envoi à l’assistant.",
   "workspace.ai_application": "Créez un tableau de bord par identifiant unique avec un rapport des totaux.",
   "ap.duplicate": "Expression répétée",
   "ap.join": "Vérifiez l’unicité du côté joint",
@@ -2940,5 +2940,11 @@
   "pkg.include": "Inclure un échantillon SQLite à vérifier (200 lignes par table au maximum)",
   "pkg.create": "Créer une base SQLite distincte avec ces lignes",
   "pkg.unsupported": "Vérifiez les tables, les clés, le nombre de lignes et les champs sensibles. Vous pouvez exporter les définitions seules.",
-  "pkg.keep": "Pour retirer des définitions existantes, installez une copie distincte."
+  "pkg.keep": "Pour retirer des définitions existantes, installez une copie distincte.",
+  "ap.repeated": "Vérifié. Au moins une clé source correspond à plusieurs lignes.",
+  "ap.unique": "La jointure actuelle ne répète aucune clé source.",
+  "ap.unverified": "Vérification indisponible. Utilisez une seule jointure SQLite sans filtre avec une clé primaire et au plus 5 000 lignes par table.",
+  "ap.check_join": "Vérifier les correspondances en local",
+  "ap.consult": "Préparer une question pour l’assistant",
+  "ap.question": "Une ligne source a plusieurs correspondances. Quel est l’effet sur les sommes ? Comment vérifier et corriger la jointure ?"
 }

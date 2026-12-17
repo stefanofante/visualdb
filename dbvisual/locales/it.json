@@ -2916,7 +2916,7 @@
   "auto.active": "Attiva con DBVisual aperto",
   "ap.title": "Crea applicazione",
   "ap.review": "Esamina applicazione",
-  "ap.help": "Scegli i campi visibili all’assistente. Controlla destinazione e richiesta prima dell’invio. Verifica chiave di raggruppamento e denominatore, poi scegli gli oggetti da salvare. La verifica locale elenca chiavi, relazioni e formule da controllare. Le bozze dei notebook restano inattive e le regole sospese.",
+  "ap.help": "Scegli i campi visibili all’assistente. Controlla destinazione e richiesta prima dell’invio. Verifica chiave di raggruppamento e denominatore, poi scegli gli oggetti da salvare. La verifica locale elenca chiavi, relazioni e formule da controllare. Le bozze dei notebook restano inattive e le regole sospese. L’assenza di un vincolo di unicità è un avviso. Verifica le corrispondenze in locale prima di modificare una relazione. Se il controllo trova una chiave ripetuta, puoi esaminare la domanda e i due campi di collegamento prima dell’invio all’assistente.",
   "workspace.ai_application": "Crea un cruscotto per identificativo univoco e calcola un rapporto tra totali.",
   "ap.duplicate": "Espressione ripetuta",
   "ap.join": "Controlla l’univocità sul lato collegato",
@@ -2940,5 +2940,11 @@
   "pkg.include": "Includi dati di esempio SQLite da verificare (massimo 200 righe per tabella)",
   "pkg.create": "Crea un database SQLite separato con queste righe",
   "pkg.unsupported": "Controlla tabelle, chiavi, numero di righe e campi sensibili. Puoi esportare le sole definizioni.",
-  "pkg.keep": "Per rimuovere definizioni esistenti serve un’installazione separata."
+  "pkg.keep": "Per rimuovere definizioni esistenti serve un’installazione separata.",
+  "ap.repeated": "Verificato. Almeno una chiave di origine corrisponde a più righe.",
+  "ap.unique": "La relazione attuale non ripete chiavi di origine.",
+  "ap.unverified": "Verifica non disponibile. Serve una sola relazione SQLite senza filtri, con chiave primaria e fino a 5.000 righe per tabella.",
+  "ap.check_join": "Verifica le corrispondenze in locale",
+  "ap.consult": "Prepara una domanda per l’assistente",
+  "ap.question": "Una riga di origine ha più corrispondenze. Come influisce sulle somme? Come posso verificare e correggere la relazione?"
 }

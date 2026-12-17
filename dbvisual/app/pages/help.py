@@ -846,7 +846,7 @@ webhooks and REST token after confirmation. The database tables remain intact.</
 
 <section id="ap">
 <h2>Build application</h2>
-<p>Select the fields the assistant can see. Check the destination and request before sending. Verify the grouping key and denominator, then select the objects to save. The local review lists keys, joins and formulas to check. Notebook drafts stay inactive and rules start paused.</p>
+<p>Select the fields the assistant can see. Check the destination and request before sending. Verify the grouping key and denominator, then select the objects to save. The local review lists keys, joins and formulas to check. Notebook drafts stay inactive and rules start paused. A missing uniqueness constraint is a warning. Check the matching rows locally before changing a join. If the check finds a repeated key, you can review a question and the two key fields before sending them to the assistant.</p>
 </section>
 
 <section id="definition">

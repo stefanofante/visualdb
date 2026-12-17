@@ -85,6 +85,56 @@ def proposal(assistant, raw, plan):
     dialog.open()
 
 
+def join_actions(state, row, clause, dialog):
+    from dbvisual.app.ai.applications import check_join, join_context
+
+    try:
+        cid, scope = join_context(row, clause)
+    except ValueError:
+        return
+    status = ui.label().props("role=status data-testid=ai-join-status")
+
+    async def verify():
+        button.disable()
+        ask.set_visibility(False)
+        try:
+            repeated = await run.io_bound(check_join, state, row, clause)
+            if not dialog.value:
+                return
+            status.set_text(t("ap.repeated" if repeated else "ap.unique"))
+            ask.set_visibility(repeated)
+        except Exception:
+            status.set_text(t("ap.unverified"))
+            ask.set_visibility(False)
+        finally:
+            button.enable()
+
+    def explain():
+        from dbvisual.app.workspace import current
+
+        tab = current()
+        latest = state.store.get_definition(row["id"])
+        if not tab or not latest or latest["queryspec_json"] != row["queryspec_json"]:
+            status.set_text(t("workspace.ai_changed"))
+            return
+        dialog.close()
+        with tab.owner.client:
+            panel = tab.owner.assistant
+            panel.pick(cid, "review", dialog=dialog)
+            if not panel.thread.draft and not panel.thread.turns:
+                panel.thread.narrow(scope)
+                panel.thread.draft = f"{t('ap.question')} {clause}"
+            panel.open()
+
+    button = ui.button(t("ap.check_join"), on_click=verify).props(
+        "outline no-caps data-testid=ai-join-check"
+    )
+    ask = ui.button(t("ap.consult"), on_click=explain).props(
+        "outline no-caps data-testid=ai-join-ask"
+    )
+    ask.set_visibility(False)
+
+
 def review_button(state, aid):
     async def review():
         with ui.dialog() as dialog, ui.card().classes("w-[840px] max-w-full"):
@@ -108,6 +158,8 @@ def review_button(state, aid):
                                     KIND_ROUTES[row["kind"]] + "/" + str(row["id"]),
                                 )
                             ui.label(text).classes("font-mono break-all")
+                            if row and key == "join":
+                                join_actions(state, row, text, dialog)
                     for d in objects.items(state.store, aid, "notebook_draft").values():
                         with ui.expansion(t("pkg.idle") + " · " + d["name"]).classes(
                             "w-full"
