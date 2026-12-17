@@ -126,6 +126,7 @@ _NAV = """
   <a href="#notebook-results">Reuse a result</a>
   <a href="#masterdetail">Master-detail</a>
   <a href="#applications">Applications</a>
+  <a href="#auto">Local automation</a>
   <a href="#pkg">Export application</a>
   <a href="#rc">Compare</a>
   <a href="#dash">Explain change</a>
@@ -835,6 +836,11 @@ webhooks and REST token after confirmation. The database tables remain intact.</
 <section id="pkg">
 <h2>Export application</h2>
 <p>Choose the first page and menu, then inspect the definitions before export. Install the package by binding each source to a local connection. Records remain in that database. Editing requires consent on installation. Launch the separate Runtime with --runtime and the installed application number.</p>
+</section>
+
+<section id="auto">
+<h2>Local automation</h2>
+<p>While DBVisual is running, a rule can check an updated file, refresh a measure and save a new CSV. Test the rule before enabling it. An existing export is never overwritten. Check interrupted writes before starting a new rule.</p>
 </section>
 
 <section id="definition">

@@ -7,8 +7,6 @@ either desktop (native window) or web (127.0.0.1) mode.
 
 from __future__ import annotations
 
-from dbvisual.i18n import t as tr
-
 import importlib.util
 import sys
 from ipaddress import ip_address
@@ -18,7 +16,6 @@ from typing import Literal
 from nicegui import app, ui
 
 from dbvisual.app import state as app_state
-from dbvisual.build_info import TITLE
 from dbvisual.app.pages import about as _about  # noqa: F401
 from dbvisual.app.pages import analysis as _analysis  # noqa: F401
 
@@ -35,6 +32,8 @@ from dbvisual.app.pages import schema as _schema  # noqa: F401
 from dbvisual.app.pages import settings as _settings  # noqa: F401
 from dbvisual.app.pages import sheets as _sheets  # noqa: F401
 from dbvisual.app.rest_api import router
+from dbvisual.build_info import TITLE
+from dbvisual.i18n import t as tr
 
 app.include_router(router)
 
@@ -108,6 +107,11 @@ def run(
             allowed_hosts=["127.0.0.1", "localhost", "[::1]"],
             www_redirect=False,
         )
+    from dbvisual.app.automation import Runner
+    current = app_state.get_state()
+    current.tasks = Runner(current)
+    app.on_startup(current.tasks.start)
+    app.on_shutdown(current.tasks.close)
     app.on_shutdown(_flush_webhooks)
     app.on_shutdown(_end_analyses)
     common = {

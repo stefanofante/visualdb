@@ -24,6 +24,7 @@ class AppState:
     secrets: SecretStore
     # The WebhookService registered as CRUD dispatcher (None in bare test states).
     webhooks: Any = None
+    tasks: Any = None
 
 
 _state: AppState | None = None

@@ -101,6 +101,10 @@ def applications_page(db: int = 0, app_id: int = 0) -> None:
                 with ui.row().classes("w-full items-center gap-2"):
                     applications_button(state, app["id"])
                     actions(state, app)
+                    from dbvisual.app.components.automation import (
+                        actions as automation_actions,
+                    )
+                    automation_actions(state, app["id"])
                 if not definitions:
                     ui.label(tr("applications.no_definitions_c7dc02")).classes(
                         "text-sm text-gray-500"

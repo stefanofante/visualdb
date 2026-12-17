@@ -161,6 +161,21 @@ def validate(p):
         raise ValueError("measure")
     if any(v["definition_id"] not in entries for v in p["views"]):
         raise ValueError("view")
+    from dbvisual.app.automation import Task
+
+    for raw in p.get("tasks", []):
+        task = Task.model_validate(raw)
+        if (
+            task.source not in entries
+            or task.mapping
+            or task.comparison
+            or task.enabled
+            or task.export
+            or task.approval
+            or task.metric
+            and task.metric not in measures
+        ):
+            raise ValueError("task")
     if any(b["definition_id"] not in entries for b in p["notebooks"]):
         raise ValueError("notebook")
 
@@ -231,6 +246,17 @@ def package(
     for m in ms.all_measures(store, app_id).values():
         if m.source in sources:
             payload["measures"].append(m.model_dump(mode="json"))
+    from dbvisual.app.automation import tasks
+
+    payload["tasks"] = []
+    for rule in tasks(store, app_id).values():
+        if rule.mapping or rule.comparison or rule.trigger == "file":
+            raise ValueError("task dependency")
+        payload["tasks"].append(
+            rule.model_copy(
+                update={"enabled": False, "approval": "", "export": "", "revision": 0}
+            ).model_dump(mode="json")
+        )
     for name in notebooks:
         book = load_notebook(name)
         payload["notebooks"].append(
@@ -421,6 +447,23 @@ def install(
             {**b, "definition_id": remap[str(b["definition_id"])], "enabled": False}
             for b in p["notebooks"]
         ]
+        if not previous:
+            for task in p.get("tasks", []):
+                objects.replace(
+                    conn,
+                    app_id,
+                    "task",
+                    {
+                        **task,
+                        "id": "",
+                        "revision": 0,
+                        "source": remap[str(task["source"])],
+                        "metric": mids.get(task["metric"], ""),
+                        "enabled": False,
+                        "approval": "",
+                        "export": "",
+                    },
+                )
         objects.replace(conn, app_id, "runtime", config)
         if interrupt:
             interrupt()
