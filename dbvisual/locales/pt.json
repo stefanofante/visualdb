@@ -2923,5 +2923,9 @@
   "ap.ratio": "Verifique se deve dividir os totais",
   "ap.keys": "Chave incompleta",
   "ap.invalid": "Verifique a referência ou a fórmula",
-  "ap.none": "Sem anomalias nas verificações locais"
+  "ap.none": "Sem anomalias nas verificações locais",
+  "x.links": "Verificar relações",
+  "x.link_guide": "Escolha um único campo chave na tabela principal. Cada opção indica o número de chaves únicas, as correspondências entre linhas preenchidas e os valores vazios (∅). Apenas as relações selecionadas serão guardadas.",
+  "x.no_link": "Sem relação",
+  "x.saved_links": "Usar as relações selecionadas"
 }

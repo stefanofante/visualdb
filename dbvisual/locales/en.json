@@ -2923,5 +2923,9 @@
   "ap.ratio": "Check whether to divide the totals",
   "ap.keys": "No complete key",
   "ap.invalid": "Check reference or formula",
-  "ap.none": "No findings in the local checks"
+  "ap.none": "No findings in the local checks",
+  "x.links": "Check relationships",
+  "x.link_guide": "Select a single key in the parent table. Each option shows the number of unique keys, matches among nonempty rows and blanks (∅). Only the relationships you select will be saved.",
+  "x.no_link": "No relationship",
+  "x.saved_links": "Use selected relationships"
 }

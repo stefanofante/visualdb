@@ -7,7 +7,14 @@ from pathlib import Path
 
 from nicegui import run, ui
 
-from dbvisual.app.excel_import import Mapping, apply, prepare, review
+from dbvisual.app.excel_import import (
+    Mapping,
+    apply,
+    changed_headers,
+    prepare,
+    relationships,
+    review,
+)
 from dbvisual.app.sheet_service import resolve_saved_engine
 from dbvisual.app.state import get_state
 from dbvisual.core.excel import inspect_file, rectangle
@@ -262,6 +269,101 @@ def dialog(cid, refresh):
                                 )
                             ).classes("text-sm")
 
+                    links = {}
+
+                    async def choose_links():
+                        nonlocal cancel
+                        invalidate()
+                        ticket = generation
+                        cancel = token = CancelToken()
+                        try:
+                            choices = [f() for f in mappings]
+                            items = await run.io_bound(
+                                lambda: list(
+                                    relationships(book, choices, c["dialect"], token)
+                                )
+                            )
+                            if ticket != generation or not dlg.value:
+                                return
+                            with (
+                                ui.dialog() as pick,
+                                ui.card()
+                                .classes("w-[780px] max-w-[94vw]")
+                                .props("data-testid=excel-links-panel"),
+                            ):
+                                ui.label(t("x.links")).classes("text-lg")
+                                ui.label(t("x.link_guide"))
+                                selected = {}
+                                for choice in choices:
+                                    for field in choice.columns.values():
+                                        options = [
+                                            v
+                                            for v in items
+                                            if v.child == choice.table
+                                            and v.field == field
+                                        ]
+                                        old = choice.references.get(field)
+                                        if not options and not old:
+                                            continue
+                                        addresses = [(v.table, v.key) for v in options]
+                                        default = (
+                                            addresses.index(old) + 1
+                                            if old in addresses
+                                            else 0
+                                        )
+                                        with ui.row().classes("w-full items-center"):
+                                            ui.label(
+                                                f"{choice.table}.{field} →"
+                                            ).classes("w-52")
+                                            menu = (
+                                                ui.select(
+                                                    {
+                                                        0: t("x.no_link"),
+                                                        **{
+                                                            i: v.evidence()
+                                                            for i, v in enumerate(
+                                                                options, 1
+                                                            )
+                                                        },
+                                                    },
+                                                    value=default,
+                                                )
+                                                .classes("grow")
+                                                .props("dense outlined")
+                                            )
+                                            selected[choice.table, field] = (
+                                                menu,
+                                                addresses,
+                                            )
+
+                                def accept():
+                                    if ticket != generation:
+                                        pick.close()
+                                        return
+                                    links.clear()
+                                    for (name, field), (
+                                        menu,
+                                        addresses,
+                                    ) in selected.items():
+                                        if menu.value:
+                                            links.setdefault(name, {})[field] = (
+                                                addresses[menu.value - 1]
+                                            )
+                                    invalidate()
+                                    pick.close()
+
+                                with ui.row():
+                                    ui.button(
+                                        t("common.cancel"), on_click=pick.close
+                                    ).props("flat no-caps")
+                                    ui.button(
+                                        t("x.saved_links"), on_click=accept
+                                    ).props("no-caps data-testid=excel-links-apply")
+                            pick.open()
+                        except Exception as e:
+                            if ticket == generation:
+                                fail(e)
+
                     def add(chosen=None):
                         invalidate()
                         try:
@@ -270,6 +372,7 @@ def dialog(cid, refresh):
                             )
                             plan = prepare(book, m, c["dialect"])
                             m = plan.mapping
+                            links[m.table] = dict(m.references)
                         except Exception as e:
                             fail(e)
                             return
@@ -362,6 +465,8 @@ def dialog(cid, refresh):
                                     region=m.region,
                                     table=m.table,
                                     columns=columns,
+                                    headers=m.headers,
+                                    references=links.get(m.table, {}),
                                     types={
                                         columns[k]: selected[k][2].value
                                         for k in columns
@@ -386,6 +491,7 @@ def dialog(cid, refresh):
 
                             def remove():
                                 mappings.remove(options)
+                                links.pop(m.table, None)
                                 card.delete()
                                 invalidate()
 
@@ -404,25 +510,23 @@ def dialog(cid, refresh):
                             button as workbook_button,
                         )
 
-                        workbook_button(saved_plan, book)
-                        for item in saved_plan["maps"]:
-                            mapping = Mapping.model_validate(item)
-                            if (
-                                mapping.sheet not in book.sheets
-                                or prepare(
-                                    book,
-                                    Mapping(
-                                        sheet=mapping.sheet,
-                                        region=mapping.region,
-                                        table=mapping.table,
-                                    ),
-                                    c["dialect"],
-                                ).mapping.columns
-                                != item["columns"]
-                            ):
-                                status.set_text(t("x.changes"))
-                                break
-                            add(mapping)
+                        previous_maps = [
+                            Mapping.model_validate(item) for item in saved_plan["maps"]
+                        ]
+                        changes = [
+                            v for m in previous_maps for v in changed_headers(book, m)
+                        ]
+                        if changes:
+                            status.set_text(
+                                f"{t('x.changes')} · " + " · ".join(changes[:8])
+                            )
+                        else:
+                            workbook_button(saved_plan, book)
+                            for mapping in previous_maps:
+                                add(mapping)
+                    ui.button(t("x.links"), icon="link", on_click=choose_links).props(
+                        "flat no-caps data-testid=excel-links"
+                    )
                     ui.button(t("x.review"), icon="preview", on_click=preview).props(
                         "no-caps data-testid=excel-review"
                     )
@@ -453,6 +557,10 @@ def dialog(cid, refresh):
                         ui.label(
                             f"{part.mapping.table} · +{part.inserted} · Δ{part.updates} · ={part.unchanged}"
                         ).classes("font-semibold")
+                        for column, (parent, field) in part.mapping.references.items():
+                            ui.label(
+                                f"{part.mapping.table}.{column} → {parent}.{field}"
+                            ).props("data-testid=excel-link")
                         if part.ddl:
                             ui.label(part.ddl).classes(
                                 "font-mono whitespace-pre-wrap text-sm"

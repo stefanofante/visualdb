@@ -2923,5 +2923,9 @@
   "ap.ratio": "Division der Summen prüfen",
   "ap.keys": "Unvollständiger Schlüssel",
   "ap.invalid": "Verweis oder Formel prüfen",
-  "ap.none": "Keine Auffälligkeiten bei der lokalen Prüfung"
+  "ap.none": "Keine Auffälligkeiten bei der lokalen Prüfung",
+  "x.links": "Beziehungen prüfen",
+  "x.link_guide": "Wählen Sie ein einzelnes Schlüsselfeld in der übergeordneten Tabelle. Jede Option zeigt die Anzahl eindeutiger Schlüssel, Treffer unter den ausgefüllten Zeilen und leere Werte (∅). Nur ausgewählte Beziehungen werden gespeichert.",
+  "x.no_link": "Keine Beziehung",
+  "x.saved_links": "Ausgewählte Beziehungen verwenden"
 }

@@ -29,6 +29,7 @@ class Mapping(BaseModel):
     omit: list[int] = Field(default_factory=list)
     key: list[str] = Field(default_factory=list)
     mode: Literal["create", "append", "update"] = "create"
+    headers: dict[str, str] = Field(default_factory=dict)
     references: dict[str, tuple[str, str]] = Field(default_factory=dict)
     errors: Literal["stop", "null"] = "stop"
 
@@ -117,13 +118,11 @@ def prepare(book, mapping, dialect, cancel=None):
     left, top, right, bottom = rectangle(m.region)
     if top == bottom or right - left > 511:
         raise ValueError(m.region)
-    headers = {
-        get_column_letter(c): sheet.cells.get(
-            get_column_letter(c) + str(top), Cell()
-        ).display.strip()
-        or get_column_letter(c)
-        for c in range(left, right + 1)
-    }
+    headers = source_headers(book, m)
+    changed = changed_headers(book, m)
+    if changed:
+        raise ValueError(changed[0])
+    m.headers = headers
     if not m.columns:
         m.columns = headers
     if set(m.columns) - set(headers):
@@ -133,7 +132,8 @@ def prepare(book, mapping, dialect, cancel=None):
         n.strip() and len(n) <= 128 and "\x00" not in n for n in labels
     ):
         raise ValueError("columns")
-    numbers = [r for r in range(top + 1, bottom + 1) if r not in m.omit]
+    omitted = set(m.omit)
+    numbers = [r for r in range(top + 1, bottom + 1) if r not in omitted]
     rows = [{} for _ in numbers]
     preview, issues, candidates, columns = [], [], [], []
     for letter, name in m.columns.items():
@@ -188,7 +188,7 @@ def prepare(book, mapping, dialect, cancel=None):
             and kind == "text"
             and dialect in {"mysql", "mariadb", "mssql", "oracle"}
         ):
-            width = max(map(len, values), default=1)
+            width = max((len(v) for v in values if v is not None), default=1)
             if width > 255:
                 raise ValueError(name)
         columns.append(
@@ -210,21 +210,116 @@ def prepare(book, mapping, dialect, cancel=None):
     return Load(m, columns, rows, numbers, candidates, issues, preview)
 
 
-def validate_links(loads):
+def source_headers(book, mapping):
+    sheet = book.sheets[mapping.sheet]
+    left, top, right, _ = rectangle(mapping.region)
+    return {
+        get_column_letter(c): sheet.cells.get(
+            get_column_letter(c) + str(top), Cell()
+        ).display.strip()
+        or get_column_letter(c)
+        for c in range(left, right + 1)
+    }
+
+
+def changed_headers(book, mapping):
+    if mapping.sheet not in book.sheets:
+        return [mapping.sheet]
+    actual = source_headers(book, mapping)
+    _, row, _, _ = rectangle(mapping.region)
+    return [
+        f"{mapping.sheet}!{k}{row} · {old} → {actual.get(k, '∅')}"
+        for k, old in mapping.headers.items()
+        if actual.get(k) != old
+    ]
+
+
+@dataclass(frozen=True)
+class Relationship:
+    child: str
+    field: str
+    table: str
+    key: str
+    distinct: int
+    matched: int
+    missing: int
+    blanks: int
+    first_error: str
+
+    def evidence(self):
+        target = f"{self.table}.{self.key}"
+        n = self.matched + self.missing
+        return f"{target} ({self.distinct}) · {self.matched}/{n} · ∅ {self.blanks}" + (
+            f" · ✕ {self.first_error}" if self.missing else ""
+        )
+
+
+def relationship(child, column, parent, key, cancel=None, values=None):
+    if key not in parent.candidates or column not in child.mapping.columns.values():
+        raise ValueError(
+            f"{child.mapping.table}.{column} → {parent.mapping.table}.{key}"
+        )
+    if child.mapping.types[column] != parent.mapping.types[key]:
+        raise ValueError(
+            f"{column} · {child.mapping.types[column]} ≠ {parent.mapping.types[key]}"
+        )
+    keys = values if values is not None else {r[key] for r in parent.rows}
+    blanks = matched = missing = 0
+    first = ""
+    for i, (row, n) in enumerate(zip(child.rows, child.numbers, strict=True)):
+        if cancel and i % 200 == 0:
+            cancel.check()
+        if row[column] is None:
+            blanks += 1
+        elif row[column] in keys:
+            matched += 1
+        else:
+            missing += 1
+            if not first:
+                first = f"{child.mapping.sheet}!{n}"
+    return Relationship(
+        child.mapping.table,
+        column,
+        parent.mapping.table,
+        key,
+        len(keys),
+        matched,
+        missing,
+        blanks,
+        first,
+    )
+
+
+def relationships(book, choices, dialect, cancel=None):
+    loads = [prepare(book, m, dialect, cancel) for m in choices]
+    if len({p.mapping.table.casefold() for p in loads}) != len(loads):
+        raise ValueError("table")
+    for parent in loads:
+        if len(parent.mapping.key) != 1:
+            continue
+        key = parent.mapping.key[0]
+        values = {row[key] for row in parent.rows}
+        for child in loads:
+            if child is parent:
+                continue
+            for column in child.mapping.columns.values():
+                if child.mapping.types[column] == parent.mapping.types[key]:
+                    yield relationship(child, column, parent, key, cancel, values)
+
+
+def validate_links(loads, cancel=None):
     targets = {p.mapping.table: p for p in loads}
-    if len(targets) != len(loads):
+    if len({t.casefold() for t in targets}) != len(loads):
         raise ValueError("table")
     for p in loads:
         for column, (table, col) in p.mapping.references.items():
-            parent = targets[table]
-            if col not in parent.candidates:
-                raise ValueError(col)
-            keys = {r[col] for r in parent.rows}
-            for r, n in zip(p.rows, p.numbers):
-                if r[column] is not None and r[column] not in keys:
-                    raise ValueError(
-                        f"{p.mapping.sheet}!{n} · {column} → {table}.{col}"
-                    )
+            if table not in targets or targets[table] is p:
+                raise ValueError(table)
+            link = relationship(p, column, targets[table], col, cancel)
+            if link.missing:
+                raise ValueError(f"{link.first_error} · {column} → {table}.{col}")
+            if targets[table].mapping.key != [col]:
+                raise ValueError(f"{table}.{col} · key")
 
 
 def destination(engine):
@@ -346,7 +441,7 @@ class Review:
 
 def review(engine, book, mappings, cancel=None):
     loads = [prepare(book, m, engine.dialect.name, cancel) for m in mappings]
-    validate_links(loads)
+    validate_links(loads, cancel)
     stamps = []
     with engine.connect() as conn:
         for p in loads:
@@ -383,6 +478,8 @@ def apply(engine, book, plan, *, cancel=None, progress=None, batch_size=250):
     check = review(engine, book, [p.mapping for p in plan.loads], cancel)
     if plan.signature != check.signature:
         raise ValueError("revision")
+    # On servers with implicit DDL commits, finish all CREATE statements
+    # before the first insert/update. An error must never commit a prior batch.
     completed = 0
     created = []
     try:
@@ -390,14 +487,16 @@ def apply(engine, book, plan, *, cancel=None, progress=None, batch_size=250):
             if conn.dialect.name == "sqlite":
                 conn.exec_driver_sql("BEGIN IMMEDIATE")
             for load in check.loads:
-                m = load.mapping
-                if load.issues and m.errors != "null":
+                if load.issues and load.mapping.errors != "null":
                     raise ValueError(load.issues[0])
+            for load in check.loads:
                 if cancel:
                     cancel.check()
                 if load.ddl:
                     conn.exec_driver_sql(load.ddl)
-                    created.append(m.table)
+                    created.append(load.mapping.table)
+            for load in check.loads:
+                m = load.mapping
                 table = _table(conn, load)
                 for pos in range(0, len(load.rows), batch_size):
                     if cancel:
@@ -422,11 +521,14 @@ def apply(engine, book, plan, *, cancel=None, progress=None, batch_size=250):
                         cancel.check()
     except Exception as exc:
         if engine.dialect.name in ("mysql", "mariadb", "oracle"):
+            residue = []
             for name in reversed(created):
                 try:
                     with engine.begin() as conn:
                         sa.Table(name, sa.MetaData(), quote=True).drop(conn)
                 except Exception:
-                    raise RuntimeError(name) from exc
+                    residue.append(name)
+            if residue:
+                raise RuntimeError(", ".join(residue)) from exc
         raise
     return completed

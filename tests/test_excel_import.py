@@ -13,6 +13,58 @@ from dbvisual.core.excel import inspect_bytes
 from dbvisual.core.rowstream import Cancelled, CancelToken
 
 
+def test_renamed_columns_keep_source_headers_and_detect_changes():
+    from dbvisual.app.excel_import import changed_headers
+
+    w = makefile()
+    m = Mapping(
+        sheet="Lots",
+        region="A2:D5",
+        table="stock",
+        columns={"A": "sku", "B": "n"},
+        key=["sku"],
+    )
+    prior = prepare(w, m, "sqlite").mapping
+    saved = Mapping.model_validate_json(prior.model_dump_json())
+    assert not changed_headers(w, saved)
+    assert prepare(w, saved, "sqlite").rows[0] == {"sku": 1, "n": 0}
+    assert saved.headers["A"] == "key"
+    w.sheets["Lots"].cells["A2"] = w.cell("Lots!B2")
+    with pytest.raises(ValueError, match=r"Lots!A2.*key → value"):
+        prepare(w, saved, "sqlite")
+
+
+def test_join_evidence_uses_converted_keys_and_rejects_stale_parent():
+    from dbvisual.app.excel_import import relationships
+
+    w = makefile()
+    parent = Mapping(sheet="Lots", region="A2:D5", table="catalog", key=["key"])
+    child = Mapping(
+        sheet="Lots",
+        region="A7:A9",
+        table="use",
+        references={"ref": ("catalog", "key")},
+    )
+    (link,) = relationships(w, [child, parent], "sqlite")
+    assert (link.distinct, link.matched, link.missing, link.first_error) == (
+        3,
+        1,
+        1,
+        "Lots!9",
+    )
+    child.omit = [9]
+    db = sa.create_engine("sqlite://")
+    plan = review(db, w, [parent, child])
+    assert apply(db, w, plan) == 4
+    parent.key = ["code"]
+    with pytest.raises(ValueError, match="catalog.key"):
+        review(db, w, [parent, child])
+    child.types = {"ref": "text"}
+    with pytest.raises(ValueError, match="text"):
+        review(db, w, [parent, child])
+    db.dispose()
+
+
 def makefile(calendar=1900):
     w = Workbook()
     if calendar == 1904:
