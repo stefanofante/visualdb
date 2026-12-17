@@ -4,6 +4,8 @@ from dataclasses import dataclass
 import gzip
 import json
 import math
+import os
+import tempfile
 from pathlib import Path
 import shutil
 import sqlite3
@@ -96,9 +98,11 @@ def materialize(book, groups, source, target, archive):
 
 def install_book(book, groups, profile):
     path = profile / (book.key + '.sqlite')
-    if not path.exists():
-        temp = path.with_suffix('.tmp')
-        temp.unlink(missing_ok=True)
+    if path.exists():
+        return path
+    with tempfile.NamedTemporaryFile(dir=profile, prefix=f".{book.key}-", delete=False) as handle:
+        temp = Path(handle.name)
+    try:
         seed = HERE / 'seeds' / path.name
         legacy = profile / 'ACUSTICA.sqlite'
         if seed.exists() and not legacy.exists():
@@ -106,5 +110,15 @@ def install_book(book, groups, profile):
         else:
             materialize(book, groups, legacy if legacy.exists() else HERE/'ACUSTICA.sqlite', temp,
                         HERE/'workbook-data'/f'{book.key}.json.gz')
-        temp.replace(path)
+        try:
+            if os.name == 'nt':
+                os.rename(temp, path)
+            else:
+                os.link(temp, path)
+        except FileExistsError:
+            # Another launch finished first. Never overwrite the working database.
+            if not path.is_file():
+                raise
+    finally:
+        temp.unlink(missing_ok=True)
     return path

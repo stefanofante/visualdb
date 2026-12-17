@@ -77,3 +77,31 @@ def test_select_only_bands_of_requested_scenario():
         dict(surface_id=1, alpha=.1)
     ]
     engine.dispose()
+
+
+def test_first_open_preserves_existing_scratch_files_and_concurrent_data(tmp_path, monkeypatch):
+    from editions.acustica import workbooks as wb
+
+    book = wb.BOOKS[0]
+    existing = tmp_path / (book.key + ".tmp")
+    existing.write_bytes(b"personal")
+    (tmp_path / "ACUSTICA.sqlite").touch()
+    target = tmp_path / (book.key + ".sqlite")
+
+    def fail(_book, _groups, _source, staging, _archive):
+        staging.write_bytes(b"incomplete")
+        raise RuntimeError("interruption")
+
+    monkeypatch.setattr(wb, "materialize", fail)
+    with pytest.raises(RuntimeError, match="interruption"):
+        wb.install_book(book, [], tmp_path)
+    assert existing.read_bytes() == b"personal"
+    assert set(tmp_path.iterdir()) == {existing, tmp_path / "ACUSTICA.sqlite"}
+
+    def concurrent(_book, _groups, _source, staging, _archive):
+        staging.write_bytes(b"initial")
+        target.write_bytes(b"already edited")
+
+    monkeypatch.setattr(wb, "materialize", concurrent)
+    assert wb.install_book(book, [], tmp_path).read_bytes() == b"already edited"
+    assert existing.read_bytes() == b"personal"
