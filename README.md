@@ -1,4 +1,4 @@
-# dbvisual
+# DBVisual
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
@@ -85,20 +85,18 @@ editors when you return Home. Closing a tab or database asks about pending
 record changes. **Restore tabs at startup** in Settings remembers compatible
 targets. Reopened tabs read current data. Save edits before exiting.
 
-To load a CSV, open **Database**, select the destination connection and click
-**Import CSV**. Enter a new table name and choose a UTF-8 file with a header
-row. Say how the file is written: columns separated by commas, semicolons or
-tabs; point or comma as decimal separator; dates as `2026-12-31`, `31/12/2026`
-or `12/31/2026`; 24- or 12-hour times. Each column gets the type every one of
-its values can be read as: whole number, decimal number (`12,50` is stored as
-12.50), date, time, otherwise text. Codes with leading zeros such as `00123`
-stay text, and any column can be kept as text. A preview shows the result
-before the table is created. The primary key is chosen among the columns whose
-stored values are all present and different.
+To import a CSV, select the connection in **Database**, choose **Import CSV** and
+enter a new table name. Select a UTF-8 file with a header row. Match the column
+delimiter, decimal separator, date order and time format to the file. For example,
+`03/04/2026` means 3 April with day first and 4 March with month first.
 
-DBVisual itself shows numbers, dates and times in one form (`1234.50`,
-`2026-12-31`, `13:30:00`), whatever the regional settings of the computer. Other
-conventions are chosen per file, in CSV import and in the CSV export of a table.
+Check the preview before creating the table. DBVisual infers a type from all
+values in each column. With a decimal comma, `12,50` becomes `12.50`. Codes
+such as `00123` keep their leading zeros. Select text for a column to preserve
+the spelling of each value.
+
+The file options apply to that import or export. In the application, enter
+numbers, dates and times as `1234.50`, `2026-12-31` and `13:30:00`.
 
 Under **Primary key**, choose a column with a distinct value on every row and
 no missing values. This lets you edit the imported records in a sheet. Choose
@@ -107,7 +105,7 @@ inspect the proposed table, then **Execute** to create and load it.
 
 ## Running from Python
 
-After installation (see below), start the app from the entrypoint:
+After [installing from source](#install-from-source-venv), run a command from the project folder.
 
 ```powershell
 python main.py "C:\Data\Production.db"  # open an existing file
@@ -115,7 +113,7 @@ python main.py --mode desktop      # default preference: native window when pywe
 python main.py --mode web          # local web app at http://127.0.0.1:8080
 ```
 
-Or via the installed command:
+If you installed the `dbvisual` command, use either of these forms.
 
 ```powershell
 dbvisual --mode desktop
@@ -131,12 +129,10 @@ file defaults unchanged.
 Desktop mode chooses a free port unless `--port` is supplied. Web mode defaults to 8080.
 Both modes accept only loopback bind addresses. If pywebview is absent, including a typical
 Linux source installation, startup warns on stderr and falls back to web mode. Use
-`127.0.0.1` or `localhost`; the current Host middleware rejects IPv6 loopback headers.
+`127.0.0.1` or `localhost`. The server rejects IPv6 loopback addresses in the Host header.
 
-> **Note on NiceGUI and native mode.** NiceGUI is pinned to `>=3,<4` in `pyproject.toml`:
-> with this series `ui.echart` (charts) and `ui.aggrid` (grids) also render correctly in
-> native desktop mode. If, after an upgrade, the native window shows a blank page, pin a
-> known-good NiceGUI 3.x version and update this note.
+The desktop and web interfaces use NiceGUI 3.x. The supported version range
+for the chart and grid components is in `pyproject.toml`.
 
 ---
 
@@ -176,7 +172,8 @@ pip install -e ".[all-drivers]"     # all drivers at once
 
 ## Architecture
 
-Monolithic NiceGUI app. Layers:
+The NiceGUI interface and the database services run in one process. Python
+notebooks run in a separate local kernel.
 
 ```mermaid
 flowchart TD
@@ -236,10 +233,11 @@ The desktop downloads above contain version 1.2.5.0.
   Hidden worksheets participate in calculation. VBA and Excel 4.0 macros stay
   in the original file. DBVisual skips them and never runs them. Cells calling
   unsupported functions and their dependants remain unresolved.
-- **Measures** stores a formula once for reuse across the application. For a
-  margin percentage, divide total margin by total revenue. An unavailable
-  percentage is blank. In a result form, select a chart point to filter linked
-  blocks and use **Explain change** to inspect the contributions.
+- Use **Measures** to define a formula once and reuse it across the application.
+  For a margin percentage, divide total margin by total revenue and multiply by
+  100. If revenue is zero, the percentage stays blank. In a result form, select
+  a chart point to filter linked blocks. **Explain change** shows which records
+  contributed to the difference between periods.
 - **Compare** matches records by key. To compare grams on the observed side
   with kilograms on the reference side, enter a factor of 0.001. Check the
   direction and preview each correction in the destination unit. A change to
@@ -265,26 +263,30 @@ connection never creates a missing file. Existing SQLite UNC paths are preserved
 schemas have qualified table names. Reflection includes read-only views, including on DuckDB.
 Existing metadata stores are migrated automatically without losing profiles.
 
-### Sheet (editable Excel-like grid)
-`ui.aggrid` grid rendered from a saved sheet definition. Only `main_table` columns are
-editable; related columns are read-only. Batch save in a single transaction with
-**optimistic locking**; TSV copy/paste and a spreadsheet-safe CSV export. Cell
-validation rules, computed (formula) columns, a totals row and **attachment** columns
-(files on disk via the local attachment store, metadata JSON in the cell) are set in
-the sheet's **Definition** editor. Totals are exact for integers and decimals.
-Generated database columns are read-only, and names containing dots remain literal.
-TSV copy follows filters and sorting; empty pasted cells become NULL. Boolean text accepts
-TRUE/FALSE/1/0; invalid integer values are rejected. Formula inputs convert canonical decimal
-text only, preserving codes such as `007`; Decimal formula inputs remain floating-point.
-Optimistic guards cast floats to the column type and omit types without safe equality,
-so a concurrent change confined to an omitted column cannot be detected.
+### Edit rows in a sheet
+
+A sheet displays the rows returned by its saved query. Edit values in the main
+table. Related fields and generated database columns are read-only. A dot in a
+column name is part of the name. Use **Definition** to set validation rules,
+formulas, totals and file attachments. The cell stores a reference to the file
+in the local attachment folder.
+
+Copying rows preserves the current filters and sort order. When you paste
+tab-separated values, empty cells become NULL. Use TRUE, FALSE, 1 or 0 for
+Boolean columns. Invalid integers are rejected. Formula inputs retain text codes
+such as `007`. Formulas use floating-point arithmetic for decimal inputs. Totals
+over integer and decimal columns retain their precision.
+
+**Save** applies the batch in one transaction. DBVisual checks for concurrent
+changes and compares floats using the database column type. If the database
+cannot compare a column reliably, a change to that column alone may go undetected.
 
 ### Forms and visual design
-Prev/next record navigation with date, time and date-time pickers chosen from the
-column type. Transactional save with optimistic locking. Input types, **available
-values** (label != value), defaults, per-field validation, cross-field submit rules,
-conditional form rules and attachment fields are set in the form's **Definition**
-editor.
+Use the previous and next controls to move between records. The column type
+determines which date or time picker appears. Open **Definition** to set
+defaults, choices, validation rules, conditional fields and attachments.
+A choice can display a label while storing a different value. DBVisual checks
+the record for concurrent changes before saving it in a transaction.
 
 Open **Form → New form**, choose a connection and query fields, then select
 **Record editor** or **Results and dashboard**. Save and open the form, then
@@ -442,29 +444,32 @@ inspect the rows and save the grouping as a view. In an editable grid,
 press F8 to move to the next invalid cell before saving.
 
 ### Saved views
-Sheets and reports can save named **views** (search text and grouping) as `private`
-(listed only for the current identity) or `shared` (listed for everyone), optionally
-`locked` against changes and deletion. Stored in the local metadata store; load, lock
-or delete them from the *Views* dialog.
+
+Open **Views** to save a search and grouping under a name. A `private` view
+appears only for the current identity. A `shared` view appears for everyone.
+Lock a view to prevent edits and deletion. DBVisual saves views in its local
+metadata database.
 
 ### Master-detail
-A master form plus one or more linked detail grids. The detail query has exactly one
-parameter bound to the master PK. Master + all detail edits commit in a single transaction
-(`crud.save_master_detail`); a new master PK is propagated to new detail FKs. Moving to
-another master record asks before discarding unsaved edits.
+
+A master form can have several detail grids. Each detail query uses one
+parameter bound to the master record’s primary key. Saving a new master copies
+its key to the new detail records. DBVisual saves all edits in one transaction
+and asks before discarding changes when you switch records.
 
 ### Database tab (schema / DDL)
-Visual schema browser and editor. Every change composes DDL and shows the exact SQL in a
-"Review and execute" dialog; execution only after explicit confirmation (double confirmation
-for destructive operations). CSV import with typed columns, format options and an
-optional primary key, CSV export (exact, or escaped for spreadsheets, in the format
-chosen), FK relationship diagram (`ui.mermaid`), and an optional
-AI-proposed `CREATE TABLE`. The DDL channel is separate from `ensure_readonly`.
+
+Use **Database** to inspect tables and relationships, import or export CSV
+files and change the schema. Review the SQL before executing it, including
+any `CREATE TABLE` statement proposed by the assistant. Destructive changes
+require a second confirmation. For CSV export, choose the original values or
+escape text that a spreadsheet might interpret as a formula.
 
 ### Applications
-Lists every application with its sheets, forms, reports and master-detail definitions:
-open, rename, edit as JSON, delete. Deleting asks first and names the saved views and
-webhooks that go with it.
+
+Open an application to find its sheets, forms, reports and master-detail
+definitions. You can rename a definition or edit its JSON. Before deleting it,
+review the list of saved views and webhooks that will also be removed.
 
 ### Local REST API
 
@@ -473,11 +478,13 @@ can list, export, create, replace or delete definitions. Conditional writes use
 ETags so an update from another editor must be reviewed before retrying.
 [Endpoints and PowerShell example](docs/rest-api.md)
 
-### Automation / Webhooks
-After a committed create/update/delete, an HTTP POST (JSON) is queued for the configured
-`http(s)` URLs (Zapier/Slack/Discord/custom) and sent in order without delaying the save.
-Delivery is best effort. Body placeholders `{{field}}` / `{{field:formatted}}` /
-`{{field:bare}}`. Webhook URLs are stored as secrets; **Test** reports the endpoint's answer.
+### Webhooks
+
+After a record is inserted, updated or deleted, DBVisual queues a JSON POST
+request for each configured webhook. It sends requests in order after the
+transaction commits. Delivery can fail independently of the save. Use
+`{{field}}`, `{{field:formatted}}` or `{{field:bare}}` in the request body.
+DBVisual stores webhook URLs as secrets. **Test** shows the endpoint’s response.
 
 ### Row-Level Security (PostgreSQL)
 PostgreSQL enforces the configured policies. An RLS-enabled sheet or form requires a
@@ -545,40 +552,34 @@ to block further requests. The desktop and the REST API stay on loopback.
 
 ### Settings page (`/settings`)
 
-**Language** offers **System**, **English**, **Italiano**, **Français**, **Deutsch**,
-**Español** and **Português**. Each language keeps its own name. System shows the
-detected language and is the default for new and existing settings files without
-a language choice. Desktop uses the primary Windows/macOS UI language, independently
-of regional number/date formats. Web mode uses the browser's primary language.
-Regional tags use their base language (`de-CH` → Deutsch, `pt-BR` → Português).
-An unsupported or unavailable primary language uses English immediately; Japanese
-followed by Italian therefore uses English. Explicit saved choices take precedence.
+Choose **System** or select English, Italian, French, German, Spanish or
+Portuguese. The menu shows each language in its own spelling. **System** uses
+the primary language of Windows, macOS or the browser. Regional variants such as
+`de-CH` use the base language. If the primary language is unavailable, DBVisual
+uses English. A saved language choice overrides **System**.
 
-Changes apply immediately to mounted pages and detached charts. Open databases,
-drafts, selection, filters and notebook kernels/outputs stay in place; changing
-language alone reads no database rows and executes no cells. The local catalogs
-and translated Help work offline. Real identifiers, data, formulas, Python/SQL and
-user-authored content remain unchanged. Numbers and ISO dates/times retain DBVisual's
-fixed conventions; CSV interpretation and export still follow the explicit options.
-The installer uses English. The GitHub Wiki is available in English and Italian.
+Pages and detached charts change language immediately. Open databases, drafts,
+filters, selections and notebook results stay in place. Switching language
+does not run queries or notebook cells. Names, data, formulas, code and other
+text you entered keep their original spelling. The interface and Help work
+offline in all six languages. The Windows installer and GitHub Wiki use English.
 
-Validate catalogs with `python -m scripts.check_translations`. Run
-`python scripts/browser_designer_localization.py` after installing Playwright and
-Chromium to exercise design, sample calculations and live language changes.
-Manage application REST tokens, the AI provider and API key, and the identity
-email used for PostgreSQL row-level security. **General** sets the preferred
-startup mode and shows the user data folder.
+In **Settings**, manage REST tokens, model access and the identity email for
+PostgreSQL row policies. **General** shows the user data folder and lets you
+choose the startup mode.
 
 Use a decimal point in numeric query parameters, for example `12.50`. In a
 form, enter dates as `2026-12-31`, times as `14:30:00` and date-times as
 `2026-12-31T14:30:00`. DBVisual has no application-wide regional format setting.
 
 ### Help and About
-In-app **Help** page (Help button in the header): a self-contained, navigable HTML manual
-covering installation, per-dialect database configuration and every page button by button.
-The **About** page (`/about`) includes the author, license and online manual.
-Open **Diagnostics** there to copy or save the installed versions, database drivers
-and data-folder paths when reporting a problem.
+Open **Help** in the header to read the offline manual without closing your
+editor. The topic index links to connection settings, editing, analysis,
+notebooks and troubleshooting. **Online user guide** opens the GitHub Wiki.
+
+**About** shows the author, license and manual link. Open **Diagnostics** to
+copy or save the application version, installed drivers and data folder paths.
+Review these paths before sending a diagnostic report.
 
 ---
 
@@ -628,11 +629,13 @@ $env:DBVISUAL_TEST_ORACLE_URL   = "oracle+oracledb://user:pass@localhost/?servic
 python -m pytest -q tests/test_integration_dialects.py tests/test_server_types.py
 ```
 
-Each test works on a randomly named table that it creates and is the only one it
-drops. It exercises only existing APIs end-to-end: a create table via `schema_ddl`
-(`compose_create_table` + `execute_ddl`), reflection (`reflect_schema` / `get_columns`), CRUD
-with **optimistic locking** (`insert_record` / `update_record` / `delete_record`), a
-`compile_select` read-back, and a final drop table.
+Each integration test creates a table with a random name, reads its schema
+and exercises inserts, updates and deletions with optimistic locking. It
+checks the stored values with `compile_select` and drops only its own table.
+
+Run `python -m scripts.check_translations` to validate the catalogs. With
+Playwright and Chromium installed, `python scripts/browser_designer_localization.py`
+checks form design, sample calculations and language changes.
 
 ---
 

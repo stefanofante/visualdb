@@ -574,16 +574,16 @@ def check_database_page_names_closes_and_switches_the_database(
 
 
 _ITALIAN_CSV = (
-    "codice;descrizione;prezzo;data;ora\n"
-    '00123;"Vite; testa piana";12,50;03/04/2026;13:30\n'
-    "00124;Dado;0,05;31/12/2026;08:05:09\n"
+    "item_code;description;price;order_day;order_time\n"
+    '00123;"Screw; flat head";12,50;03/04/2026;13:30\n'
+    "00124;Nut;0,05;31/12/2026;08:05:09\n"
 )
 
 
 def check_csv_import_with_file_formats_and_a_checked_key(
     app: App, page, expect
 ) -> None:
-    """Review points 3 and 4: an Italian CSV, an ambiguous date, the offered key."""
+    """Check decimal commas, ambiguous dates and proposed keys in the CSV preview."""
 
     def upload(name: str, text: str):
         page.get_by_role("button", name="Import CSV").click()
@@ -611,68 +611,68 @@ def check_csv_import_with_file_formats_and_a_checked_key(
     ).to_be_visible()
 
     # A semicolon file: the delimiter and the decimal comma are proposed.
-    dialog = upload("articoli.csv", _ITALIAN_CSV)
+    dialog = upload("stock_items.csv", _ITALIAN_CSV)
     expect(chosen(dialog, "Column delimiter")).to_have_text("Semicolon (;)")
     expect(chosen(dialog, "Decimal separator")).to_have_text("Comma (12,50)")
-    expect(row(dialog, "prezzo")).to_contain_text("Decimal number")
-    expect(row(dialog, "prezzo")).to_contain_text("12.50 | 0.05")
-    expect(row(dialog, "codice")).to_contain_text("Text")
-    expect(row(dialog, "codice")).to_contain_text("00123 | 00124")
-    expect(row(dialog, "ora")).to_contain_text("13:30:00 | 08:05:09")
+    expect(row(dialog, "price")).to_contain_text("Decimal number")
+    expect(row(dialog, "price")).to_contain_text("12.50 | 0.05")
+    expect(row(dialog, "item_code")).to_contain_text("Text")
+    expect(row(dialog, "item_code")).to_contain_text("00123 | 00124")
+    expect(row(dialog, "order_time")).to_contain_text("13:30:00 | 08:05:09")
     # Dates are not guessed: until the order is chosen the column is text.
-    expect(row(dialog, "data")).to_contain_text("Text")
+    expect(row(dialog, "order_day")).to_contain_text("Text")
     _choose(page, dialog, "Dates", "Day/month/year (31/12/2026)")
-    expect(row(dialog, "data")).to_contain_text("Date")
-    expect(row(dialog, "data")).to_contain_text("2026-04-03 | 2026-12-31")
+    expect(row(dialog, "order_day")).to_contain_text("Date")
+    expect(row(dialog, "order_day")).to_contain_text("2026-04-03 | 2026-12-31")
     # The other order cannot read 31/12: the preview goes back to text.
     _choose(page, dialog, "Dates", "Month/day/year (12/31/2026)")
-    expect(row(dialog, "data")).to_contain_text("Text")
+    expect(row(dialog, "order_day")).to_contain_text("Text")
     _choose(page, dialog, "Dates", "Day/month/year (31/12/2026)")
-    expect(row(dialog, "data")).to_contain_text("2026-04-03 | 2026-12-31")
+    expect(row(dialog, "order_day")).to_contain_text("2026-04-03 | 2026-12-31")
 
-    dialog.get_by_label("New table name", exact=True).fill("articoli")
-    expect(chosen(dialog, "Primary key")).to_have_text("codice")
+    dialog.get_by_label("New table name", exact=True).fill("stock_items")
+    expect(chosen(dialog, "Primary key")).to_have_text("item_code")
     dialog.get_by_role("button", name="Review DDL").click()
     review = page.get_by_role("dialog").filter(has_text="Review and execute")
     expect(review).to_contain_text("NUMERIC(4, 2)")
     review.get_by_role("button", name="Execute").click()
-    expect(page.get_by_text("Table articoli created and loaded.")).to_be_visible()
+    expect(page.get_by_text("Table stock_items created and loaded.")).to_be_visible()
     assert app.sql(
-        "select codice, descrizione, prezzo, data, ora from articoli order by codice"
+        "select item_code, description, price, order_day, order_time from stock_items order by item_code"
     ) == [
-        ("00123", "Vite; testa piana", 12.5, "2026-04-03", "13:30:00.000000"),
-        ("00124", "Dado", 0.05, "2026-12-31", "08:05:09.000000"),
+        ("00123", "Screw; flat head", 12.5, "2026-04-03", "13:30:00.000000"),
+        ("00124", "Nut", 0.05, "2026-12-31", "08:05:09.000000"),
     ]
 
     # The next import starts from the application's own format again.
-    dialog = upload("persone.csv", "id,nome\n1,A\n 1,B\n")
+    dialog = upload("contacts.csv", "id,contact_name\n1,A\n 1,B\n")
     expect(chosen(dialog, "Column delimiter")).to_have_text("Comma (,)")
     expect(chosen(dialog, "Dates")).to_have_text("Year-month-day (2026-12-31)")
     # ``1`` and `` 1`` are the same integer: id is not offered as the key.
     expect(row(dialog, "id")).to_contain_text("Whole number")
-    expect(chosen(dialog, "Primary key")).to_have_text("nome")
+    expect(chosen(dialog, "Primary key")).to_have_text("contact_name")
     dialog.get_by_label("Primary key", exact=True).click()
-    expect(page.get_by_role("option", name="nome", exact=True)).to_be_visible()
+    expect(page.get_by_role("option", name="contact_name", exact=True)).to_be_visible()
     expect(page.get_by_role("option", name="id", exact=True)).to_have_count(0)
     page.get_by_role("option", name="No key (browse only)").click()
-    dialog.get_by_label("New table name", exact=True).fill("persone")
+    dialog.get_by_label("New table name", exact=True).fill("contacts")
     dialog.get_by_role("button", name="Review DDL").click()
     page.get_by_role("dialog").filter(has_text="Review and execute").get_by_role(
         "button", name="Execute"
     ).click()
-    expect(page.get_by_text("Table persone created and loaded.")).to_be_visible()
-    assert app.sql("select id, nome from persone order by nome") == [(1, "A"), (1, "B")]
+    expect(page.get_by_text("Table contacts created and loaded.")).to_be_visible()
+    assert app.sql("select id, contact_name from contacts order by contact_name") == [(1, "A"), (1, "B")]
 
     # Export in the Italian format gives back the file's own spelling.
     articles = page.locator(".q-expansion-item").filter(
-        has=page.get_by_text("articoli", exact=True)
+        has=page.get_by_text("stock_items", exact=True)
     ).last
     export_csv = articles.get_by_role("button", name="Export CSV", exact=True)
     if not export_csv.is_visible():
-        articles.get_by_text("articoli", exact=True).first.click()
+        articles.get_by_text("stock_items", exact=True).first.click()
     expect(export_csv).to_be_visible()
     export_csv.click()
-    export = page.get_by_role("dialog").filter(has_text="Export articoli")
+    export = page.get_by_role("dialog").filter(has_text="Export stock_items")
     _choose(page, export, "Column delimiter", "Semicolon (;)")
     _choose(page, export, "Decimal separator", "Comma (12,50)")
     _choose(page, export, "Dates", "Day/month/year (31/12/2026)")
@@ -680,12 +680,12 @@ def check_csv_import_with_file_formats_and_a_checked_key(
         export.get_by_role("button", name="Export", exact=True).click()
     lines = Path(started.value.path()).read_text(encoding="utf-8").splitlines()
     assert lines == [
-        "codice;descrizione;prezzo;data;ora",
-        '00123;"Vite; testa piana";12,50;03/04/2026;13:30:00',
-        "00124;Dado;0,05;31/12/2026;08:05:09",
+        "item_code;description;price;order_day;order_time",
+        '00123;"Screw; flat head";12,50;03/04/2026;13:30:00',
+        "00124;Nut;0,05;31/12/2026;08:05:09",
     ], lines
-    app.sql("drop table articoli")
-    app.sql("drop table persone")
+    app.sql("drop table stock_items")
+    app.sql("drop table contacts")
 
 
 def check_relationship_diagram_renders(app: App, page, expect) -> None:
@@ -1338,7 +1338,7 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
     kernel = doc.get_by_role("status").filter(has_text="Kernel")
     expect(kernel).to_have_text("Kernel: not started")
     doc.get_by_role("button", name="Run all").click()
-    expect(doc.get_by_text("Published: Spettro e isofoniche")).to_be_visible(
+    expect(doc.get_by_text("Published: Spectrum and equal-loudness contours")).to_be_visible(
         timeout=60_000
     )
     expect(doc.locator(".nicegui-echart canvas").first).to_be_visible()

@@ -276,9 +276,9 @@ def test_notebooks_are_files_in_the_data_folder(user_data) -> None:
 
     notebook = load_notebook("Tonal check")
     assert [c.kind for c in notebook.cells] == ["code"]
-    notebook.cells.append(Cell(kind="markdown", source="più"))
+    notebook.cells.append(Cell(kind="markdown", source="résumé"))
     save_notebook("Tonal check", notebook)
-    assert load_notebook("Tonal check").cells[1].source == "più"
+    assert load_notebook("Tonal check").cells[1].source == "résumé"
     assert not list(notebooks_dir().glob("*.part"))  # the temporary file is gone
 
     assert rename_notebook("Tonal check", "Tonal 2026") == "Tonal 2026"

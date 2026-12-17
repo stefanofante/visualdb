@@ -809,44 +809,81 @@ webhooks and REST token after confirmation. The database tables remain intact.</
 
 <section id="measures">
 <h2>Measures</h2>
-<p>In Applications, choose Measures and a saved source. Insert a field, enter the expression and preview the keys before saving. For a percentage, choose Group or total and divide the two sums. A missing or zero denominator leaves the result blank.</p>
+<p>In Applications, open Measures and select a saved sheet or report. For a margin percentage,
+choose Group or total and enter the formula below. Preview the included rows and keys before
+saving. A missing or zero revenue total leaves the percentage blank. In a notebook, use the
+saved measure’s ID in the second example.</p>
 <pre>100 * sum(margin) / sum(revenue)</pre>
 <pre>dbv.measure(measure_id)</pre>
 </section>
 
 <section id="x">
 <h2>Import Excel</h2>
-<p>Choose Import Excel on Home or in Database. Select a sheet and check the header, range and types. Map all parts of a composite key. Review the SQL and row counts before loading. Reuse a saved mapping to update by key. For UTF-8 CSV files, set the column types explicitly.</p>
+<p>Choose Import Excel on Home or in Database. Select a worksheet and include the header row in the
+range. Use Add range for another block or sheet. Check the column types and map every field of a
+composite key. Review the SQL and row counts before loading. To update existing records, reopen
+a saved mapping and choose Update by key.</p>
 </section>
 
 <section id="wc">
 <h2>Create application from Excel</h2>
-<p>In Worksheet map, choose a tab. Follow ← to an input sheet and → to a sheet that uses its values. Hidden sheets can supply formulas. VBA and Excel 4.0 macros are skipped. Compare calculated cells with independent Excel results for each input case, for example {"Sales!D5":75.6}. A saved cell value may be stale. After editing a record, reopen the saved import, recalculate and review the changes before updating reports and charts. Choose a measure to draft a notebook.</p>
+<p>In Worksheet map, choose a tab. Use ← to find the sheets that supply its inputs and → to see
+which sheets use its results. DBVisual reads formulas on hidden worksheets. It skips VBA and
+Excel 4.0 macros. Cells that depend on them remain unresolved.</p>
+<p>For each set of inputs, recalculate in Excel and enter the expected values by cell address in
+Compare with Excel, for example {"Sales!D5":75.6}. Values saved in the file may be out of date.
+After an edit, reopen the saved import, recalculate and review the differences before updating
+reports and charts. Select a measure to draft a notebook.</p>
 </section>
 
 <section id="dash">
 <h2>Explain change</h2>
-<p>In a result form, choose a date field and a comparison period for an indicator. Break down the difference by a stable key. Select a chart point to filter linked blocks. Clear or undo the selection before exporting a different view.</p>
+<p>In a result form, select a date field and a comparison period. Use Break down by key to see how
+much each product contributed to the change, even if two products share a name. Select a point
+on the chart to filter linked blocks. Clear or undo the selection before exporting a different
+view.</p>
 </section>
 
 <section id="rc">
 <h2>Compare</h2>
-<p>Choose a reference and an observed source. Map a unique key or compare row counts without one. To compare grams with a reference in kilograms, enter 0.001 as the factor. The absolute tolerance uses kilograms. The relative tolerance is a fraction of the absolute reference value. Check the direction and the values in destination units before applying corrections. Confirm deletions separately.</p>
+<p>Match records by a unique key. Without a key, compare how often each row occurs. If the observed
+values are in grams and the reference is in kilograms, use a factor of 0.001. Enter the absolute
+tolerance in kilograms. For a relative tolerance of 1%, enter 0.01. Check the direction and
+destination units before applying corrections. Confirm deletions separately.</p>
 </section>
 
 <section id="pkg">
 <h2>Export application</h2>
-<p>Choose the first page and menu, then inspect the definitions before export. Install the package by binding each source to a local connection. Records remain in that database. Editing requires consent on installation. Launch the separate Runtime with --runtime and the installed application number. Check keys and column types before binding. Runtime uses the language selected at export. Sample data is optional. For one unfiltered SQLite source with primary keys and up to 200 rows per table, inspect all included fields and rows before sharing. Install into a separate database. Use the same connection when upgrading.</p>
+<p>Choose a start page, menu and language. Review the definitions before export. To include sample
+data, use one unfiltered SQLite source with primary keys and at most 200 rows per table. Inspect
+the fields and records before sharing the package.</p>
+<p>Install sample data in a separate database. Check keys and column types before mapping each
+source to a local connection. Enable editing only if needed. Keep the same connection on upgrade
+to retain your records. Start Runtime with --runtime followed by the installed application ID.
+It uses the language chosen at export.</p>
 </section>
 
 <section id="auto">
 <h2>Local automation</h2>
-<p>While DBVisual is running, a rule can check an updated file, refresh a measure and save a new CSV. Test the rule before enabling it. An existing export is never overwritten. Check interrupted writes before starting a new rule. For a record change, choose the editor that saves it and the source to read afterwards. Daily schedules skip a missing local time and use the first occurrence of a repeated time. After an interruption, pause the rule, check the records and file, then close the run. Test again before enabling the rule. A reviewed file stays excluded even after the history rotates.</p>
+<p>Rules run while DBVisual is open. Choose the event, the condition and the action, then select
+Test rule. For example, check a workbook when it changes, refresh a measure and export a CSV to
+a new path. Existing files are never overwritten.</p>
+<p>For a saved record, select the editor that commits the change and the source to read afterwards.
+Daily schedules skip a time lost to a clock change and run only once, at the first occurrence,
+if a time repeats.</p>
+<p>After an interruption, pause the rule and inspect the database and output file. Close the
+interrupted run without repeating it and test the rule before enabling it again. A file marked
+as reviewed stays excluded after its entry leaves the run history.</p>
 </section>
 
 <section id="ap">
 <h2>Build application</h2>
-<p>Select the fields the assistant can see. Check the destination and request before sending. Verify the grouping key and denominator, then select the objects to save. The local review lists keys, joins and formulas to check. Notebook drafts stay inactive and rules start paused. A missing uniqueness constraint is a warning. Check the matching rows locally before changing a join. If the check finds a repeated key, you can review a question and the two key fields before sending them to the assistant.</p>
+<p>Select the fields to share. Review the request and its destination before sending. In the
+proposed application, check the grouping key and the denominator of each ratio. Choose which
+objects to save. Saving leaves notebooks idle and rules paused.</p>
+<p>If a join field has no uniqueness constraint, check the matching rows locally. A sale that
+matches two rows can count twice in a sum. If DBVisual finds a repeated key, review the question
+and both join fields before sending them to the assistant.</p>
 </section>
 
 <section id="definition">
@@ -1041,9 +1078,9 @@ leaves the code unexecuted.</p>
 <p>In Settings → AI &amp; MCP, enable stdio for a client that starts its own process or
 Streamable HTTP for a client on this computer. Test the connection. The test checks the
 protocol without granting access to your database.</p>
-<p>Choose Authorize client. Select one database, its tables, columns and saved objects. Set
-permissions, a row limit and an expiry. Send values to client controls delivery
-separately. Copy the token into the client’s private configuration.</p>
+<p>Choose Authorize client and select a database, tables, columns and saved objects. Set
+permissions, a row limit and an expiry. Enable Send values to client only if the client needs
+the contents of the rows. Copy the token into the client’s private configuration.</p>
 <p>To read a saved SQLite result, share both the notebook and its source. MCP rejects failed
 or outdated results. It reports the total row count and flags partial responses. Review
 proposals locally. Check the operation log and revoke a grant to block further requests.</p>

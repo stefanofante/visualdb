@@ -95,7 +95,7 @@ def test_native_picker_returns_original_path_or_cancels(tmp_path, monkeypatch, d
 
     from dbvisual.app.components import database_picker
 
-    path = str(tmp_path / "Mario è qui.db")
+    path = str(tmp_path / "Café orders.db")
     dialog = AsyncMock(side_effect=[(path,), None])
     monkeypatch.setattr(
         database_picker.app.native,
@@ -108,7 +108,7 @@ def test_native_picker_returns_original_path_or_cancels(tmp_path, monkeypatch, d
     assert "All files (*.*)" in dialog.call_args.kwargs["file_types"]
 
 
-@pytest.mark.parametrize("selection", [None, "Letture è qui.db"])
+@pytest.mark.parametrize("selection", [None, "Café readings.db"])
 @pytest.mark.parametrize("connected", [True, False])
 def test_picker_result_belongs_to_the_requesting_window(
     monkeypatch, selection, connected

@@ -1,6 +1,5 @@
 """Localization preferences preserve the existing settings file and numeric formats."""
 
-import ctypes
 import json
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -272,3 +271,69 @@ def test_database_engines_file_formats_and_language_names_keep_their_spelling():
         if name in names:
             for language in i18n.LANGUAGES:
                 assert i18n.catalog(language)[key] == name, (language, key)
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_help_uses_the_control_names_and_numeric_input_format(language):
+    from dbvisual.app.pages.help import _CONTENT
+
+    catalog = i18n.catalog(language)
+    manual = i18n.HelpHTML(_CONTENT).localized_html(language)
+    for topic, controls in {
+        "m.help": ("m.group",),
+        "x.help": ("x.title", "x.add", "x.update"),
+        "wc.help": ("wc.sheet",),
+        "wc.help_cases": ("wc.compare",),
+        "dash.help": ("dash.by",),
+        "auto.help": ("auto.test",),
+        "guide.grants": ("workspace.mcp_add", "workspace.mcp_deliver"),
+    }.items():
+        for control in controls:
+            assert catalog[control] in catalog[topic], (language, topic, control)
+        text = catalog[topic].format()
+        assert text in " ".join(manual.split()), (language, topic)
+    assert "0.001" in catalog["rc.help"] and "0.01" in catalog["rc.help"]
+    assert "2026-12-31" in catalog["schema.the_file_is_written_in_dbvisual_s_0c2f38"]
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_technical_controls_and_operators_use_the_english_terms(language):
+    english = i18n.catalog("en")
+    translated = i18n.catalog(language)
+    terms = {
+        "AI assistant", "Primary key", "Foreign keys", "Query builder",
+        "Sheet", "Form", "Report", "Chart", "Master-detail", "Notebook",
+        "Dashboard", "Worksheet map", "Form designer", "Measures",
+        "Snapshot Excel", "Snapshot HTML", "Data source", "Row-level security",
+        "Workbook path", "Webhook", "Group or total", "Pie", "Bar", "Line", "Column", "Provider", "Password",
+        "Runtime", "Schema", "Database", "Column mapping", "Filter",
+        "Horizontal bars", "Line / time series", "XY scatter", "Histogram",
+        "Row limit", "Primary keys", "Username", "Connection", "Error bars",
+        "Exceedance level", "A- and C-weighted band levels",
+    }
+    for key, original in english.items():
+        value = translated[key]
+        if original in terms:
+            assert value == original, (language, key)
+        if original.strip() == ".":
+            assert value == original, (language, key)
+        elif original.strip():
+            assert value.strip() not in ("", "."), (language, key)
+        assert "\u200b" not in value, (language, key)
+        if key.startswith(("editor_query.", "reports.")) and original in {
+            "eq", "ne", "lt", "le", "gt", "ge", "like", "in", "sum", "avg",
+            "count", "min", "max", "string", "integer", "float", "boolean", "datetime",
+        }:
+            assert value == original, (language, key)
+    assert translated["database.open_demo"] in translated["workspace.help_demo"]
+    for key in ("workspace.indicator", "workspace.kpi", "workspace.gauge", "workspace.progress"):
+        assert translated[key].casefold() in translated["guide.indicators"].casefold()
+    for key in ("m.new", "m.save", "m.drop", "m.insert", "m.preview", "wc.help_cases"):
+        assert "measure" in translated[key].casefold(), (language, key)
+    assert "--runtime" in translated["pkg.help_install"]
+    assert translated["m.title"] in translated["m.help"]
+    assert translated["schema.primary_key_f4bbf8"].lower() in translated[
+        "schema.a_primary_key_lets_sheets_and_forms_100918"
+    ].lower()
+    assert translated["acustica.field.centre_hz"] == english["acustica.field.centre_hz"]
+    assert translated["acustica.chart_choice"] == english["acustica.chart_choice"]

@@ -1,6 +1,7 @@
 """Open the two acoustic examples shared by the demo and the desktop edition."""
 from contextlib import closing
 import gzip
+import json
 from importlib.resources import files
 import sqlite3
 
@@ -8,12 +9,22 @@ from filelock import FileLock
 
 from dbvisual.app.notebook_store import exists, save_notebook
 from dbvisual.demo.install import install
+from dbvisual.i18n import LANGUAGES, catalog, t
 from dbvisual.notebook.document import Cell, Notebook
 from editions.acustica.acustica import GROUPS, install_math, register_book
 from editions.acustica.workbooks import BOOKS
 
 SAMPLES = {b.key: b for b in BOOKS if b.key in ('riverbero', 'tonale')}
-TONAL_NOTEBOOK = "ISO 226 - confronto isofoniche"
+
+
+def tonal_notebook_name(profile):
+    """Reuse the saved notebook across upgrades and interface language changes."""
+    title = 'examples.contour_notebook'
+    for language in LANGUAGES:
+        name = catalog(language)[title]
+        if exists(name, profile):
+            return name
+    return str(t(title))
 
 
 def load_factory(db, key):
@@ -59,17 +70,18 @@ def open_workbook(key, state, profile):
                 db.execute('INSERT INTO demo_workbooks VALUES (?)', (key,))
         entry = register_book(state, book, demo.path, application='DBVisual Demo · ' + book.source)
         if key == 'tonale':
-            ensure_tonal_notebook(entry[1], profile, TONAL_NOTEBOOK)
+            ensure_tonal_notebook(entry[1], profile, tonal_notebook_name(profile))
         return entry
 
 
 def ensure_tonal_notebook(ids, profile, name):
     if not exists(name, profile):
         result_id = ids['report', GROUPS[4][2][0][1]]
+        caption = json.dumps(t("examples.contour_chart"), ensure_ascii=False)
         save_notebook(name, Notebook(
             source={'kind': 'report', 'definition_id': result_id},
             cells=[Cell(source='bands = dbv.read("all")\nprint(bands.description)'),
-                   Cell(source='dbv.publish("Spettro e isofoniche", list(bands), x="hz", '
+                   Cell(source=f'dbv.publish({caption}, list(bands), x="hz", '
                                'y=["livello_db", "curva_2003_db", "curva_precedente_db"], '
                                'kind="line", source=bands)')]
         ), profile)

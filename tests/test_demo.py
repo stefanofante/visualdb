@@ -323,7 +323,7 @@ def test_the_first_use_copies_and_registers_and_later_uses_change_nothing(
 def test_setup_in_a_folder_with_spaces_and_accents_from_a_read_only_install(
     tmp_path, monkeypatch
 ) -> None:
-    data = tmp_path / "Dati utente è ß 数据"
+    data = tmp_path / "User data é ß 数据"
     data.mkdir()
     for module in (
         "app.app_settings",
@@ -1043,3 +1043,40 @@ def test_demo_workbook_matches_acoustic_edition(key, installed, user_data, tmp_p
                     demo.execute(sql, (name,)).fetchone()
                     == src.execute(sql, (name,)).fetchone()
                 )
+
+
+@pytest.mark.parametrize("language", ["en", "it", "fr", "de", "es", "pt"])
+def test_example_descriptions_and_workbook_titles_follow_the_initial_language(
+    language, tmp_path
+):
+    from dbvisual import i18n
+    from dbvisual.demo.workbook_samples import ensure_tonal_notebook, tonal_notebook_name
+    from editions.acustica.acustica import GROUPS
+
+    for entry in ENTRIES:
+        assert entry.summary in i18n.source_keys()
+        key = i18n.source_keys()[entry.summary]
+        assert i18n.source_text(entry.summary).render(language) == i18n.catalog(language)[key]
+
+    token = i18n._language.set(language)
+    try:
+        title = tonal_notebook_name(tmp_path)
+        assert title == i18n.catalog(language)["examples.contour_notebook"]
+        ids = {("report", GROUPS[4][2][0][1]): 42}
+        ensure_tonal_notebook(ids, tmp_path, title)
+        book = load_notebook(title, tmp_path)
+        assert i18n.catalog(language)["examples.contour_chart"] in book.cells[1].source
+        compile(book.cells[1].source, "<notebook>", "exec")
+        book.cells[1].source = "custom_value = 24"
+        save_notebook(title, book, tmp_path)
+    finally:
+        i18n._language.reset(token)
+
+    other = i18n._language.set("fr" if language == "en" else "en")
+    try:
+        assert tonal_notebook_name(tmp_path) == title
+        ensure_tonal_notebook(ids, tmp_path, tonal_notebook_name(tmp_path))
+        assert load_notebook(title, tmp_path).cells[1].source == "custom_value = 24"
+        assert len(list(tmp_path.rglob("*.ipynb"))) == 1
+    finally:
+        i18n._language.reset(other)

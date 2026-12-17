@@ -358,7 +358,7 @@ _ROWS = [
         "day": date(2026, 11, 30),
         "at": datetime(2026, 11, 30, 8, 15, 2, 500000),
         "level": Decimal("1000000000000000000000000000.01"),
-        "note": "è così — ok",
+        "note": "café — ready",
         "raw": b"\x00\xff",
     },
     {"id": 2, "day": None, "at": None, "level": None, "note": None, "raw": None},
@@ -426,7 +426,7 @@ def test_read_keeps_types_keys_units_and_the_state_of_the_input(kernel) -> None:
     assert lines[4] == "Decimal('1000000000000000000000000000.01') 1.00"
     assert lines[5] == "76"
     assert lines[6] == "True inf b'\\x00\\xff'"
-    assert lines[7] == "è così — ok 500000"
+    assert lines[7] == "café — ready 500000"
     assert lines[8] == f"2 ['[1]', None] [1, {2**70}]"
 
     shown = result_of(messages)

@@ -73,24 +73,24 @@ def _types(plan) -> dict[str, str]:
 
 # -- point 3: the proposed primary key ------------------------------------------------
 
-SPACED = "id,nome\n1,A\n 1,B\n"
+SPACED = "id,contact_name\n1,A\n 1,B\n"
 
 
 def test_a_key_is_proposed_only_if_the_stored_values_are_distinct(database) -> None:
     """``1`` and `` 1`` are the same integer: ``id`` cannot be the key."""
     plan = analyze_csv(SPACED)
-    assert _types(plan) == {"id": "integer", "nome": "text"}
-    assert plan.key_candidates == ["nome"]  # before the fix: ["id", "nome"]
+    assert _types(plan) == {"id": "integer", "contact_name": "text"}
+    assert plan.key_candidates == ["contact_name"]  # before the fix: ["id", "contact_name"]
     header, rows = rows_from_csv(SPACED)
-    assert primary_key_candidates(header, rows) == ["nome"]
+    assert primary_key_candidates(header, rows) == ["contact_name"]
 
     with pytest.raises(ValueError, match="empty or repeated"):
         csv_create_table_ddl(database.dialect, "people", SPACED, primary_key="id")
     # Without a key both rows are loaded, each with the integer 1.
     _import(database, "people", SPACED)
-    assert _rows(database, "people") == [{"id": 1, "nome": "A"}, {"id": 1, "nome": "B"}]
+    assert _rows(database, "people") == [{"id": 1, "contact_name": "A"}, {"id": 1, "contact_name": "B"}]
     # With the key that is offered the table gets it.
-    _import(database, "people_by_name", SPACED, key="nome")
+    _import(database, "people_by_name", SPACED, key="contact_name")
     raw = sqlite3.connect(database.url.database)
     try:
         assert [row[5] for row in raw.execute("pragma table_info(people_by_name)")] == [
@@ -104,7 +104,7 @@ def test_a_key_is_proposed_only_if_the_stored_values_are_distinct(database) -> N
 def test_the_old_behaviour_would_have_failed_the_load(database) -> None:
     """What the review found: declaring ``id`` as key makes the load fail."""
     plan = analyze_csv(SPACED)
-    plan.key_candidates = ["id", "nome"]  # what the analysis used to answer
+    plan.key_candidates = ["id", "contact_name"]  # what the analysis used to answer
     sql, _ = csv_create_table_ddl(
         database.dialect, "broken", SPACED, primary_key="id", plan=plan
     )
@@ -137,58 +137,58 @@ def test_codes_with_leading_zeros_stay_text_and_can_be_the_key(database) -> None
     assert _types(plan)["d"] == "date" and plan.key_candidates == ["x"]
 
 
-# -- point 4: one application format, options on the file ---------------------------------
+# -- CSV formatting and type inference ---------------------------------
 
 ITALIAN_FILE = (
-    "codice;descrizione;prezzo;data;ora;registrato;quantita;sconto\n"
-    '00123;"Vite; testa piana";12,50;03/04/2026;13:30;03/04/2026 13:30:05;3;\n'
-    "00124;Dado;0,05;31/12/2026;08:05:09;31/12/2026 08:05:09;10;-2,5\n"
-    '00125;"Rondella ""grande""";1234,5;01/02/2026;23:59;01/02/2026 00:00;-4;10\n'
+    "item_code;description;price;order_day;order_time;recorded_at;quantity;discount\n"
+    '00123;"Screw; flat head";12,50;03/04/2026;13:30;03/04/2026 13:30:05;3;\n'
+    "00124;Nut;0,05;31/12/2026;08:05:09;31/12/2026 08:05:09;10;-2,5\n"
+    '00125;"Washer ""large""";1234,5;01/02/2026;23:59;01/02/2026 00:00;-4;10\n'
 )
 
 
 def test_an_italian_file_is_read_with_its_own_conventions(database) -> None:
-    plan = _import(database, "articoli", ITALIAN_FILE, key="codice", fmt=ITALIAN)
+    plan = _import(database, "stock_items", ITALIAN_FILE, key="item_code", fmt=ITALIAN)
 
     assert _types(plan) == {
-        "codice": "text",  # 00123 stays a code
-        "descrizione": "text",
-        "prezzo": "decimal",
-        "data": "date",
-        "ora": "time",
-        "registrato": "timestamp",
-        "quantita": "integer",
-        "sconto": "decimal",
+        "item_code": "text",  # 00123 stays a code
+        "description": "text",
+        "price": "decimal",
+        "order_day": "date",
+        "order_time": "time",
+        "recorded_at": "timestamp",
+        "quantity": "integer",
+        "discount": "decimal",
     }
-    assert plan.key_candidates == ["codice", "descrizione", "prezzo", "data", "ora",
-                                   "registrato", "quantita"]  # fmt: skip
-    first, second, third = _rows(database, "articoli")
+    assert plan.key_candidates == ["item_code", "description", "price", "order_day", "order_time",
+                                   "recorded_at", "quantity"]  # fmt: skip
+    first, second, third = _rows(database, "stock_items")
     assert first == {
-        "codice": "00123",
-        "descrizione": "Vite; testa piana",  # the delimiter inside quotes
-        "prezzo": Decimal("12.50"),  # both decimals, as written
-        "data": date(2026, 4, 3),  # day first: 3 April
-        "ora": time(13, 30),
-        "registrato": datetime(2026, 4, 3, 13, 30, 5),
-        "quantita": 3,
-        "sconto": None,  # empty is empty, not zero
+        "item_code": "00123",
+        "description": "Screw; flat head",  # the delimiter inside quotes
+        "price": Decimal("12.50"),  # both decimals, as written
+        "order_day": date(2026, 4, 3),  # day first: 3 April
+        "order_time": time(13, 30),
+        "recorded_at": datetime(2026, 4, 3, 13, 30, 5),
+        "quantity": 3,
+        "discount": None,  # empty is empty, not zero
     }
-    assert str(first["prezzo"]) == "12.50" and str(second["prezzo"]) == "0.05"
+    assert str(first["price"]) == "12.50" and str(second["price"]) == "0.05"
     assert (
-        third["prezzo"] == Decimal("1234.50")
-        and third["descrizione"] == 'Rondella "grande"'
+        third["price"] == Decimal("1234.50")
+        and third["description"] == 'Washer "large"'
     )
-    assert second["sconto"] == Decimal("-2.5") and third["sconto"] == Decimal("10.0")
-    assert second["data"] == date(2026, 12, 31) and third["quantita"] == -4
+    assert second["discount"] == Decimal("-2.5") and third["discount"] == Decimal("10.0")
+    assert second["order_day"] == date(2026, 12, 31) and third["quantity"] == -4
     # The column type declares the digits of the file.
     raw = sqlite3.connect(database.url.database)
     try:
         declared = {
-            row[1]: row[2] for row in raw.execute("pragma table_info(articoli)")
+            row[1]: row[2] for row in raw.execute("pragma table_info(stock_items)")
         }
     finally:
         raw.close()
-    assert declared["prezzo"] == "NUMERIC(6, 2)" and declared["codice"].startswith(
+    assert declared["price"] == "NUMERIC(6, 2)" and declared["item_code"].startswith(
         "VARCHAR"
     )
 
@@ -251,23 +251,23 @@ def test_the_default_format_reads_the_files_it_always_read(database) -> None:
 
 
 def test_a_column_can_be_kept_as_text(database) -> None:
-    text = "ref;prezzo\n10;12,50\n20;7,00\n"
-    plan = _import(database, "kept", text, fmt=ITALIAN, keep_text={"ref", "prezzo"})
-    assert _types(plan) == {"ref": "text", "prezzo": "text"}
+    text = "ref;price\n10;12,50\n20;7,00\n"
+    plan = _import(database, "kept", text, fmt=ITALIAN, keep_text={"ref", "price"})
+    assert _types(plan) == {"ref": "text", "price": "text"}
     assert _rows(database, "kept") == [
-        {"ref": "10", "prezzo": "12,50"},
-        {"ref": "20", "prezzo": "7,00"},
+        {"ref": "10", "price": "12,50"},
+        {"ref": "20", "price": "7,00"},
     ]
 
 
 def test_the_preview_shows_what_was_written_and_what_will_be_stored() -> None:
     plan = analyze_csv(ITALIAN_FILE, fmt=ITALIAN)
     by_name = {line["name"]: line for line in plan.preview()}
-    assert by_name["prezzo"]["type"] == "decimal"
-    assert by_name["prezzo"]["values"][0] == ("12,50", Decimal("12.50"))
-    assert by_name["codice"]["values"][0] == ("00123", "00123")
-    assert by_name["sconto"]["values"][0] == ("", None)
-    assert by_name["ora"]["values"][1] == ("08:05:09", time(8, 5, 9))
+    assert by_name["price"]["type"] == "decimal"
+    assert by_name["price"]["values"][0] == ("12,50", Decimal("12.50"))
+    assert by_name["item_code"]["values"][0] == ("00123", "00123")
+    assert by_name["discount"]["values"][0] == ("", None)
+    assert by_name["order_time"]["values"][1] == ("08:05:09", time(8, 5, 9))
     # Read with the wrong delimiter the file does not hold together, and the
     # message says where; the delimiter proposed for it is the right one.
     with pytest.raises(ValueError, match="CSV row 2 has 2 fields; expected 1"):
@@ -299,38 +299,38 @@ def test_a_malformed_row_is_reported_with_its_number() -> None:
 
 
 def test_export_and_import_again_in_the_same_format(database, tmp_path) -> None:
-    _import(database, "articoli", ITALIAN_FILE, key="codice", fmt=ITALIAN)
-    table = reflect_schema(database).tables["articoli"]
+    _import(database, "stock_items", ITALIAN_FILE, key="item_code", fmt=ITALIAN)
+    table = reflect_schema(database).tables["stock_items"]
 
-    target = tmp_path / "articoli.csv"
+    target = tmp_path / "stock_items.csv"
     assert export_table_csv(database, table, target, fmt=ITALIAN) == 3
     written = target.read_text(encoding="utf-8")
     lines = list(csv.reader(io.StringIO(written), delimiter=";"))
-    assert lines[0] == ["codice", "descrizione", "prezzo", "data", "ora", "registrato",
-                        "quantita", "sconto"]  # fmt: skip
-    assert lines[1] == ["00123", "Vite; testa piana", "12,50", "03/04/2026", "13:30:00",
+    assert lines[0] == ["item_code", "description", "price", "order_day", "order_time", "recorded_at",
+                        "quantity", "discount"]  # fmt: skip
+    assert lines[1] == ["00123", "Screw; flat head", "12,50", "03/04/2026", "13:30:00",
                         "03/04/2026 13:30:05", "3", ""]  # fmt: skip
     assert lines[3][2] == "1234,50" and lines[2][7] == "-2,5"
-    assert '"Vite; testa piana"' in written  # quoted, because it holds the delimiter
+    assert '"Screw; flat head"' in written  # quoted, because it holds the delimiter
 
     # The exported file, imported with the same options, gives the same table.
-    _import(database, "di_nuovo", written, key="codice", fmt=ITALIAN)
-    assert _rows(database, "di_nuovo") == _rows(database, "articoli")
+    _import(database, "reimported", written, key="item_code", fmt=ITALIAN)
+    assert _rows(database, "reimported") == _rows(database, "stock_items")
 
     # Exported in the application's own form it needs no option to come back.
     plain = table_to_csv(database, table)
     assert plain.splitlines()[1] == (
-        "00123,Vite; testa piana,12.50,2026-04-03,13:30:00,2026-04-03 13:30:05,3,"
+        "00123,Screw; flat head,12.50,2026-04-03,13:30:00,2026-04-03 13:30:05,3,"
     )
-    _import(database, "predefinito", plain, key="codice")
-    assert _rows(database, "predefinito") == _rows(database, "articoli")
+    _import(database, "default_format", plain, key="item_code")
+    assert _rows(database, "default_format") == _rows(database, "stock_items")
 
     # For a spreadsheet: the same format, and text that looks like a formula escaped.
     with database.begin() as conn:
         conn.execute(
-            table.update().where(table.c.codice == "00124").values(descrizione="=1+1")
+            table.update().where(table.c.item_code == "00124").values(description="=1+1")
         )
-    safe = tmp_path / "foglio.csv"
+    safe = tmp_path / "sheet.csv"
     export_table_csv(database, table, safe, for_spreadsheet=True, fmt=ITALIAN)
     text = safe.read_text(encoding="utf-8-sig")
     assert "'=1+1" in text and "-2,5" in text  # a negative number is not escaped

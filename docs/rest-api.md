@@ -82,7 +82,7 @@ created with this body:
 ```
 
 GET, POST and PUT return the representation with its assigned `id`, `app_id`,
-`name`, `kind` and normalized `specification`. For imports, send just `kind`,
+`name`, `kind` and normalized `specification`. For imports, send only `kind`,
 `name` and `specification`. Replacing a definition can rename it and update
 its specification. Its kind and application remain fixed. Deleting it also
 removes its saved views, its webhooks and their stored URLs.
@@ -121,11 +121,10 @@ Invoke-RestMethod -Method Put -Uri "$base/definitions/$id" -Headers $headers -Co
 
 ## Comparison with Visual DB
 
-The third-party product exposes its own application-token API under
-`/public/api/apps/{appId}`. Its resources cover users and roles, connections,
-queries, forms, sheets and reports. It can reassign queries and upload a
-previously exported artifact. DBVisual v1 uses local application IDs and JSON
-definitions, with the query embedded in the definition and conditional writes
-using HTTP ETags. The formats and authentication tokens are product-specific.
+
+DBVisual v1 uses local application IDs, a token for one application and an
+ETag for each definition. The query belongs to the definition. Visual DB
+uses a separate API under `/public/api/apps/{appId}`. Its tokens and export
+files are incompatible with DBVisual.
 
 [Visual DB REST reference](https://visualdb.com/docs/rest-api.html)

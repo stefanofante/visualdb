@@ -1,8 +1,9 @@
-# DB Visual Builder - Specification
+# DBVisual functional specification
 
-A **local** Python application to build *data-entry forms, sheets (grids) and reports*
-over existing databases, in the spirit of Visual DB, but **self-contained**: it installs and
-runs on the user's machine. No cloud, no remote account, no multi-tenancy.
+DBVisual runs on the user’s computer. A user can edit records through forms
+or sheets, run reports and trace calculated results to the underlying data.
+The application stores its definitions locally. It can connect to a local
+database file or to a database server.
 
 ---
 
@@ -11,12 +12,12 @@ for Excel, application measures and desktop workflows.
 
 ## 1. Goals
 
-- Software installable and **run locally** on a single machine (Windows / Linux / macOS).
-- **BYOD (Bring Your Own Database)**: connects to the user's *existing* databases.
-- Covers the three pillars of Visual DB: **Form**, **Sheet**, **Report**.
-- **Open, multi-DB architecture**: PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, SQLite, DuckDB.
-- Central concept: everything is generated from a **query-spec** (JSON). Form/Sheet/Report are
-  just different *renders* of the same spec.
+- Run on Windows, macOS and Linux. Distribute desktop packages for Windows
+  x64 and macOS Apple Silicon. Support Linux installations from Python source.
+- Open existing SQLite and DuckDB files and connect to PostgreSQL, MySQL,
+  MariaDB, SQL Server and Oracle.
+- Use a shared JSON query specification for forms, sheets and structured
+  reports. Allow a report to use validated read-only SQL instead.
 - Provide Excel-like grids and live analysis of sheet and report data, with an embedded
   panel, a full-page view and a linked second window.
   Every chart exposes its source columns, per-series formula/aggregation, displayed
@@ -27,19 +28,17 @@ for Excel, application measures and desktop workflows.
   [room-treatment case](../dbvisual/demo/assets/reverberation-room.json) uses
   SQLite data, Sheet formulas and a Report in the graphical editor.
 
-## 2. Non-goals (explicit)
+## 2. Scope
 
-- Cloud / SaaS product.
-- Multi-tenant, billing, remote accounts.
-- Cloud sync or cloud storage of user data.
-- Replacing the DB administration tool.
-
-> Note: the *target databases* may be remote (e.g. a Postgres on another server), but **the
-> application** and its metadata always stay local.
+A local DBVisual installation requires no online account. Hosting a subscription
+service, billing users, synchronizing databases through a cloud service and
+administering the database server fall outside its scope. Users can opt into
+external model requests, webhooks and shared forms. Each feature has its own
+access settings.
 
 ## 3. Conceptual model
 
-There are no distinct "form" and "report" data entities. There is a **query-spec**:
+Forms, sheets and structured reports share the following query fields.
 
 - `main_table` - the main table (the only one updatable in form/sheet)
 - `related[]` - related tables via foreign key (read-only)
@@ -238,9 +237,9 @@ Modern layout, designed for daily use by non-technical users.
   changing the saved definition. A stale designer cannot overwrite another save.
   On narrow windows blocks stack in the author's reading order and labels/values
   remain readable. Switching language never recreates or reloads form state.
-- Sample database supplies a normal, editable saved result form named Sales and
-  margins (Vendite e margini in Italian). Reuse the commercial data and existing
-  revenue/production-cost/gross-margin formulas. Include period and area filters,
+- Provide an editable **Sales and margins** result form in the sample database.
+  Use its localized name in the selected language. Reuse the sales records and
+  formulas for revenue, production cost and gross margin. Include date and area filters,
   revenue, production cost and gross margin summaries, margin by product, and sales
   detail with source rows. It can be opened in Edit layout and adapted to other
   databases, and existing personal demo changes remain intact on later setup.
@@ -465,7 +464,7 @@ All of the following are implemented; details are in section 10.
 **PostgreSQL troubleshooting - "table has no primary keys"**
 - SELECT is sufficient for PK and FK reflection on PostgreSQL; `REFERENCES` is not required
   merely to discover constraints. Schema access still requires the appropriate `USAGE`.
-- Check that the selected object really declares a primary key, that the selected schema is
+- Check that the selected object declares a primary key, that the selected schema is
   correct and that the connection role can access it. Views are read-only and commonly keyless.
 
 ### Sheet
@@ -1149,8 +1148,9 @@ including Home, even when AI is off. Open a resizable, collapsible right panel
 without navigating away or covering the active selection. At narrow widths use
 an accessible drawer and restore focus on close. Remember panel width and open
 state locally. Support keyboard navigation, Escape to close, visible focus,
-both themes, font scaling and the six supported languages. Use “Assistente AI”
-consistently in Italian. Keep all manual commands available with AI disabled.
+both themes, font scaling and the six supported languages. Use the same localized
+assistant name in every menu and dialog. Keep all manual commands available
+when the assistant is disabled.
 
 Expose a direct “Describe a report” action beside the query builder in New report.
 Keep existing report SQL and Create table shortcuts, routing them to the same

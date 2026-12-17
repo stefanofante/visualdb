@@ -66,12 +66,12 @@ async def test_discount_skipping_calculation_cannot_relabel_old_rows(
 
 async def test_edited_assignment_blocks_stale_variable(installed, app_loop):
     r = runtime_for(
-        installed, "costo = 100", 'dbv.publish_scalar("margine", 150-costo, "EUR")'
+        installed, "cost = 100", 'dbv.publish_scalar("margin", 150-cost, "EUR")'
     )
     a, b = r.notebook.cells
     await _run(r)
     assert results(b)[0]["rows"] == [[50]]
-    a.source = "costo = 120"
+    a.source = "cost = 120"
     await _run(r, b)
     assert not results(b), results(b)[0]["rows"]
     assert r.is_stale(b.id)

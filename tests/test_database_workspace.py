@@ -63,9 +63,9 @@ def read(path):
 
 def test_extensionless_and_alias_relative_persistence(tmp_path, state, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    path = make(tmp_path / "Clienti" / "Produzione")
-    cid = open_local(state, "Clienti/Produzione")
-    state.store.update_binding(cid, alias="Vendite", recent=0)
+    path = make(tmp_path / "Customers" / "Production")
+    cid = open_local(state, "Customers/Production")
+    state.store.update_binding(cid, alias="Sales", recent=0)
     row = state.store.get_connection(cid)
     assert row["last_opened"] and not row["recent"]
     assert row["database"] == str(path.resolve())
@@ -73,7 +73,7 @@ def test_extensionless_and_alias_relative_persistence(tmp_path, state, monkeypat
     reopened = MetadataStore(tmp_path / "metadata.db")
     try:
         assert reopened.get_connection(cid)["resource_id"] == row["resource_id"]
-        assert reopened.get_connection(cid)["alias"] == "Vendite"
+        assert reopened.get_connection(cid)["alias"] == "Sales"
         assert reopened.get_connection(cid)["recent"] == 1
         assert len(reopened.list_connections()) == 1
     finally:
@@ -155,7 +155,7 @@ def test_duckdb_header_and_isolated_catalog(tmp_path, state):
 
 def test_identical_copies_backup_multiple_profiles_and_replacement(tmp_path, state):
     paths = [
-        tmp_path / name / "Produzione.db" for name in ("Rossi", "Bianchi", "Backup")
+        tmp_path / name / "Production.db" for name in ("Rossi", "Bianchi", "Backup")
     ]
     make(paths[0])
     for path in paths[1:]:
@@ -165,7 +165,7 @@ def test_identical_copies_backup_multiple_profiles_and_replacement(tmp_path, sta
     rows = state.store.list_connections()
     assert len(set(ids)) == len({r["resource_id"] for r in rows}) == 3
     assert [captions(rows)[k] for k in ids] == [
-        f"Produzione.db — {p.parent.name}" for p in paths
+        f"Production.db — {p.parent.name}" for p in paths
     ]
     second = state.store.create_connection(
         "Reporting", "sqlite", database=str(paths[0]), schemas=["main"]

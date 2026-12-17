@@ -71,9 +71,9 @@ ENTRIES = [
     Entry(
         "Measured T20",
         "synthetic",
-        "Mean reverberation time by third-octave band before and after treatment, "
-        "on a logarithmic frequency axis, with the sample deviation of three "
-        "replicates as error bars.",
+        "Compare mean T20 before and after treatment in each third-octave band. The "
+        "frequency axis is logarithmic. Error bars show the sample standard deviation "
+        "of three measurements.",
         "ac_sheet",
         "Mean T20 by band",
         "ac_sheet",
@@ -81,9 +81,9 @@ ENTRIES = [
     Entry(
         "Room treatment — SQLite formulas",
         "workbook",
-        "Predicted reverberation time of a room before and after treatment: "
-        "editable surfaces and coefficients, formulas for absorption, T60 and the "
-        "two target curves. Change a coefficient and watch the chart.",
+        "Change a surface area or an absorption coefficient. Compare the predicted "
+        "reverberation time (T60) before and after treatment with the two target "
+        "curves.",
         "rt_report",
         "T60 and targets",
         "rt_sheet",
@@ -91,9 +91,9 @@ ENTRIES = [
     Entry(
         "Optical filters and calibration",
         "synthetic",
-        "Percent transmittance from incident and transmitted power, overlaid "
-        "spectra, the effect of the incident power, and a calibration line with "
-        "uncertainties on both axes.",
+        "Calculate transmittance from incident and transmitted power. Overlay the "
+        "spectra, vary the incident power and inspect the uncertainty on both axes of "
+        "the calibration plot.",
         "op_sheet",
         "Transmittance",
         "op_sheet",
@@ -101,7 +101,9 @@ ENTRIES = [
     Entry(
         "Sales, costs and margins",
         "synthetic",
-        "Revenue by sales area, gross margin by product, and production costs. Edit quantities and inspect the contributing sales.",
+        "Edit the quantity on a sale. Check the revenue for its area and the "
+        "production cost and gross margin for its product. Open the sales behind a "
+        "total.",
         "sales_sheet",
         "Revenue by sales area",
         "sales_sheet",
@@ -109,7 +111,8 @@ ENTRIES = [
     Entry(
         "Purchases by supplier area",
         "synthetic",
-        "Material spending by supplier area, separate from the production costs attributed to sales.",
+        "Group material purchases by supplier area. These amounts are separate from "
+        "the production costs used to calculate sales margins.",
         "purchases_report",
         "Purchases by supplier area",
         "purchases_sheet",
@@ -117,7 +120,9 @@ ENTRIES = [
     Entry(
         "Discount impact — Python notebook",
         "synthetic",
-        "How many extra units recover gross margin after a 10% discount? Change discount, period and area, then rerun.",
+        "Calculate how many more units you need to sell to keep the same gross margin "
+        "after a 10% discount. Change the discount, period or area and run the "
+        "notebook again.",
         "sales_input",
         "",
         "sales_sheet",
@@ -126,8 +131,9 @@ ENTRIES = [
     Entry(
         "Tonal component — Python notebook",
         "synthetic",
-        "A notebook that compares each third-octave band with its two neighbours "
-        "and marks candidate tonal components. A screening aid, not an assessment.",
+        "The notebook flags a third-octave band when its level exceeds both adjacent "
+        "bands by at least 5 dB. Compare each candidate with the equal-loudness "
+        "contours before assessing a tonal component.",
         "tn_report",
         "",
         "tn_sheet",

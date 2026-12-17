@@ -5,7 +5,7 @@ from dbvisual.app.app_settings import data_dir
 from dbvisual.app.notebook_store import notebook_url
 from dbvisual.app.shell import frame
 from dbvisual.app.state import get_state
-from dbvisual.demo.workbook_samples import open_workbook, SAMPLES, TONAL_NOTEBOOK
+from dbvisual.demo.workbook_samples import SAMPLES, open_workbook, tonal_notebook_name
 from dbvisual.i18n import t
 from editions.acustica.acustica import GROUPS
 from editions.acustica.workbooks import groups_for
@@ -29,7 +29,7 @@ def demo_workbook(key: str, section: str = ""):
         with ui.row():
             ui.link(t('shell.sample_database_cba744'), '/schema?demo=true')
             if key == 'tonale':
-                ui.link(t('help.4cf84b3175b7'), notebook_url(TONAL_NOTEBOOK))
+                ui.link(t('help.4cf84b3175b7'), notebook_url(tonal_notebook_name(data_dir())))
             for group in groups:
                 if group != active:
                     ui.link(label(group[0]), f'/demo/workbooks/{key}?section={group[1][0][0]}')

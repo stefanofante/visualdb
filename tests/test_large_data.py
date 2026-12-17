@@ -1,4 +1,4 @@
-"""Bounded memory and cancellation on large tables (review finding M08).
+"""Memory use and cancellation when working with large tables.
 
 Reports stop at a row limit and say so, master records are paged, a table is
 exported batch by batch, and a CSV is analysed and loaded by streaming. Each of

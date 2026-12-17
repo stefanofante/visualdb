@@ -1,4 +1,4 @@
-"""The bundled documentation agrees with the release review corrections."""
+"""Check the documented commands, defaults and data protection rules."""
 
 import re
 from pathlib import Path

@@ -46,9 +46,10 @@
 - Match two sources by a single or composite key. Inspect schema and row
   differences, duplicate keys and missing rows. Set absolute or relative
   tolerances and specify how observed values convert to reference units.
-- Preview selected corrections in the destination unit. A reverse conversion
-  must be exact. Deletions require separate confirmation. Incomplete selections
-  cannot authorize a deletion.
+- Preview selected corrections in the destination unit. When writing a value
+  back, DBVisual checks that converting it to the original unit is exact.
+  Deletions require separate confirmation. Incomplete selections cannot
+  authorize a deletion.
 - DBVisual rechecks reviewed values before committing a correction or a keyed
   import. A conflicting edit or a trigger that changes an expected value can
   roll back the batch. DuckDB primary keys are recognized during conversion.
@@ -59,17 +60,18 @@
   data. Review the package, map its sources to local connections and check
   the schema before installation. Upgrades preserve the local database.
 - Start an installed application in Runtime with the permitted actions and
-  fields. An edit is rejected if the form has changed since it was opened.
-  Loading detail records no longer blocks the interface.
+  fields. If the form definition changes during an edit, reopen the form before
+  saving. You can keep working while detail records load.
 
 ### Local automation
 
 - Test a rule before enabling it. Run approved imports, comparisons, checks
   and exports on a schedule, when a file arrives or after an eligible edit.
   Rules run while DBVisual is open. Imported rules start disabled.
-- Review interrupted runs before retrying. An occupied rule can pick up a
-  committed change without rerunning the other rules. Revoked approval stops
-  the write. A failed CSV export leaves the destination intact.
+- Review interrupted runs before retrying. If a rule is busy when a record
+  changes, it can process the saved change later without repeating other rules.
+  Revoked approval stops the write. A failed CSV export leaves the destination
+  intact.
 
 ### Assistant and Python notebooks
 
@@ -86,8 +88,8 @@
   first launch preserves existing workbook databases. Startup errors use the
   selected language.
 - Windows setup files and installed applications carry the product and file
-  version. The macOS bundles for Standard and ACUSTICA now report the correct
-  version and build in Finder.
+  version. Both macOS bundles identify version 1.2.6
+  and build 102.6.0. **About** shows the full version, 1.2.6.0.
 
 ### Known limits
 

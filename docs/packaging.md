@@ -132,37 +132,42 @@ The required PyInstaller hidden imports are maintained in `scripts/build_desktop
 
 ## Installed-product acceptance
 
-1. Install on Windows 10 x64 and on an Apple Silicon Mac with no system Python.
-   Open the application from Start or Applications.
-2. Create a SQLite database, save the connection, reopen the application and
-   browse its schema. Repeat with an existing database used in production.
-3. Save a form and a sheet, edit and delete a row, and confirm that a concurrent
-   edit produces a conflict with the local draft still visible.
-4. Upload, cancel, save, download and remove an attachment. Check the file
-   contents after restarting the application.
-5. Export grouped report data to HTML and Excel. Reopen both exports.
-6. Install the next build over the existing installation and confirm that saved
-   connections, secrets, definitions and attachments remain available in the
-   per-user data directory shown in Settings.
-7. In the native window: **New connection → Browse…** opens the system Open
-   dialog; choose a file, cancel once, reopen and choose again. Open **Help** and
-   return to the page.
-8. **Home → Open demo database** with the network disconnected: the
-   chooser lists seven examples. Open **Room treatment**, then **Open data**,
-   change a coefficient and see the chart follow before saving. Quit, start
-   again, click the button again: the change is still there.
-9. Open the **Tonal component** notebook: no cell runs on opening. **Run all**,
-    then **Interrupt** a cell running `import time; time.sleep(60)`, then
-    **Restart kernel**. Close the notebook and check in the system process list
-    that no second DBVisual process remains. On macOS, note whether a second
-    Dock icon appears while a notebook runs.
-10. On an analysis choose **Open in another window**: a second native window
-    opens, can be moved to another monitor, follows edits made in the first
-    window and can be closed on its own.
-11. Open **About → Diagnostics** and compare it with the `diagnostics-*.txt` of
-   the build: same versions, the ODBC drivers of this computer, a WebView2
-   runtime on Windows and the system keychain backend. Save a connection with a
-   password, quit, start again and browse its schema.
+1. Install both editions on Windows 10 and 11 x64 and an Apple Silicon Mac without
+   system Python. Launch each edition from Start or Applications. Reboot
+   the computer and open both applications again.
+2. Create a SQLite database, save the connection, restart DBVisual and
+   browse its schema. Repeat with a copy of an existing test database.
+3. Save a form and a sheet. Edit a row from both, then save one edit.
+   When saving the second edit, check that the conflict dialog preserves
+   the draft. Resolve the conflict and test deleting a row.
+4. Upload an attachment and cancel. Upload it again, save the record and
+   restart DBVisual. Download the file, compare its contents and remove it.
+5. Export a grouped report to HTML and Excel. Open both exports and check
+   the subtotals against the report.
+6. Upgrade from 1.2.5.0. In each edition, verify the saved connections,
+   credentials, definitions and attachments in the data folder shown in
+   Settings.
+7. In **New connection**, choose **Browse…**. Cancel the file dialog, reopen
+   it and select a file. Open **Help** and return to the same page.
+8. Disconnect the network. In Standard, **Home → Open demo database** lists
+   seven examples. Select **Room treatment → Open data**. Change a coefficient
+   and check that the chart updates before saving. Save, restart DBVisual
+   and reopen the example to verify the new value.
+9. Open the **Tonal component** notebook. Check that opening it leaves the
+   cells idle. Choose **Run all**. In a separate cell run `import time`
+   followed by `time.sleep(60)`. Choose **Interrupt**, then **Restart kernel**.
+   Close the notebook and check that the kernel process exits. On macOS,
+   check the Dock for a second icon during execution.
+10. In an analysis, choose **Open in another window**. Move that window to
+    another monitor and edit a record in the first window. Verify that the
+    analysis updates and that closing it leaves the editor open.
+11. In **About → Diagnostics**, compare the application and package versions
+    with the build’s `diagnostics-*.txt` file. Check the local ODBC drivers,
+    WebView2 on Windows and the system keychain. Save a connection with a
+    password. Restart DBVisual and open the schema.
+12. In ACUSTICA, open all ten workbooks. Save a change in one workbook and
+    verify that reopening it retains the new value. Check that the other
+    workbooks and the Standard profile are unchanged.
 
 ## Publish a tagged release
 

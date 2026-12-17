@@ -112,7 +112,7 @@ def calculation(group, ids, engine, metadata, input_table, demo_key):
             case = ui.select(choices, value=default_case, label=field(caption)).props('outlined dense').classes('w-56')
         if first == 'rt_scenario':
             choices = {r['occupied_fraction']: f"{r['occupied_fraction']:.0%}" for r in rows('rt_occupancy')}
-            occupancy = ui.select(choices, value=next(iter(choices), None), label=label('Occupazione')).props('outlined dense').classes('w-44')
+            occupancy = ui.select(choices, value=next(iter(choices), None), label=t('acustica.rt_occupancy')).props('outlined dense').classes('w-44')
         split = ui.toggle({'auto': t('acustica.auto_layout'), 'stack': t('acustica.stacked_layout')},
                           value='auto').props('dense no-caps')
 
@@ -312,12 +312,12 @@ def calculation(group, ids, engine, metadata, input_table, demo_key):
         split.on_value_change(layout)
         with ui.column().classes('min-w-0 w-full'):
             input_select = ui.select({k: str(label(v)) for k, v in inputs}, value=initial_input,
-                                     label=label('Ingressi')).classes('w-full')
+                                     label=t('acustica.ui1')).classes('w-full')
             inputs_grid()
             input_select.on_value_change(lambda: inputs_grid.refresh())
         with ui.column().classes('min-w-0 w-full'):
             result_select = ui.select({k: str(label(v)) for k, v in outputs}, value=initial_output,
-                                      label=label('Risultati')).classes('w-full')
+                                      label=t('acustica.ui2')).classes('w-full')
             results()
             result_select.on_value_change(lambda: results.refresh())
     def change_case():

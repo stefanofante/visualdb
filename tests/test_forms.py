@@ -50,11 +50,11 @@ def _form_spec() -> FormSpec:
         spec=_orders_spec(),
         fields=[
             FieldConfig(field="id", label="ID"),
-            FieldConfig(field="customer_id", label="Cliente"),
+            FieldConfig(field="customer_id", label="Customer"),
             FieldConfig(
-                field="amount", label="Importo", rule=FieldRule(required=True, min=0)
+                field="amount", label="Amount", rule=FieldRule(required=True, min=0)
             ),
-            FieldConfig(field="customer", label="Nome cliente"),
+            FieldConfig(field="customer", label="Customer name"),
         ],
     )
 

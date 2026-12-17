@@ -144,8 +144,8 @@ def test_validate_email_and_length() -> None:
 
 
 def test_validate_regex_and_custom_message() -> None:
-    rule = FieldRule(regex=r"[A-Z]{3}", message="Codice a 3 lettere maiuscole.")
-    assert validate_field(rule, "AB") == ["Codice a 3 lettere maiuscole."]
+    rule = FieldRule(regex=r"[A-Z]{3}", message="Enter a three-letter uppercase code.")
+    assert validate_field(rule, "AB") == ["Enter a three-letter uppercase code."]
     assert validate_field(rule, "ABC") == []
 
 
