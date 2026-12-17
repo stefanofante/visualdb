@@ -212,9 +212,12 @@ def schema_page(connection_id: int = 0, demo: bool = False, action: str = "", ta
         body = ui.column().classes("w-full gap-2")
 
         def refresh():
+            nonlocal revision
+            # Retire the old actions in the same update as the DDL confirmation.
+            # An earlier metadata read must not repopulate them before load runs.
+            revision += 1
+            body.clear()
             workspace.refresh()
-            # DDL can close the dialog that raised the event. Keep the refresh
-            # alive when replacing its table list or dismissing that dialog.
             with body.parent_slot.parent:
                 ui.timer(0, load, once=True)
 

@@ -637,6 +637,9 @@ def check_csv_import_with_file_formats_and_a_checked_key(
     expect(review).to_contain_text("NUMERIC(4, 2)")
     review.get_by_role("button", name="Execute").click()
     expect(page.get_by_text("Table stock_items created and loaded.")).to_be_visible()
+    expect(
+        page.locator(".q-expansion-item").get_by_text("stock_items", exact=True).first
+    ).to_be_visible()
     assert app.sql(
         "select item_code, description, price, order_day, order_time from stock_items order by item_code"
     ) == [
@@ -661,18 +664,22 @@ def check_csv_import_with_file_formats_and_a_checked_key(
         "button", name="Execute"
     ).click()
     expect(page.get_by_text("Table contacts created and loaded.")).to_be_visible()
+    expect(
+        page.locator(".q-expansion-item").get_by_text("contacts", exact=True).first
+    ).to_be_visible()
     assert app.sql("select id, contact_name from contacts order by contact_name") == [(1, "A"), (1, "B")]
 
     # Export in the Italian format gives back the file's own spelling.
-    articles = page.locator(".q-expansion-item").filter(
+    stock = page.locator(".q-expansion-item").filter(
         has=page.get_by_text("stock_items", exact=True)
     ).last
-    export_csv = articles.get_by_role("button", name="Export CSV", exact=True)
+    export_csv = stock.get_by_role("button", name="Export CSV", exact=True)
     if not export_csv.is_visible():
-        articles.get_by_text("stock_items", exact=True).first.click()
+        stock.get_by_text("stock_items", exact=True).first.click()
     expect(export_csv).to_be_visible()
     export_csv.click()
     export = page.get_by_role("dialog").filter(has_text="Export stock_items")
+    expect(export).to_be_visible()
     _choose(page, export, "Column delimiter", "Semicolon (;)")
     _choose(page, export, "Decimal separator", "Comma (12,50)")
     _choose(page, export, "Dates", "Day/month/year (31/12/2026)")
@@ -706,13 +713,6 @@ def check_relationship_diagram_renders(app: App, page, expect) -> None:
         expect(drawing.get_by_text(table, exact=True)).to_be_visible()
     # Two relations: employee -> department, "order lines" -> employee.
     expect(drawing.locator("path.flowchart-link")).to_have_count(2)
-
-
-def _choose(page, expect, label: str, option: str) -> None:
-    """Pick ``option`` in the dropdown ``label`` and wait for its list to close."""
-    page.get_by_label(label, exact=True).click()
-    page.get_by_role("option", name=option, exact=True).click()
-    expect(page.get_by_role("listbox")).to_have_count(0)
 
 
 def check_analysis_chart_images_and_data(app: App, page, expect) -> None:
