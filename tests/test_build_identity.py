@@ -41,3 +41,63 @@ def test_frozen_revision_does_not_require_git(tmp_path, monkeypatch):
         assert build_info.TITLE == f"DBVisual {__version__}"
     finally:
         build_info.revision.cache_clear()
+
+
+def test_desktop_build_metadata_and_icon_are_checked(tmp_path):
+    import plistlib
+    import pytest
+    from scripts.desktop_metadata import check_bundle, mac_metadata, windows_resource
+
+    for name in ("DBVisual", "DBVisual ACUSTICA"):
+        version = "1.2.6.0"
+        bundle = tmp_path / (name + ".app")
+        contents = bundle / "Contents"
+        (contents / "Resources").mkdir(parents=True)
+        (contents / "MacOS").mkdir()
+        binary = contents / "MacOS" / name
+        binary.write_bytes(b"executable")
+        binary.chmod(0o755)
+        metadata = mac_metadata(name, version)
+        assert metadata["CFBundleShortVersionString"] == "1.2.6"
+        assert metadata["CFBundleVersion"] == "102.6.0"
+        assert metadata["DBVisualVersion"] == version
+        assert metadata["CFBundleIdentifier"].endswith(".acustica") == ("ACUSTICA" in name)
+        assert mac_metadata(name, "1.2.6.1")["CFBundleVersion"] == "102.6.1"
+        metadata["CFBundleIconFile"] = "icon.icns"
+        icon = contents / "Resources" / "icon.icns"
+        icon.write_bytes(b"icns")
+        path = contents / "Info.plist"
+        path.write_bytes(plistlib.dumps(metadata))
+        assert check_bundle(bundle, version, name) == binary
+        icon.write_bytes(b"bad")
+        with pytest.raises(ValueError, match="icon"):
+            check_bundle(bundle, version, name)
+        for key in ("CFBundleVersion", "CFBundleShortVersionString", "CFBundleIdentifier",
+                    "CFBundleExecutable", "DBVisualVersion"):
+            path.write_bytes(plistlib.dumps({**metadata, key: "0.0.0"}))
+            with pytest.raises(ValueError, match=key):
+                check_bundle(bundle, version, name)
+        resource = windows_resource(name, version)
+        assert "filevers=(1, 2, 6, 0)" in resource
+        assert "prodvers=(1, 2, 6, 0)" in resource
+        assert name + ".exe" in resource
+
+
+def test_candidate_version_is_only_staged_on_manual_master_runners(tmp_path, monkeypatch):
+    import pytest
+    from scripts.desktop_metadata import stage, project_version
+
+    (tmp_path / "pyproject.toml").write_text('[project]\nversion = "1.2.5.0"\n')
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/release")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
+    with pytest.raises(ValueError):
+        stage("1.2.6.0", tmp_path)
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/master")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    for value in ("1.2.5.0", "1.2.4.0", "1.2.6.0rc1", "1.2.6", "1.2.6.0\\n", "1.2.6.100"):
+        with pytest.raises(ValueError):
+            stage(value, tmp_path)
+    assert project_version(tmp_path) == "1.2.5.0"
+    stage("1.2.6.0", tmp_path)
+    assert project_version(tmp_path) == "1.2.6.0"

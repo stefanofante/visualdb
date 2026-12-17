@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from urllib.error import URLError
 from urllib.request import urlopen
 
+from browser_acceptance import check_workbook_tabs_and_hidden_dependencies
 from browser_release import TARGET, check_discount_notebook, check_sales, open_page
 from platformdirs import user_data_path
 from playwright.sync_api import expect, sync_playwright
@@ -49,6 +50,8 @@ def check_demo(url: str, demo: Path, version: str) -> None:
         check_sales(app, page, expect)
         check_discount_notebook(app, page, expect)
         print("Sales analysis and discount notebook passed")
+        check_workbook_tabs_and_hidden_dependencies(app, page, expect)
+        print("Workbook import, hidden sheet formulas, navigation and application save passed")
         browser.close()
 
 

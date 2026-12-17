@@ -1,17 +1,29 @@
 name: Check published desktop installers
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      candidate:
+        required: true
+        type: boolean
+      candidate_version:
+        type: string
+        default: ''
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   install:
-    if: github.ref == 'refs/heads/master'
-    timeout-minutes: 25
+    if: github.ref == 'refs/heads/master' || (inputs.candidate && github.ref == 'refs/heads/release')
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
+        mode: [clean, upgrade]
+        os: [windows-2022, macos-15]
         include:
           - os: windows-2022
             platform: windows
@@ -29,8 +41,30 @@ jobs:
           python-version: '3.12'
           architecture: ${{ matrix.arch }}
       - name: Install test dependencies
-        run: python -m pip install playwright platformdirs filelock
+        run: python -m pip install playwright platformdirs filelock openpyxl
+      - name: Set the version for a manual candidate
+        if: inputs.candidate_version != ''
+        env:
+          CANDIDATE_VERSION: ${{ inputs.candidate_version }}
+        shell: bash
+        run: python scripts/desktop_metadata.py --stage "$CANDIDATE_VERSION"
+      - name: Install the previous public version and write user data
+        if: matrix.mode == 'upgrade'
+        env:
+          DBVISUAL_GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/check_installers.py previous
+      - name: Fetch both editions from this build
+        if: inputs.candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          name=$(python scripts/download_installers.py --print-name ${{ matrix.platform }})
+          gh run download "$GITHUB_RUN_ID" -n "$name" -D installers/current
+          gh run download "$GITHUB_RUN_ID" -n "acustica-${{ matrix.arch }}" -D installers/current
+          python scripts/check_installers.py record --directory installers/current --platform ${{ matrix.platform }} --receipt ${{ matrix.platform }}-${{ matrix.mode }}.json
       - name: Fetch and verify both published editions
+        if: ${{ !inputs.candidate }}
         env:
           DBVISUAL_GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/download_installers.py --platform ${{ matrix.platform }}
@@ -38,11 +72,25 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
+          $shell = New-Object -ComObject WScript.Shell
           foreach ($edition in 'standard', 'acustica') {
             $name = python scripts/download_installers.py --print-name windows --edition $edition
             $setup = (Get-Item -Path "installers/*/$name").FullName
+            if ((Get-Item $setup).VersionInfo.ProductVersion -ne $version) { throw "Incorrect setup version" }
             $process = Start-Process -FilePath $setup -Wait -PassThru -WindowStyle Hidden -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
             if ($process.ExitCode) { throw "Installer failed with exit code $($process.ExitCode)" }
+            $product = if ($edition -eq "standard") { "DBVisual" } else { "DBVisual ACUSTICA" }
+            $binary = Join-Path $env:LOCALAPPDATA "Programs/$product/$product.exe"
+            $info = (Get-Item -LiteralPath $binary).VersionInfo
+            if ($info.FileVersion -ne $version -or $info.ProductVersion -ne $version -or $info.ProductName -ne $product) {
+              throw "Incorrect executable identity for $product"
+            }
+            $link = Join-Path ([Environment]::GetFolderPath("Programs")) "$product/$product.lnk"
+            if (!(Test-Path -LiteralPath $link) -or $shell.CreateShortcut($link).TargetPath -ne $binary) { throw "Invalid Start shortcut" }
+            $key = Get-ItemProperty "HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/*" | Where-Object { $_.DisplayName -eq $product }
+            if ($key.DisplayVersion -ne $version) { throw "Unexpected installed version" }
+            Write-Output "$product $version verified in setup, executable, registration and Start menu"
           }
           "STANDARD=$env:LOCALAPPDATA\Programs\DBVisual\DBVisual.exe" >> $env:GITHUB_ENV
           "ACUSTICA=$env:LOCALAPPDATA\Programs\DBVisual ACUSTICA\DBVisual ACUSTICA.exe" >> $env:GITHUB_ENV
@@ -58,14 +106,47 @@ jobs:
             hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$mount"
             product="DBVisual"
             if [ "$edition" = acustica ]; then product="DBVisual ACUSTICA"; fi
+            if [ -d "$RUNNER_TEMP/$product.app" ]; then
+              mv "$RUNNER_TEMP/$product.app" "$RUNNER_TEMP/previous-$edition.app"
+            fi
             ditto "$mount/$product.app" "$RUNNER_TEMP/$product.app"
             hdiutil detach "$mount"
             exe="$RUNNER_TEMP/$product.app/Contents/MacOS/$product"
             lipo "$exe" -verify_arch arm64
             echo "$(echo "$edition" | tr '[:lower:]' '[:upper:]')=$exe" >> "$GITHUB_ENV"
           done
+      - name: Validate installed identities and contents
+        shell: bash
+        run: |
+          python scripts/desktop_metadata.py --verify "$STANDARD"
+          python scripts/desktop_metadata.py --verify "$ACUSTICA" --acustica
       - name: Launch Standard and exercise the sample database and Python
         run: python scripts/smoke_installed.py "${{ env.STANDARD }}"
       - name: Launch ACUSTICA and exercise all ten workbooks
         if: ${{ !cancelled() && env.ACUSTICA != '' }}
         run: python editions/acustica/smoke.py "${{ env.ACUSTICA }}"
+
+      - name: Uninstall both editions and check the shortcuts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($binary in $env:STANDARD, $env:ACUSTICA) {
+            $product = [IO.Path]::GetFileNameWithoutExtension($binary)
+            $uninstaller = Join-Path (Split-Path -Parent $binary) "unins000.exe"
+            $process = Start-Process -FilePath $uninstaller -Wait -PassThru -WindowStyle Hidden -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+            $link = Join-Path ([Environment]::GetFolderPath("Programs")) "$product/$product.lnk"
+            if ($process.ExitCode -or (Test-Path -LiteralPath $binary) -or (Test-Path -LiteralPath $link)) { throw "Uninstall failed for $product" }
+          }
+      - name: Check that the previous profile survived
+        if: matrix.mode == 'upgrade'
+        run: python scripts/check_installers.py retained
+      - name: Confirm the tested packages are unchanged
+        if: inputs.candidate
+        run: python scripts/check_installers.py verify --directory installers/current --platform ${{ matrix.platform }} --receipt ${{ matrix.platform }}-${{ matrix.mode }}.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: inputs.candidate
+        with:
+          name: tested-${{ matrix.platform }}-${{ matrix.mode }}
+          path: ${{ matrix.platform }}-${{ matrix.mode }}.json
+          if-no-files-found: error
+          retention-days: 1

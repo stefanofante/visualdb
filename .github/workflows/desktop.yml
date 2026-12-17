@@ -1,15 +1,22 @@
 name: Desktop candidates
 on:
   workflow_dispatch:
+    inputs:
+      candidate_version:
+        description: Four-part version for a manual master build
+        type: string
+        required: false
+        default: ''
   push:
     branches: [release]
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   desktop:
-    if: github.ref == 'refs/heads/release'
+    if: github.ref == 'refs/heads/release' || (github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch' && inputs.candidate_version != '')
     strategy:
       fail-fast: false
       matrix:
@@ -29,13 +36,6 @@ jobs:
         with:
           python-version: '3.12'
           architecture: ${{ matrix.architecture }}
-      - name: Set installer filename
-        shell: bash
-        env:
-          PLATFORM: ${{ matrix.platform }}
-        run: |
-          printf 'INSTALLER_NAME=' >> "$GITHUB_ENV"
-          python scripts/download_installers.py --print-name "$PLATFORM" >> "$GITHUB_ENV"
       - name: Install the native ODBC driver manager
         if: runner.os == 'macOS'
         run: brew install unixodbc
@@ -43,6 +43,22 @@ jobs:
         run: python -m pip install ".[dev,all-drivers,packaging]"
       - name: Test source
         run: python -m pytest -q -rs
+      - name: Set the version for a manual candidate
+        if: inputs.candidate_version != ''
+        env:
+          CANDIDATE_VERSION: ${{ inputs.candidate_version }}
+        shell: bash
+        run: python scripts/desktop_metadata.py --stage "$CANDIDATE_VERSION"
+      - name: Install the selected candidate metadata
+        if: inputs.candidate_version != ''
+        run: python -m pip install . --no-deps --force-reinstall
+      - name: Set installer filename
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          printf 'INSTALLER_NAME=' >> "$GITHUB_ENV"
+          python scripts/download_installers.py --print-name "$PLATFORM" >> "$GITHUB_ENV"
       - name: Freeze the application
         run: python scripts/build_desktop.py
       - name: Test the frozen application layout
@@ -78,10 +94,19 @@ jobs:
 
   acustica:
     uses: ./.github/workflows/acustica.yml
+    with:
+      candidate_version: ${{ inputs.candidate_version || '' }}
+
+  install:
+    needs: [desktop, acustica]
+    uses: ./.github/workflows/installed.yml
+    with:
+      candidate: true
+      candidate_version: ${{ inputs.candidate_version || '' }}
 
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/release' && startsWith(github.event.head_commit.message, 'Release v')
-    needs: [desktop, acustica]
+    needs: [desktop, acustica, install]
     permissions:
       actions: read
       contents: write

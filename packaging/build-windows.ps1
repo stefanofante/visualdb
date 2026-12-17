@@ -12,7 +12,8 @@ $tool = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6/ISCC.exe"
 if (-not (Test-Path $tool)) { $tool = (Get-Command ISCC.exe -ErrorAction Stop).Source }
 $version = python -c "from importlib.metadata import version; print(version('dbvisual'))"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-$flags = @("/DAppVersion=$version")
+$numericVersion = $version -replace 'rc[0-9]+$', ''
+$flags = @("/DAppVersion=$version", "/DNumericVersion=$numericVersion")
 if ($Acustica) { $flags += "/DAcustica" }
 & $tool @flags "packaging/windows.iss"
 exit $LASTEXITCODE

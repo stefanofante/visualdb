@@ -7,6 +7,9 @@ import sys
 from pathlib import Path
 
 import nicegui
+from importlib.metadata import version
+
+from desktop_metadata import finish_mac, project_version, windows_resource
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO_ASSETS = ROOT / "dbvisual" / "demo" / "assets"
@@ -15,6 +18,10 @@ DEMO_ASSETS = ROOT / "dbvisual" / "demo" / "assets"
 def main(acustica=False) -> None:
     name = "DBVisual ACUSTICA" if acustica else "DBVisual"
     edition = ROOT / "editions" / "acustica"
+    release = project_version()
+    if version("dbvisual") != release:
+        raise SystemExit("Install this checkout before freezing it.")
+    (ROOT / "build").mkdir(exist_ok=True)
     args = [
         sys.executable,
         "-m",
@@ -61,7 +68,9 @@ def main(acustica=False) -> None:
     if sys.platform in {"win32", "darwin"}:
         args.extend(["--hidden-import", "webview"])
     if sys.platform == "win32":
-        args.extend(["--hidden-import", "keyring.backends.Windows"])
+        resource = ROOT / "build" / "version.txt"
+        resource.write_text(windows_resource(name, release), encoding="utf-8")
+        args.extend(["--hidden-import", "keyring.backends.Windows", "--version-file", str(resource)])
     if sys.platform == "darwin":
         if platform.machine() != "arm64":
             raise SystemExit("Use an arm64 Python interpreter on Apple Silicon.")
@@ -77,7 +86,6 @@ def main(acustica=False) -> None:
         )
     if not (DEMO_ASSETS / "DBVisual_Demo.sqlite").is_file():
         raise SystemExit("Run `python -m dbvisual.demo.build` first.")
-    (ROOT / "build").mkdir(exist_ok=True)
     try:
         revision = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL
@@ -89,6 +97,8 @@ def main(acustica=False) -> None:
         revision_file.write_text(revision, encoding="utf-8")
         args.extend(["--add-data", f"{revision_file}{os.pathsep}dbvisual"])
     subprocess.run([*args, str((edition if acustica else ROOT) / "main.py")], cwd=ROOT, check=True)
+    if sys.platform == "darwin":
+        finish_mac(ROOT / "dist" / f"{name}.app", release, name)
 
 
 if __name__ == "__main__":

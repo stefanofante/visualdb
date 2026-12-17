@@ -28,3 +28,42 @@ def test_every_external_action_is_pinned_to_a_commit():
         for action in re.findall(r"uses:\s*(\S+)", workflow.read_text(encoding="utf-8")):
             if not action.startswith("./"):
                 assert re.fullmatch(r"[^@]+@[0-9a-f]{40}", action), (workflow.name, action)
+
+
+def test_publication_requires_native_install_and_upgrade_of_the_same_bytes():
+    workflows = ROOT / ".github/workflows"
+    desktop = yaml.safe_load((workflows / "desktop.yml").read_text("utf-8"))["jobs"]
+    assert "github.event_name == 'push'" in desktop["publish"]["if"]
+    assert "github.ref == 'refs/heads/release'" in desktop["publish"]["if"]
+    assert "install" in desktop["publish"]["needs"]
+    assert set(desktop["install"]["needs"]) == {"desktop", "acustica"}
+    assert desktop["install"]["with"]["candidate"] is True
+    install = yaml.safe_load((workflows / "installed.yml").read_text("utf-8"))["jobs"]["install"]
+    assert set(install["strategy"]["matrix"]["mode"]) == {"clean", "upgrade"}
+    commands = "\n".join(step.get("run", "") for step in install["steps"])
+    for command in ["smoke_installed.py", "acustica/smoke.py", "desktop_metadata.py --verify",
+                    "check_installers.py previous", "check_installers.py retained",
+                    "check_installers.py verify", "check_installers.py record"]:
+        assert command in commands
+    release = (workflows / "release.yml").read_text("utf-8")
+    assert "--clobber" not in release and "gh release edit" not in release
+    assert release.index("check_installers.py") < release.index("git push")
+    assert "gh release create" in release and "--verify-tag" in release
+
+
+def test_native_install_receipt_rejects_replaced_bytes(tmp_path, monkeypatch):
+    import pytest
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    import check_installers as checks
+
+    monkeypatch.setattr(checks, "project_version", lambda: "1.2.6.0")
+    for platform in ("windows", "macos"):
+        receipt = tmp_path / (platform + ".json")
+        for edition in checks.EDITIONS:
+            binary = tmp_path / checks.installer_name(platform, "1.2.6.0", edition)
+            binary.write_bytes(edition.encode())
+        checks.receipt(platform, tmp_path, receipt, False)
+        checks.receipt(platform, tmp_path, receipt, True)
+        binary.write_bytes(b"modified")
+        with pytest.raises(ValueError, match="Unverified"):
+            checks.receipt(platform, tmp_path, receipt, True)

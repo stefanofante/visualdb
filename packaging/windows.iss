@@ -14,6 +14,11 @@
 AppId={#ProductId}
 AppName={#Product}
 AppVersion={#AppVersion}
+VersionInfoVersion={#NumericVersion}
+VersionInfoProductVersion={#NumericVersion}
+VersionInfoProductName={#Product}
+VersionInfoTextVersion={#AppVersion}
+VersionInfoProductTextVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\{#Product}
 DefaultGroupName={#Product}
 PrivilegesRequired=lowest
@@ -56,6 +61,6 @@ begin
   ExtractTemporaryFile('MicrosoftEdgeWebView2RuntimeInstallerX64.exe');
   if not Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebView2RuntimeInstallerX64.exe'), '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, Code) then
     Result := 'Could not start the Microsoft WebView2 Runtime installer.'
-  else if (Code <> 0) and not (HasRuntime(HKLM32) or HasRuntime(HKCU)) then
+  else if not (HasRuntime(HKLM32) or HasRuntime(HKCU)) then
     Result := Format('Microsoft WebView2 Runtime installation failed (%d).', [Code]);
 end;
