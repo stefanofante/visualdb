@@ -6,7 +6,7 @@
 [![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-c72e49.svg)](https://www.sqlalchemy.org/)
 [![Source tests](https://github.com/stefanofante/visualdb/actions/workflows/tests.yml/badge.svg?branch=master)](https://github.com/stefanofante/visualdb/actions/workflows/tests.yml)
 
-[User guide](https://github.com/stefanofante/visualdb/wiki) · [Italian guide](https://github.com/stefanofante/visualdb/wiki/Guida-italiana) · [Changelog](CHANGELOG.md) · [REST API](docs/rest-api.md)
+[User guide](https://github.com/stefanofante/visualdb/wiki) · [Changelog](CHANGELOG.md) · [REST API](docs/rest-api.md)
 
 DBVisual lets you build forms, edit rows in a sheet and run read-only reports over
 local files or a database server. You can trace a chart value back to the rows
