@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import csv
+import logging
 import os
-import tempfile
 import queue
+import tempfile
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal
@@ -53,7 +54,7 @@ def tasks(store, aid):
 
 
 def schedule(task, now):
-    zone = timezone.utc if task.zone == "UTC" else ZoneInfo(task.zone)
+    zone = UTC if task.zone == "UTC" else ZoneInfo(task.zone)
     here = now.astimezone(zone)
     today = here.replace(
         hour=task.hour, minute=task.minute, second=0, microsecond=0, fold=0
@@ -61,9 +62,9 @@ def schedule(task, now):
 
     # First occurrence on a repeated wall clock. Skip a non-existent time.
     def valid(instant):
-        return instant.astimezone(timezone.utc).astimezone(zone) == instant
+        return instant.astimezone(UTC).astimezone(zone) == instant
 
-    past = here.astimezone(timezone.utc) >= today.astimezone(timezone.utc)
+    past = here.astimezone(UTC) >= today.astimezone(UTC)
     due = (
         valid(today)
         and past
@@ -177,7 +178,7 @@ def evidence(state, aid, task):
             raise ValueError("destination")
         dest = str(out.resolve())
     if task.trigger == "daily":
-        schedule(task, datetime.now(timezone.utc))
+        schedule(task, datetime.now(UTC))
     schema = [
         (
             name,
@@ -208,9 +209,8 @@ def evidence(state, aid, task):
 
 
 def save(state, aid, task, *, enable=False, approval=""):
-    if enable:
-        if evidence(state, aid, task)[0] != approval:
-            raise ValueError("approval")
+    if enable and evidence(state, aid, task)[0] != approval:
+        raise ValueError("approval")
     data = task.model_dump(mode="json")
     data.update(enabled=enable, approval=approval if enable else "")
     with state.store.engine.begin() as conn:
@@ -265,7 +265,7 @@ def acknowledge(store, aid, task, entry):
                 **record,
                 "interrupted": record["phase"],
                 "phase": "reviewed",
-                "reviewed_at": datetime.now(timezone.utc).isoformat(),
+                "reviewed_at": datetime.now(UTC).isoformat(),
             },
         )
 
@@ -320,7 +320,7 @@ def checkpoint(store, aid, entry, phase, **summary):
                 **entry,
                 **summary,
                 "phase": phase,
-                "time": datetime.now(timezone.utc).isoformat(),
+                "time": datetime.now(UTC).isoformat(),
             },
         )
 
@@ -336,13 +336,13 @@ def emit_csv(rows, fields, path, *, token=None, before_publish=None):
             else x
         )
 
-    out = tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8-sig", newline="", dir=target.parent,
-        prefix=".dbvisual-", suffix=".tmp", delete=False,
-    )
-    staging = Path(out.name)
+    staging = None
     try:
-        with out:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8-sig", newline="", dir=target.parent,
+            prefix=".dbvisual-", suffix=".tmp", delete=False,
+        ) as out:
+            staging = Path(out.name)
             writer = csv.writer(out)
             writer.writerow([clean(k) for k in fields])
             for i, row in enumerate(rows):
@@ -361,7 +361,8 @@ def emit_csv(rows, fields, path, *, token=None, before_publish=None):
         else:
             os.link(staging, target)
     finally:
-        staging.unlink(missing_ok=True)
+        if staging is not None:
+            staging.unlink(missing_ok=True)
 
 
 def run_task(state, aid, task, *, dry=True, token=None, event="", after_commit=None):
@@ -542,6 +543,7 @@ class Runner:
         self.thread = None
         self.stamps = {}
         self.last = {}
+        self.deferred = {}
         self.running = None
 
     def committed(self, event):
@@ -568,10 +570,20 @@ class Runner:
                 return stamp
         return None
 
+    def _pause(self, aid, task):
+        try:
+            save(self.state, aid, task)
+        except ValueError as exc:
+            # An edit or deletion won the revision check. Keep that decision
+            # and continue delivering the other rules from this poll.
+            if str(exc) != "revision":
+                raise
+
     def poll(self):
         store = self.state.store
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         events = {}
+        deferred, self.deferred = self.deferred, {}
         while not self.pending.empty():
             source, event = self.pending.get_nowait()
             events[source] = event
@@ -585,6 +597,8 @@ class Runner:
                 event = None
                 try:
                     event = self.due(task, aid, events, now)
+                    if task.trigger == "commit" and not event:
+                        event = deferred.get((task.id, task.revision))
                     if not event or self.last.get(task.id) == event:
                         continue
                     self.token = CancelToken()
@@ -597,13 +611,21 @@ class Runner:
                     continue
                 except ValueError as exc:
                     if str(exc) in ("incomplete", "overlap"):
+                        # Commit notifications are consumed only once, unlike
+                        # schedules and file stamps. Retry just the busy rule,
+                        # coalescing changes to its latest committed snapshot.
+                        if task.trigger == "commit" and event:
+                            self.deferred[task.id, task.revision] = event
                         continue
                     if str(exc) == "duplicate":
                         self.last[task.id] = event
                     else:
-                        save(self.state, aid, task)
-                except Exception:
-                    save(self.state, aid, task)
+                        self._pause(aid, task)
+                except Exception as exc:
+                    logging.getLogger(__name__).warning(
+                        "Local rule paused (%s)", type(exc).__name__
+                    )
+                    self._pause(aid, task)
                 finally:
                     self.running = None
 
@@ -616,8 +638,11 @@ class Runner:
             while not self.stop.wait(5):
                 try:
                     self.poll()
-                except Exception:
-                    continue
+                except Exception as exc:
+                    # Driver messages may contain paths or connection details.
+                    logging.getLogger(__name__).warning(
+                        "Local task poll failed (%s)", type(exc).__name__
+                    )
 
         self.thread = threading.Thread(
             target=loop, name="DBVisual local tasks", daemon=True

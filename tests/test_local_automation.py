@@ -1,7 +1,7 @@
 import os
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -196,6 +196,30 @@ def test_local_delivery_restart(tmp_path, ext):
     runner.poll()
     matches = [r for r in a.history(store, aid).values() if r["task"] == on_save.id]
     assert len(matches) == 1 and matches[0]["phase"] == "done" and matches[0]["alert"]
+    # An event delivered while another worker owns this rule's lock must
+    # survive the poll. A second rule watching the same sheet runs only once.
+    peer = a.Task(name="Other", source=source, trigger="commit", watch=sheet)
+    peer = a.save(
+        state, aid, peer, enable=True, approval=a.run_task(state, aid, peer)["approval"]
+    )
+
+    def deliveries(rule):
+        return [r for r in a.history(store, aid).values() if r["task"] == rule.id]
+
+    with a._lock(store, aid, on_save.id):
+        runner.committed(CrudEvent("updated", "ledger", definition_id=sheet))
+        runner.poll()
+        assert len(deliveries(on_save)) == 1 and len(deliveries(peer)) == 1
+    runner.poll()
+    runner.poll()
+    assert len(deliveries(on_save)) == 2 and len(deliveries(peer)) == 1
+    # A deferred event cannot run against a newly approved revision.
+    with a._lock(store, aid, on_save.id):
+        runner.committed(CrudEvent("updated", "ledger", definition_id=sheet))
+        runner.poll()
+        a.save(state, aid, on_save, enable=True, approval=on_save.approval)
+    runner.poll()
+    assert len(deliveries(on_save)) == 2 and len(deliveries(peer)) == 2
     runner.close()
     paused = a.save(state, aid, task)
     with pytest.raises(ValueError, match="paused"):
@@ -209,7 +233,7 @@ def test_rotating_history_cannot_replay_an_old_delivery(tmp_path):
     aid = store.get_or_create_application("Lab")
 
     def delivery(i):
-        return dict(task="scheduled", delivery=objects.digest(i))
+        return {"task": "scheduled", "delivery": objects.digest(i)}
 
     for i in range(102):
         run = a.checkpoint(store, aid, delivery(i), "started")
@@ -228,7 +252,7 @@ def test_italian_dst():
     )
 
     def check(m, d, h):
-        return a.schedule(task, datetime(2026, m, d, h, 30, tzinfo=timezone.utc))
+        return a.schedule(task, datetime(2026, m, d, h, 30, tzinfo=UTC))
 
     assert check(3, 28, 1)[1].day == 30
     task.catch_up = True
@@ -250,7 +274,7 @@ def test_csv_is_literal_and_bounded():
 
 def test_missed():
     rule = a.Task(name="daily", source=1, trigger="daily", hour=7)
-    now = datetime(2026, 1, 1, 10, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, 10, tzinfo=UTC)
     assert not a.schedule(rule, now)[0]
     rule.catch_up = True
     assert a.schedule(rule, now)[0] == "2026-01-01"
@@ -275,3 +299,32 @@ def test_interrupted_export_never_publishes_partial_data_or_replaces_a_competito
         a.emit_csv([{"n": 123}], ["n"], target,
                    before_publish=lambda: target.write_bytes(b"other"))
     assert target.read_bytes() == b"other" and list(tmp_path.iterdir()) == [target]
+
+
+def test_edit_during_dispatch_preserves_new_rule_and_other_pending_events(tmp_path, monkeypatch):
+    from dbvisual.core.events import CrudEvent
+
+    store = MetadataStore(tmp_path / "profile.db")
+    store.create_all()
+    state = SimpleNamespace(store=store)
+    aid = store.get_or_create_application("Lab")
+    with store.engine.begin() as conn:
+        for name in ("One", "Two"):
+            task = a.Task(name=name, source=1, trigger="commit", enabled=True)
+            objects.replace(conn, aid, "task", task.model_dump(mode="json"))
+    seen = []
+
+    def edit_while_running(state, aid, task, **kwargs):
+        seen.append(task.id)
+        if len(seen) == 1:
+            a.save(state, aid, task.model_copy(update={"name": "Edited"}))
+            raise ValueError("paused")
+
+    monkeypatch.setattr(a, "run_task", edit_while_running)
+    runner = a.Runner(state)
+    runner.committed(CrudEvent("updated", "orders", definition_id=1))
+    runner.poll()
+    assert len(set(seen)) == 2
+    assert a.tasks(store, aid)[seen[0]].name == "Edited"
+    runner.close()
+    store.engine.dispose()
