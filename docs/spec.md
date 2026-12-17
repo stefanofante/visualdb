@@ -839,7 +839,10 @@ lock is required by this workflow; Windows/macOS source and desktop jobs retain 
 - Standard and ACUSTICA each ship a Windows x64 installer and a macOS ARM64 disk image.
   All four filenames include the four-part release version and,
   for a release candidate, its `-rc.N` suffix. Windows upgrades keep the same
-  application ID and installed executable name.
+  application ID and installed executable name. Setup, the installed binary
+  and the application display the same version. Both macOS editions expose
+  the marketing version and build number, their own identifier, executable
+  and icon, and the complete four-part DBVisual version.
 - `docs/packaging.md` documents the PyInstaller build (entrypoint `main.py`) and installed-product
   acceptance checks. The required hidden imports are maintained in `scripts/build_desktop.py`
   (DB drivers, `duckdb`, `keyring`, `cryptography`, `openpyxl` and AI modules).
@@ -1516,7 +1519,11 @@ ordinary DBVisual objects that remain editable after closing the wizard.
    Track function support and operand types explicitly. Show cycles, missing
    targets, unsupported functions, macros and external dependencies at their
    source cells and mark downstream outputs unresolved. Never execute workbook
-   text as Python or SQL.
+   text as Python or SQL. Worksheet navigation must work in both directions
+   between a dependent and its sources. Resolve sheet-local names within their
+   defining sheet, even when hidden. Preserve the source workbook unchanged.
+   Exclude VBA projects and Excel 4.0 macro sheets from the generated application.
+   Flag them separately from ordinary hidden worksheets.
 4. Distinguish source formula, last saved value, DBVisual calculation and
    independent reference value. Display the input revision and comparison
    status per output. A cached value can be displayed as historical data.
@@ -1671,6 +1678,10 @@ accept `abs(v − r) <= max(abs_tol, rel_tol × abs(r))`. Require finite,
 nonnegative tolerances. With zero reference only the absolute tolerance
 applies. Compare unrounded values. Keep missing, error and non-finite states
 separate. Log any explicit conversions of units, time zones or text.
+A positive factor converts the observed value to reference units before
+comparison. Use its inverse when writing from reference to observed. Reject
+inexact inverse conversions and values that cannot fit the destination.
+Check the stored values in the transaction before confirming a correction.
 
 #### Applying changes
 

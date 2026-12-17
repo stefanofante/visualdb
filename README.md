@@ -223,6 +223,38 @@ store are ordinary files in the per-user data directory.
 
 ## Features
 
+### Working from the development branch
+
+The following tools are available when running the source on **master**.
+The desktop downloads above contain version 1.2.5.0.
+
+- **Import Excel** opens XLS, XLSX and XLSM workbooks locally. Check each range,
+  key and proposed relationship before loading. A composite key identifies a
+  combination of values. Every field of that key must be mapped.
+- **Create application from Excel** uses the saved mapping to generate editable
+  objects. In the worksheet map, follow ← to an input or → to a dependent sheet.
+  Hidden worksheets participate in calculation. VBA and Excel 4.0 macros stay
+  in the original file. DBVisual skips them and never runs them. Cells calling
+  unsupported functions and their dependants remain unresolved.
+- **Measures** stores a formula once for reuse across the application. For a
+  margin percentage, divide total margin by total revenue. An unavailable
+  percentage is blank. In a result form, select a chart point to filter linked
+  blocks and use **Explain change** to inspect the contributions.
+- **Compare** matches records by key. To compare grams on the observed side
+  with kilograms on the reference side, enter a factor of 0.001. Check the
+  direction and preview each correction in the destination unit. A change to
+  the reviewed data requires a new comparison.
+- Export an application, map it to local connections on installation and
+  launch it with `--runtime` and its installed application ID. Review access
+  to each source before enabling edits. Local automation runs while DBVisual
+  is open. Check the proposed actions before enabling a rule.
+- The assistant can draft application objects from selected fields and check
+  existing definitions. Review joins locally. A warning about uniqueness
+  alone does not establish that a database contains repeated rows.
+
+See the [functional specification](docs/spec.md) for calculation rules and
+supported workflows.
+
 ### Connections and schema
 Create, edit, test and remove saved connections (type, host, port, database, user,
 driver options such as the SQL Server ODBC driver, passphrase for encrypted files),

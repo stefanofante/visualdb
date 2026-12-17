@@ -47,13 +47,22 @@ Use **About** in DBVisual to identify the application version.
 
 ## Building a candidate
 
-Push the commit to the `release` branch to build all four packages. To rebuild the
-current release branch manually, select **Actions → Desktop candidates → Run workflow**
-and choose `release`. Development pushes to `master` run source tests for code,
-packaging and workflow changes. The Windows and Mac packaging runners execute
-the source suite, build a native application and start the frozen binary in
-loopback web mode to check its UI routes. Download the two Standard artifacts and the `acustica-x64` and `acustica-arm64`
-artifacts for that commit. Extract the GitHub ZIP wrappers.
+To build a candidate without publishing, run **Actions → Desktop candidates**
+on `master` and enter a newer four-part version under `candidate_version`.
+The override applies only to the disposable runner checkout. The Standard
+build tests the unmodified source first. The freezer checks installed package
+metadata against `pyproject.toml` before bundling either edition.
+
+Both editions are installed on fresh Windows x64 and macOS ARM64 runners.
+A second job for each platform installs 1.2.5.0 before applying the candidate.
+Each job records the size and SHA-256 of both installers, checks installed
+metadata and opens the applications. The job checks that its test database
+survives the upgrade and, on Windows, removal of both applications. Hosted
+runners include development tools. These checks do not establish behaviour
+on a machine without Python or after an operating system reboot.
+
+For local inspection, extract the two Standard and the `acustica-x64` and
+`acustica-arm64` artifacts from the same run.
 
 | Target | Artifact | Installation |
 | --- | --- | --- |
@@ -62,12 +71,17 @@ artifacts for that commit. Extract the GitHub ZIP wrappers.
 | ACUSTICA · Windows 10/11 x64 | `DBVisual-ACUSTICA-<version>-Windows-x64-Setup.exe` | Run Setup and choose DBVisual ACUSTICA from Start. |
 | ACUSTICA · macOS Apple Silicon | `DBVisual-ACUSTICA-<version>-macOS-arm64.dmg` | Drag DBVisual ACUSTICA into Applications. |
 
-`<version>` is the release tag without the leading `v`, including `-rc.N`
-for a release candidate.
+`<version>` is the four-part version of the build. On macOS, `1.2.6.0` maps
+to `CFBundleShortVersionString` `1.2.6` and `CFBundleVersion` `102.6.0`.
+The first build component is 100 × major + minor. The remaining two
+components retain patch and revision. `DBVisualVersion` stores all four parts.
+After signing the edited bundle ad hoc, the build checks its signature, icon,
+identifier, executable name and ARM64 architecture. The same checks run again
+after copying the application from the disk image.
 
 Candidates use no publisher signing identity or Apple notarization. Windows
 SmartScreen or macOS Gatekeeper may require a manual decision on a downloaded
-candidate. Ordinary build commits only produce candidates. A versioned release commit publishes the tested installers.
+candidate. Ordinary build commits only produce candidates. Only a qualifying push on `release` can publish tested installers.
 
 For a local build, use 64-bit Python 3.12 on the target platform. On macOS
 install the ODBC driver manager with `brew install unixodbc` and verify that
@@ -154,7 +168,9 @@ The required PyInstaller hidden imports are maintained in `scripts/build_desktop
 
 Give the commit the subject `Release vX.Y.Z.W`, substituting
 the actual version. From that commit on `master`, run `git push origin HEAD:release`
-to promote it. After all four native builds succeed, the publishing job
+to promote it. After all four native builds and their clean-install and upgrade jobs succeed, the publishing job
 checks the version, release notes and four files from the same run. It creates
 the tag at that commit, attaches the packages and compares the published SHA-256
-digests with the binaries. A tag ending in `-rc.N` produces a prerelease.
+digests with the binaries. Both installation jobs for a platform must have
+tested those exact bytes. An existing tag or release stops publication.
+The publication job accepts stable four-part versions only.
