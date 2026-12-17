@@ -162,6 +162,15 @@ def test_install_and_upgrade(tmp_path):
         p.authorize(store, dest, key, "edit")
     p.install(state, pkg, {cid: new}, name="Alongside", allow_edits=True, upgrade=dest)
     assert p.authorize(store, dest, key, "edit")[2]["id"] == new
+    from dbvisual.app.runtime import update
+
+    opened, _, connection, who, _, _, data = runtime_read(state, dest, key)
+    with pytest.raises(PermissionError, match="identity"):
+        update(state, dest, key, (connection, who, "previous form"),
+               data.rows[0], {"title": "wrong"})
+    with pytest.raises(PermissionError, match="identity"):
+        update(state, dest, key, ({**connection, "resource_id": "previous"}, who,
+               opened["queryspec_json"]), data.rows[0], {"title": "wrong"})
     assert sqlite3.connect(tmp_path / "new.sqlite").execute(
         "select * from sales"
     ).fetchall() == [(1, "local")]

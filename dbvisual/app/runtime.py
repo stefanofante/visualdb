@@ -39,11 +39,18 @@ def read(state, aid, key):
     return row, model, c, who, engine, meta, rows
 
 
-def update(state, aid, key, binding, original, changes):
-    _, model, c = authorize(state.store, aid, key, "edit")
-    old, who = binding
-    if old != c or identity_changed(c, model.rls, who):
+def _current_binding(state, aid, key, binding, action):
+    row, model, c = authorize(state.store, aid, key, action)
+    old, who, specification = binding
+    if old != c or row["queryspec_json"] != specification or identity_changed(
+        c, getattr(model, "rls", False), who
+    ):
         raise PermissionError("identity")
+    return model, c
+
+
+def update(state, aid, key, binding, original, changes):
+    model, c = _current_binding(state, aid, key, binding, "edit")
     _, params = open_identity(c, model.rls)
     engine, meta = resolve_saved_engine(
         c, state.secrets, session_settings=params, refresh=True
@@ -71,7 +78,7 @@ def update(state, aid, key, binding, original, changes):
         record,
         is_new=False,
         original=original,
-        before_commit=lambda *_: authorize(state.store, aid, key, "edit"),
+        before_commit=lambda *_: _current_binding(state, aid, key, binding, "edit"),
     )
 
 
@@ -131,21 +138,39 @@ async def render(state, aid):
                         )
                         detail_box = ui.column().classes("w-full")
 
-                        def details(e):
+                        request = 0
+
+                        def fetch_details(value):
+                            binding = (c, who, row["queryspec_json"])
+                            _current_binding(state, aid, key, binding, "view")
+                            found = []
+                            for d in model.details:
+                                report = ReportSpec(connection_id=c["id"], spec=d.spec)
+                                detail = load_report(
+                                    engine, meta, report, {d.param_name: value}, limit=1000
+                                )
+                                found.append((d.title, detail))
+                            _current_binding(state, aid, key, binding, "view")
+                            return found
+
+                        async def details(e):
+                            nonlocal request
+                            request += 1
+                            selected = request
                             detail_box.clear()
+                            try:
+                                found = await run.io_bound(fetch_details, e.value)
+                            except Exception:
+                                if revision == token and request == selected:
+                                    ui.notify(t("rc.fail"), type="negative")
+                                return
+                            if revision != token or request != selected:
+                                return
                             with detail_box:
-                                for d in model.details:
-                                    ui.label(d.title)
-                                    report = ReportSpec(
-                                        connection_id=c["id"], spec=d.spec
-                                    )
-                                    detail = load_report(
-                                        engine,
-                                        meta,
-                                        report,
-                                        {d.param_name: e.value},
-                                        limit=1000,
-                                    )
+                                for title, detail in found:
+                                    ui.label(title)
+                                    if detail.truncated:
+                                        ui.label(t("designer.partial")).classes("text-warning")
                                     data_table(detail.rows, columns=detail.fields)
 
                         ui.select(
@@ -188,7 +213,8 @@ async def render(state, aid):
                                 if any(f.validate() for f in fields.values()):
                                     return
                                 await run.io_bound(
-                                    update, state, aid, key, (c, who), record, changes
+                                    update, state, aid, key,
+                                    (c, who, row["queryspec_json"]), record, changes
                                 )
                                 if token == revision:
                                     await open_item(key)
