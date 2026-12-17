@@ -6,8 +6,11 @@ queries ``pg_catalog`` views that DuckDB emulates only in part. Reading
 column order of composite keys and the defaults.
 """
 
+from contextlib import nullcontext
+
 from sqlalchemy import (
     Column,
+    Connection,
     ForeignKeyConstraint,
     MetaData,
     PrimaryKeyConstraint,
@@ -65,7 +68,9 @@ def reflect_duckdb(engine, schema, metadata=None, *, only=None):
           AND (:only IS NULL OR c.table_name = :only)
         ORDER BY c.table_name, c.column_index
     """)
-    with engine.connect() as conn:
+    # Reuse an active transaction when an import or a calculation needs
+    # to read its own changes before they become visible to other users.
+    with nullcontext(engine) if isinstance(engine, Connection) else engine.connect() as conn:
         tables = {}
         for name, field, dtype, nullable, precision, scale, default, is_view in conn.execute(
             columns, {"schema": schema, "only": only}

@@ -12,7 +12,14 @@ import sqlalchemy as sa
 from dbvisual.app import measures as ms
 from dbvisual.app.analysis.model import AnalysisSpec, Chart, FieldRef, Series
 from dbvisual.app.definitions import validated_json
-from dbvisual.app.excel_import import Mapping, convert, destination, prepare
+from dbvisual.app.excel_import import (
+    DestinationConflict,
+    Mapping,
+    _fits,
+    convert,
+    destination,
+    prepare,
+)
 from dbvisual.app.form_service import FieldConfig, FormElement, FormSpec
 from dbvisual.app.master_detail_service import DetailQuery, MasterDetailSpec
 from dbvisual.app.query_builder import build_queryspec
@@ -46,7 +53,15 @@ def current_inputs(engine, book, record, cancel=None, *, connection=None, output
             load = prepare(book, m, engine.dialect.name, cancel)
             if not m.key or load.numbers != record["rows"][i]:
                 raise ValueError(m.table + " · key")
-            table = sa.Table(m.table, meta, autoload_with=conn)
+            if conn.dialect.name == "duckdb":
+                from dbvisual.core.duckdb_catalog import reflect_duckdb
+
+                reflect_duckdb(conn, None, meta, only=m.table)
+                table = meta.tables[m.table]
+                if table.info.get("read_only"):
+                    raise ValueError(m.table)
+            else:
+                table = sa.Table(m.table, meta, autoload_with=conn)
             if set(m.key) != {c.name for c in table.primary_key}:
                 raise ValueError(m.table + " · key")
             keys = {
@@ -345,7 +360,14 @@ def write_outputs(engine, plan, excluded=(), cancel=None):
             or output_changes(fresh, excluded) != reviewed
         ):
             raise ValueError("revision")
-        by_address = {addr: value for addr, _, _, _, _, value in reviewed}
+        by_address = {}
+        for addr, table_name, _, column, _, value in reviewed:
+            target = meta.tables[table_name].c[column]
+            if not _fits(value, target, conn.dialect.name):
+                raise DestinationConflict(
+                    f"{addr} → {table_name}.{column} ({target.type})"
+                )
+            by_address[addr] = value
         for row in records:
             if cancel:
                 cancel.check()
