@@ -2927,5 +2927,8 @@
   "x.links": "Check relationships",
   "x.link_guide": "Select a single key in the parent table. Each option shows the number of unique keys, matches among nonempty rows and blanks (∅). Only the relationships you select will be saved.",
   "x.no_link": "No relationship",
-  "x.saved_links": "Use selected relationships"
+  "x.saved_links": "Use selected relationships",
+  "wc.sync": "Update calculated fields",
+  "wc.before": "Stored value",
+  "wc.confirm": "Apply these changes to the database"
 }

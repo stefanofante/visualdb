@@ -2927,5 +2927,8 @@
   "x.links": "Verificar relações",
   "x.link_guide": "Escolha um único campo chave na tabela principal. Cada opção indica o número de chaves únicas, as correspondências entre linhas preenchidas e os valores vazios (∅). Apenas as relações selecionadas serão guardadas.",
   "x.no_link": "Sem relação",
-  "x.saved_links": "Usar as relações selecionadas"
+  "x.saved_links": "Usar as relações selecionadas",
+  "wc.sync": "Atualizar campos calculados",
+  "wc.before": "Valor guardado",
+  "wc.confirm": "Aplicar estas alterações à base de dados"
 }

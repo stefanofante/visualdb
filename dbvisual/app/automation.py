@@ -272,6 +272,9 @@ def run_task(state, aid, task, *, dry=True, token=None, event="", after_commit=N
 
             top = rectangle(m.region)[1]
             for letter, name in m.columns.items():
+                if m.headers:
+                    # review() verifies original headings independently of target aliases.
+                    continue
                 if workbook.cell(f"{m.sheet}!{letter}{top}").display.strip() != name:
                     raise ValueError("schema")
         plan = excel_import.review(engine, workbook, mapping, token)

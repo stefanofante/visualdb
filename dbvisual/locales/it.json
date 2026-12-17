@@ -2927,5 +2927,8 @@
   "x.links": "Verifica relazioni",
   "x.link_guide": "Seleziona un solo campo chiave nella tabella principale. Ogni opzione mostra le chiavi distinte, le corrispondenze tra le righe non vuote e i valori vuoti (∅). Verranno salvate solo le relazioni selezionate.",
   "x.no_link": "Nessuna relazione",
-  "x.saved_links": "Usa le relazioni selezionate"
+  "x.saved_links": "Usa le relazioni selezionate",
+  "wc.sync": "Aggiorna campi calcolati",
+  "wc.before": "Valore salvato",
+  "wc.confirm": "Applica queste modifiche al database"
 }

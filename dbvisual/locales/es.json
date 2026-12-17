@@ -2927,5 +2927,8 @@
   "x.links": "Comprobar relaciones",
   "x.link_guide": "Elige un único campo clave en la tabla principal. Cada opción indica el número de claves únicas, las coincidencias entre filas no vacías y los valores vacíos (∅). Solo se guardarán las relaciones seleccionadas.",
   "x.no_link": "Sin relación",
-  "x.saved_links": "Usar las relaciones seleccionadas"
+  "x.saved_links": "Usar las relaciones seleccionadas",
+  "wc.sync": "Actualizar campos calculados",
+  "wc.before": "Valor guardado",
+  "wc.confirm": "Aplicar estos cambios a la base de datos"
 }

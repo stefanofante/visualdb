@@ -2927,5 +2927,8 @@
   "x.links": "Beziehungen prüfen",
   "x.link_guide": "Wählen Sie ein einzelnes Schlüsselfeld in der übergeordneten Tabelle. Jede Option zeigt die Anzahl eindeutiger Schlüssel, Treffer unter den ausgefüllten Zeilen und leere Werte (∅). Nur ausgewählte Beziehungen werden gespeichert.",
   "x.no_link": "Keine Beziehung",
-  "x.saved_links": "Ausgewählte Beziehungen verwenden"
+  "x.saved_links": "Ausgewählte Beziehungen verwenden",
+  "wc.sync": "Berechnete Felder aktualisieren",
+  "wc.before": "Gespeicherter Wert",
+  "wc.confirm": "Diese Änderungen in die Datenbank schreiben"
 }

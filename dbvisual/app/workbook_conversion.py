@@ -3,20 +3,22 @@
 from __future__ import annotations
 
 import secrets
-from dataclasses import dataclass
+from contextlib import nullcontext
+from dataclasses import dataclass, replace
 
 import sqlalchemy as sa
 
 from dbvisual.app import measures as ms
 from dbvisual.app.analysis.model import AnalysisSpec, Chart, FieldRef, Series
 from dbvisual.app.definitions import validated_json
-from dbvisual.app.excel_import import Mapping, destination, prepare
+from dbvisual.app.excel_import import Mapping, convert, destination, prepare
 from dbvisual.app.form_service import FieldConfig, FormElement, FormSpec
 from dbvisual.app.master_detail_service import DetailQuery, MasterDetailSpec
 from dbvisual.app.query_builder import build_queryspec
 from dbvisual.app.report_service import ReportSpec
 from dbvisual.app.sheet_service import SheetSpec
-from dbvisual.app.workbook_formulas import Blocked, Calculation
+from dbvisual.app.workbook_formulas import Blocked, Calculation, Error
+from dbvisual.core.comparison import compare
 from dbvisual.core.queryspec import Column, Filter, Param
 from dbvisual.meta import objects
 from dbvisual.meta.models import definitions
@@ -26,14 +28,16 @@ def address(mapping, letter, row):
     return f"{mapping.sheet}!{letter}{row}"
 
 
-def current_inputs(engine, book, record, cancel=None):
+def current_inputs(engine, book, record, cancel=None, *, connection=None, outputs=None):
     """Match to source row numbers by the approved keys, never by SQL row order."""
-    if record["state"] != "complete" or record["target"] != destination(engine):
+    if record["state"] != "complete" or (
+        connection is None and record["target"] != destination(engine)
+    ):
         raise ValueError("revision")
     values = {}
     links = {}
     meta = sa.MetaData()
-    with engine.connect() as conn:
+    with engine.connect() if connection is None else nullcontext(connection) as conn:
         for i, raw in enumerate(record["maps"]):
             if cancel:
                 cancel.check()
@@ -59,19 +63,40 @@ def current_inputs(engine, book, record, cancel=None):
                     )
                 )
                 stmt = sa.select(*(table.c[k] for k in fields)).where(where)
+                if connection is not None and conn.dialect.name in (
+                    "postgresql",
+                    "mysql",
+                    "mariadb",
+                    "oracle",
+                ):
+                    stmt = stmt.with_for_update()
                 for row in conn.execute(stmt).mappings():
                     pk = tuple(row[k] for k in m.key)
                     n = keys.pop(pk)
+                    formulas = {}
                     for letter, name in m.columns.items():
                         key = address(m, letter, n)
                         links[key] = [m.table, name, str(pk)]
                         if not book.cell(key).formula:
                             values[key] = row[name]
+                        else:
+                            formulas[key] = (
+                                name,
+                                m.types.get(name, load.mapping.types[name]),
+                            )
+                    if formulas and outputs is not None:
+                        outputs.append(
+                            OutputRow(
+                                m.table, dict(zip(m.key, pk)), dict(row), formulas
+                            )
+                        )
             for n in keys.values():
                 for letter in m.columns:
                     key = address(m, letter, n)
                     if not book.cell(key).formula:
                         values[key] = Blocked(m.table + " · key")
+    if outputs is not None:
+        outputs.sort(key=lambda row: (row.table, repr(row.keys)))
     return meta, values, links
 
 
@@ -214,6 +239,101 @@ class Plan:
     measures: dict
     conflicts: dict
     protected: list
+    outputs: list
+
+
+@dataclass
+class OutputRow:
+    table: str
+    keys: dict
+    before: dict
+    columns: dict
+
+
+def output_changes(plan, excluded=()):
+    """Return only exact, writable field differences. Never change record keys."""
+    changes = []
+    skipped = set(excluded)
+    for row in plan.outputs:
+        for addr, (field, kind) in row.columns.items():
+            value = plan.calculation.get(addr)
+            if addr in skipped:
+                continue
+            if isinstance(value, (Error, Blocked)):
+                raise ValueError(f"{addr} · {value}")
+            try:
+                stored = convert(value, kind)
+            except (ArithmeticError, ValueError, TypeError) as e:
+                raise ValueError(f"{addr} · {kind}") from e
+            old = row.before[field]
+            if compare(old, stored).status == "match":
+                continue
+            if field in row.keys:
+                raise ValueError(f"{addr} · key")
+            changes.append((addr, row.table, row.keys, field, old, stored))
+    return changes
+
+
+def write_outputs(engine, plan, excluded=(), cancel=None):
+    """Apply the reviewed cells atomically, guarded by all mapped inputs and outputs."""
+    from dbvisual.core.crud import _exec_update
+
+    reviewed = output_changes(plan, excluded)
+    if not reviewed:
+        return 0
+    book = plan.calculation.book
+    if destination(engine) != plan.record["target"]:
+        raise ValueError("revision")
+    with engine.begin() as conn:
+        if conn.dialect.name == "sqlite":
+            conn.exec_driver_sql("BEGIN IMMEDIATE")
+        records = []
+        meta, inputs, links = current_inputs(
+            engine, book, plan.record, cancel, connection=conn, outputs=records
+        )
+
+        def check_values():
+            return Calculation(book, inputs, plan.calculation.formulas, cancel)
+
+        fresh = replace(plan, calculation=check_values(), outputs=records)
+        if (
+            fresh.calculation.revision != plan.calculation.revision
+            or links != plan.links
+            or records != plan.outputs
+            or output_changes(fresh, excluded) != reviewed
+        ):
+            raise ValueError("revision")
+        by_address = {addr: value for addr, _, _, _, _, value in reviewed}
+        for row in records:
+            if cancel:
+                cancel.check()
+            changes = {
+                field: by_address[addr]
+                for addr, (field, _) in row.columns.items()
+                if addr in by_address
+            }
+            if (
+                changes
+                and _exec_update(
+                    conn, meta.tables[row.table], row.keys, changes, row.before
+                )
+                != 1
+            ):
+                raise ValueError("revision")
+        verified = []
+        _, inputs, links = current_inputs(
+            engine, book, plan.record, cancel, connection=conn, outputs=verified
+        )
+        final = replace(plan, calculation=check_values(), outputs=verified)
+        if (
+            final.calculation.revision != plan.calculation.revision
+            or links != plan.links
+            or output_changes(final, excluded)
+        ):
+            raise ValueError("revision")
+        if cancel:
+            cancel.check()
+    return len(reviewed)
 
 
 def review(
@@ -224,7 +344,8 @@ def review(
         protected = previous.get("protected", [])
     if overrides is None:
         overrides = previous.get("overrides", {})
-    meta, inputs, links = current_inputs(engine, book, record, cancel)
+    outputs = []
+    meta, inputs, links = current_inputs(engine, book, record, cancel, outputs=outputs)
     calc = Calculation(book, inputs, overrides, cancel)
     specs, measures = proposal(
         store, book, record, meta, protected, previous.get("measures")
@@ -240,7 +361,9 @@ def review(
             conflicts[name] = "source"
         else:
             conflicts[name] = "="
-    return Plan(record, previous, calc, links, specs, measures, conflicts, protected)
+    return Plan(
+        record, previous, calc, links, specs, measures, conflicts, protected, outputs
+    )
 
 
 def fingerprint(row):

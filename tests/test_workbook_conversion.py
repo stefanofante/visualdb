@@ -11,6 +11,86 @@ from dbvisual.meta import objects
 from dbvisual.meta.store import MetadataStore
 
 
+def test_update_formula_outputs_guards_source_and_target(tmp_path):
+    store = MetadataStore(tmp_path / "meta.sqlite")
+    store.create_all()
+    path = tmp_path / "stock.sqlite"
+    engine = sa.create_engine("sqlite:///" + str(path))
+    cid = store.create_connection(name="stock", dialect="sqlite", database=str(path))
+    aid = store.get_or_create_application("Stock")
+    w = Workbook()
+    tab = w.active
+    tab.title = "Stock"
+    tab.append(["item", "qty", "price", "amount"])
+    tab.append([1, 4, 12, "=B2*C2"])
+    tab.append([2, 1, 14, "=B3*C3"])
+    data = io.BytesIO()
+    w.save(data)
+    book = inspect_bytes(data.getvalue(), ".xlsx")
+    m = Mapping(
+        sheet="Stock",
+        table="stock",
+        region="A1:D3",
+        key=["item"],
+        types={"amount": "bigint"},
+        errors="null",
+    )
+    load = review(engine, book, [m])
+    apply(engine, book, load)
+    record = {
+        "cid": cid,
+        "state": "complete",
+        "target": load.target,
+        "sha256": book.sha256,
+        "maps": [p.mapping.model_dump(mode="json") for p in load.loads],
+        "rows": [p.numbers for p in load.loads],
+    }
+    with store.engine.begin() as conn:
+        record = objects.replace(conn, aid, "import", record)
+
+    def inspect():
+        return wc.review(store, aid, engine, book, record)
+
+    def change(stmt):
+        with engine.begin() as conn:
+            conn.exec_driver_sql(stmt)
+
+    def results():
+        with engine.connect() as conn:
+            return (
+                conn.exec_driver_sql("SELECT amount FROM stock ORDER BY item")
+                .scalars()
+                .all()
+            )
+
+    initial = inspect()
+    assert [v[-1] for v in wc.output_changes(initial)] == [48, 14]
+    assert results() == [None, None]
+    change("UPDATE stock SET qty=7 WHERE item=1")
+    with pytest.raises(ValueError, match="revision"):
+        wc.write_outputs(engine, initial)
+    stale = inspect()
+    change("UPDATE stock SET amount=55 WHERE item=2")
+    with pytest.raises(ValueError, match="revision"):
+        wc.write_outputs(engine, stale)
+    assert results() == [None, 55]
+    plan = inspect()
+    change(
+        "CREATE TRIGGER reject_update BEFORE UPDATE ON stock WHEN OLD.item=2 BEGIN SELECT RAISE(ABORT, 'cancel'); END"
+    )
+    with pytest.raises(sa.exc.IntegrityError):
+        wc.write_outputs(engine, plan)
+    assert results() == [None, 55]
+    change("DROP TRIGGER reject_update")
+    assert wc.write_outputs(engine, plan, excluded=["Stock!D3"]) == 1
+    assert results() == [84, 55]
+    assert wc.write_outputs(engine, inspect()) == 1
+    assert results() == [84, 14]
+    assert not wc.output_changes(inspect())
+    store.engine.dispose()
+    engine.dispose()
+
+
 def test_conversion(tmp_path):
     store = MetadataStore(tmp_path / "data.sqlite")
     store.create_all()

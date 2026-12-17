@@ -2927,5 +2927,8 @@
   "x.links": "Vérifier les relations",
   "x.link_guide": "Choisissez une clé simple dans la table parente. Chaque option indique le nombre de clés distinctes, les correspondances parmi les lignes non vides et les valeurs vides (∅). Seules les relations sélectionnées seront enregistrées.",
   "x.no_link": "Aucune relation",
-  "x.saved_links": "Utiliser les relations sélectionnées"
+  "x.saved_links": "Utiliser les relations sélectionnées",
+  "wc.sync": "Mettre à jour les champs calculés",
+  "wc.before": "Valeur enregistrée",
+  "wc.confirm": "Appliquer ces modifications à la base de données"
 }

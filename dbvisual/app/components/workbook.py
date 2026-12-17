@@ -16,6 +16,7 @@ from dbvisual.app.workbook_formulas import Blocked
 from dbvisual.core.excel import inspect_file
 from dbvisual.core.rowstream import CancelToken
 from dbvisual.i18n import t
+from dbvisual.meta import objects
 
 
 def button(record, book):
@@ -70,6 +71,7 @@ async def dialog(record, book):
             )
         status = ui.label().props("role=status").classes("text-sm break-all")
         with ui.expansion(t("wc.sheet"), icon="table_view").classes("w-full"):
+            navigator = ui.column().classes("w-full gap-1")
             with ui.row().classes("w-full"):
                 sheet = ui.select(
                     list(book.sheets), value=next(iter(book.sheets)), label=t("x.sheet")
@@ -121,6 +123,7 @@ async def dialog(record, book):
 
         def clear():
             stop()
+            navigator.clear()
             output.clear()
             cells.clear()
             view.clear()
@@ -212,6 +215,64 @@ async def dialog(record, book):
                 calc = plan.calculation
                 view["plan"] = plan
                 grid()
+                navigator.clear()
+                with navigator:
+                    nodes = []
+                    for item in book.sheets.values():
+                        refs = {
+                            address.rsplit("!", 1)[0]
+                            for k, deps in calc.dependencies.items()
+                            if k.rsplit("!", 1)[0] == item.name
+                            for address in deps
+                        }
+                        entries = [
+                            dict(
+                                id="m" + str(i),
+                                label=m["region"]
+                                + " → "
+                                + m["table"]
+                                + " · "
+                                + ", ".join(m["key"]),
+                            )
+                            for i, m in enumerate(record["maps"])
+                            if m["sheet"] == item.name
+                        ]
+                        entries.extend(
+                            dict(
+                                id="r" + str(len(nodes)) + "-" + str(i),
+                                label="← " + ref,
+                            )
+                            for i, ref in enumerate(sorted(refs - {item.name}))
+                        )
+                        nodes.append(
+                            dict(
+                                id="s" + str(len(nodes)),
+                                label=item.name
+                                + (" · " + t("x.hidden") if item.hidden else "")
+                                + f" · fx {sum(bool(v.formula) for v in item.cells.values())} · 📊 {len(item.charts)}",
+                                children=entries,
+                            )
+                        )
+
+                    def navigate(e):
+                        if not e.value:
+                            return
+                        if e.value.startswith("s"):
+                            sheet.value = list(book.sheets)[int(e.value[1:])]
+                        elif e.value.startswith("m"):
+                            sheet.value = record["maps"][int(e.value[1:])]["sheet"]
+                        else:
+                            sheet.value = next(
+                                v["label"][2:]
+                                for node in nodes
+                                for v in node["children"]
+                                if v["id"] == e.value
+                            )
+                        search.value = ""
+
+                    ui.tree(nodes, on_select=navigate).props(
+                        "dense default-expand-all data-testid=workbook-tree"
+                    )
                 status.set_text(
                     f"SHA-256 {book.sha256[:12]} · {t('wc.case')} {case} · {calc.revision[:16]}"
                     + (" · " if book.warnings else "")
@@ -271,8 +332,89 @@ async def dialog(record, book):
                             t("m.export"), icon="download", on_click=export
                         ).props("outline no-caps")
                     matrix = []
+                    write_panel = ui.column().classes("w-full gap-1")
+
+                    def preview_outputs():
+                        write_panel.clear()
+                        skip = tuple(exclude.value)
+                        try:
+                            updates = wc.output_changes(plan, skip)
+                        except ValueError as exc:
+                            with write_panel:
+                                ui.label(f"{t('wc.unresolved')} · {exc}").classes(
+                                    "text-negative"
+                                )
+                            return
+                        if not updates:
+                            return
+
+                        def apply_outputs(token):
+                            source = inspect_file(record["path"], token)
+                            if (
+                                source.sha256 != book.sha256
+                                or objects.items(store, app_id, "import").get(
+                                    record["id"]
+                                )
+                                != record
+                            ):
+                                raise ValueError(t("wc.stale"))
+                            c = store.get_connection(record["cid"])
+                            if not c or c.get("read_only"):
+                                raise ValueError("connection")
+                            engine, _ = resolve_saved_engine(
+                                c, state.secrets, refresh=True
+                            )
+                            return wc.write_outputs(engine, plan, skip, token)
+
+                        async def update():
+                            if (
+                                ticket != serial
+                                or tuple(exclude.value) != skip
+                                or not confirm.value
+                            ):
+                                return
+                            action.disable()
+                            submit.disable()
+                            try:
+                                count = await run.io_bound(apply_outputs, cancel)
+                                if ticket == serial:
+                                    await refresh()
+                                    ui.notify(f"{t('wc.sync')} · {count}")
+                            except Exception as exc:
+                                if ticket == serial:
+                                    fail(exc)
+                                    action.enable()
+                                    submit.enable()
+
+                        with write_panel:
+                            ui.label(f"{t('wc.sync')} · {len(updates)}").classes(
+                                "text-weight-bold"
+                            )
+                            ui.table(
+                                rows=[
+                                    {
+                                        "A1": a,
+                                        "→": table + " · " + str(pk) + " · " + field,
+                                        str(t("wc.before")): str(old),
+                                        str(t("wc.actual")): str(new),
+                                    }
+                                    for a, table, pk, field, old, new in updates
+                                ],
+                                pagination=4,
+                            ).props("dense flat data-testid=workbook-diff").classes(
+                                "w-full"
+                            )
+                            with ui.row().classes("items-center"):
+                                confirm = ui.checkbox(t("wc.confirm")).props(
+                                    "data-testid=workbook-authorize"
+                                )
+                                action = ui.button(t("wc.sync"), on_click=update).props(
+                                    "no-caps data-testid=workbook-sync"
+                                )
+                                action.bind_enabled_from(confirm, "value")
 
                     def render():
+                        preview_outputs()
                         partial.set_value(False)
                         partial.set_visibility(
                             bool(omitted or exclude.value or book.warnings)
