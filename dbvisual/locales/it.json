@@ -2913,5 +2913,15 @@
   "auto.alert": "Soglia raggiunta",
   "auto.missed": "Recupera l’esecuzione di oggi",
   "auto.review": "Controlla file, permessi e ultima esecuzione prima di riprovare.",
-  "auto.active": "Attiva con DBVisual aperto"
+  "auto.active": "Attiva con DBVisual aperto",
+  "ap.title": "Crea applicazione",
+  "ap.review": "Esamina applicazione",
+  "ap.help": "Scegli i campi visibili all’assistente. Controlla destinazione e richiesta prima dell’invio. Verifica chiave di raggruppamento e denominatore, poi scegli gli oggetti da salvare. La verifica locale elenca chiavi, relazioni e formule da controllare. Le bozze dei notebook restano inattive e le regole sospese.",
+  "workspace.ai_application": "Crea un cruscotto per identificativo univoco e calcola un rapporto tra totali.",
+  "ap.duplicate": "Espressione ripetuta",
+  "ap.join": "Controlla l’univocità sul lato collegato",
+  "ap.ratio": "Verifica se dividere i totali",
+  "ap.keys": "Chiave incompleta",
+  "ap.invalid": "Controlla riferimento o formula",
+  "ap.none": "Nessuna anomalia nei controlli locali"
 }

@@ -105,6 +105,8 @@ def applications_page(db: int = 0, app_id: int = 0) -> None:
                         actions as automation_actions,
                     )
                     automation_actions(state, app["id"])
+                    from dbvisual.app.ai.application_ui import review_button
+                    review_button(state, app["id"])
                 if not definitions:
                     ui.label(tr("applications.no_definitions_c7dc02")).classes(
                         "text-sm text-gray-500"

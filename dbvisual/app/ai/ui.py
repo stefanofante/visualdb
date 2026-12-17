@@ -4,22 +4,22 @@ from __future__ import annotations
 
 import asyncio
 import json
-from urllib.parse import urlsplit, parse_qs
+from urllib.parse import parse_qs, urlsplit
 
-from nicegui import ui, run
+from nicegui import run, ui
 
 from dbvisual.app.ai import transport
-from dbvisual.app.ai.configuration import configuration, ai_settings_dialog
+from dbvisual.app.ai.configuration import ai_settings_dialog, configuration
 from dbvisual.app.ai.conversation import (
+    SENSITIVE,
     Thread,
     authorized_rows,
-    schema_signature,
     dumps,
     fingerprint,
-    SENSITIVE,
+    schema_signature,
 )
+from dbvisual.app.ai.proposals import SYSTEM, Proposal, compile_draft
 from dbvisual.app.ai.provider import PROVIDER_LABELS
-from dbvisual.app.ai.proposals import Proposal, SYSTEM, compile_draft
 from dbvisual.app.ai.settings import get_ai_config, get_api_key
 from dbvisual.app.app_settings import get_setting, set_setting
 from dbvisual.app.identity import get_identity
@@ -250,8 +250,8 @@ class Assistant:
         self.pick(self.target, self.thread.task, self.dialog, self.receiver)
 
     def context(self, refresh=False):
-        from dbvisual.app.sheet_service import resolve_saved_engine
         from dbvisual.app.rls import open_identity
+        from dbvisual.app.sheet_service import resolve_saved_engine
 
         row = self.state.store.get_connection(self.target)
         if (
@@ -301,6 +301,7 @@ class Assistant:
                     "outline dense no-caps data-testid=ai-setup"
                 )
             tasks = {
+                "application": t("ap.title"),
                 "report": a("report"),
                 "schema": t("workspace.structure"),
                 "sheet": t("navigation.53bc47a77acc"),
@@ -482,7 +483,8 @@ class Assistant:
         from dbvisual.app.ai.conversation import describe_schema
 
         text = session.request(rows, code, describe_schema(meta, session.scope))
-        prepared = transport.request(cfg, key, SYSTEM, text)
+        from dbvisual.app.ai.applications import SYSTEM as application_system
+        prepared = transport.request(cfg, key, application_system if session.task == "application" else SYSTEM, text)
         return cfg, prepared, schema, len(rows or []), bool(rows or code)
 
     async def review(self, private):
@@ -578,6 +580,8 @@ class Assistant:
             if rev != self.version:
                 return
             plan = Proposal.parse(response)
+            if self.thread.task == "application" and plan.kind not in {"application","explain"}:
+                raise ValueError("proposal")
             engine, meta = await run.io_bound(self.context, True)
             if rev != self.version:
                 return
@@ -709,6 +713,11 @@ class Assistant:
             engine, draft = await self.validated(plan)
         except Exception:
             self.status.set_text(a("changed"))
+            return
+        if draft.kind == "application":
+            from dbvisual.app.ai.application_ui import proposal
+            with self.window.client:
+                proposal(self, plan, draft.model)
             return
         if draft.kind == "schema":
             self.ddl_review(plan, engine, draft)

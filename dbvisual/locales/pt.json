@@ -2913,5 +2913,15 @@
   "auto.alert": "Limiar atingido",
   "auto.missed": "Recuperar execução de hoje",
   "auto.review": "Verifique o ficheiro, as permissões e a última execução antes de repetir.",
-  "auto.active": "Ativa com o DBVisual aberto"
+  "auto.active": "Ativa com o DBVisual aberto",
+  "ap.title": "Criar aplicação",
+  "ap.review": "Rever aplicação",
+  "ap.help": "Selecione os campos visíveis. Verifique o destino e o pedido antes de enviar. Confirme a chave de agrupamento e o denominador antes de guardar. A revisão local indica chaves, junções e fórmulas a verificar. Os rascunhos e as regras permanecem inativos.",
+  "workspace.ai_application": "Crie um painel por identificador único e calcule uma razão entre totais.",
+  "ap.duplicate": "Expressão repetida",
+  "ap.join": "Verifique a unicidade na tabela associada",
+  "ap.ratio": "Verifique se deve dividir os totais",
+  "ap.keys": "Chave incompleta",
+  "ap.invalid": "Verifique a referência ou a fórmula",
+  "ap.none": "Sem anomalias nas verificações locais"
 }

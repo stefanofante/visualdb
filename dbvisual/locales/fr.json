@@ -2913,5 +2913,15 @@
   "auto.alert": "Seuil atteint",
   "auto.missed": "Rattraper l’exécution du jour",
   "auto.review": "Vérifiez le fichier, les droits et la dernière exécution avant de réessayer.",
-  "auto.active": "Active lorsque DBVisual est ouvert"
+  "auto.active": "Active lorsque DBVisual est ouvert",
+  "ap.title": "Créer une application",
+  "ap.review": "Examiner l’application",
+  "ap.help": "Choisissez les champs visibles, puis vérifiez la destination et la demande avant l’envoi. Contrôlez la clé de regroupement et le dénominateur avant de sélectionner les objets à enregistrer. L’examen local indique les clés, jointures et formules à vérifier. Les brouillons et règles restent inactifs.",
+  "workspace.ai_application": "Créez un tableau de bord par identifiant unique avec un rapport des totaux.",
+  "ap.duplicate": "Expression répétée",
+  "ap.join": "Vérifiez l’unicité du côté joint",
+  "ap.ratio": "Vérifiez la division des totaux",
+  "ap.keys": "Clé incomplète",
+  "ap.invalid": "Vérifiez la référence ou la formule",
+  "ap.none": "Aucune anomalie lors des contrôles locaux"
 }

@@ -126,6 +126,7 @@ _NAV = """
   <a href="#notebook-results">Reuse a result</a>
   <a href="#masterdetail">Master-detail</a>
   <a href="#applications">Applications</a>
+  <a href="#ap">Build application</a>
   <a href="#auto">Local automation</a>
   <a href="#pkg">Export application</a>
   <a href="#rc">Compare</a>
@@ -841,6 +842,11 @@ webhooks and REST token after confirmation. The database tables remain intact.</
 <section id="auto">
 <h2>Local automation</h2>
 <p>While DBVisual is running, a rule can check an updated file, refresh a measure and save a new CSV. Test the rule before enabling it. An existing export is never overwritten. Check interrupted writes before starting a new rule.</p>
+</section>
+
+<section id="ap">
+<h2>Build application</h2>
+<p>Select the fields the assistant can see. Check the destination and request before sending. Verify the grouping key and denominator, then select the objects to save. The local review lists keys, joins and formulas to check. Notebook drafts stay inactive and rules start paused.</p>
 </section>
 
 <section id="definition">

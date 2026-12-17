@@ -37,7 +37,7 @@ class Task(BaseModel):
     comparison: str = ""
     metric: str = ""
     operator: Literal["<", ">", "="] = "<"
-    threshold: Decimal = Field(default=0, allow_inf_nan=False)
+    threshold: Decimal = Field(default=Decimal(0), allow_inf_nan=False)
     required: str = ""
     export: str = ""
     enabled: bool = False

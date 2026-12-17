@@ -2913,5 +2913,15 @@
   "auto.alert": "Threshold reached",
   "auto.missed": "Recover today’s missed run",
   "auto.review": "Review the file, permissions and last run before retrying.",
-  "auto.active": "Active while DBVisual is open"
+  "auto.active": "Active while DBVisual is open",
+  "ap.title": "Build application",
+  "ap.review": "Review application",
+  "ap.help": "Select the fields the assistant can see. Check the destination and request before sending. Verify the grouping key and denominator, then select the objects to save. The local review lists keys, joins and formulas to check. Notebook drafts stay inactive and rules start paused.",
+  "workspace.ai_application": "Build a dashboard grouped by a unique identifier and calculate a ratio of totals.",
+  "ap.duplicate": "Repeated expression",
+  "ap.join": "Check uniqueness on the joined side",
+  "ap.ratio": "Check whether to divide the totals",
+  "ap.keys": "No complete key",
+  "ap.invalid": "Check reference or formula",
+  "ap.none": "No findings in the local checks"
 }

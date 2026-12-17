@@ -108,7 +108,7 @@ class Relation(Strict):
 
 class Proposal(Strict):
     kind: Literal[
-        "report", "sheet", "form", "dashboard", "schema", "notebook", "explain"
+        "report", "sheet", "form", "dashboard", "schema", "notebook", "explain", "application"
     ]
     text: str = Field(default="", max_length=12000)
     name: str = Field(default="", max_length=160)
@@ -314,8 +314,9 @@ def _parameter(field, value, index):
 
 
 def _schema(plan, metadata, scope, dialect):
+    from graphlib import CycleError, TopologicalSorter
+
     from dbvisual.app.schema_service import ensure_create_table
-    from graphlib import TopologicalSorter, CycleError
 
     if not plan.tables:
         raise invalid()
@@ -384,9 +385,12 @@ def _schema(plan, metadata, scope, dialect):
 
 
 def compile_draft(plan, cid, scope, metadata, dialect, store):
-    from dbvisual.core.queryspec import Filter
     from dbvisual.app.form_layout_service import add_element
+    from dbvisual.core.queryspec import Filter
 
+    if plan.kind == "application":
+        from dbvisual.app.ai.applications import build
+        return Draft("application", build(plan, cid, scope, metadata, dialect, store), plan.columns)
     if plan.kind == "explain":
         return Draft("explain", plan.text, [])
     if plan.kind == "notebook":

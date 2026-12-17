@@ -2913,5 +2913,15 @@
   "auto.alert": "Schwelle erreicht",
   "auto.missed": "Heutigen Lauf nachholen",
   "auto.review": "Prüfen Sie Datei, Rechte und letzten Lauf vor einem neuen Versuch.",
-  "auto.active": "Aktiv bei geöffnetem DBVisual"
+  "auto.active": "Aktiv bei geöffnetem DBVisual",
+  "ap.title": "Anwendung erstellen",
+  "ap.review": "Anwendung prüfen",
+  "ap.help": "Wählen Sie sichtbare Felder und prüfen Sie Ziel und Anfrage vor dem Senden. Prüfen Sie Gruppierungsschlüssel und Nenner und wählen Sie die zu speichernden Objekte. Die lokale Prüfung zeigt Schlüssel, Verknüpfungen und Formeln. Entwürfe und Regeln bleiben inaktiv.",
+  "workspace.ai_application": "Erstelle ein Dashboard nach eindeutiger ID mit dem Verhältnis der Summen.",
+  "ap.duplicate": "Wiederholter Ausdruck",
+  "ap.join": "Eindeutigkeit der verknüpften Seite prüfen",
+  "ap.ratio": "Division der Summen prüfen",
+  "ap.keys": "Unvollständiger Schlüssel",
+  "ap.invalid": "Verweis oder Formel prüfen",
+  "ap.none": "Keine Auffälligkeiten bei der lokalen Prüfung"
 }

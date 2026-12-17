@@ -2913,5 +2913,15 @@
   "auto.alert": "Umbral alcanzado",
   "auto.missed": "Recuperar ejecución de hoy",
   "auto.review": "Revise archivo, permisos y última ejecución antes de reintentar.",
-  "auto.active": "Activa con DBVisual abierto"
+  "auto.active": "Activa con DBVisual abierto",
+  "ap.title": "Crear aplicación",
+  "ap.review": "Revisar aplicación",
+  "ap.help": "Seleccione los campos visibles. Revise el destino y la solicitud antes de enviarla. Compruebe la clave de agrupación y el denominador antes de guardar. La revisión local indica claves, uniones y fórmulas que comprobar. Los borradores y las reglas permanecen inactivos.",
+  "workspace.ai_application": "Crea un panel por identificador único y calcula la razón de los totales.",
+  "ap.duplicate": "Expresión repetida",
+  "ap.join": "Compruebe la unicidad en la tabla vinculada",
+  "ap.ratio": "Compruebe si debe dividir los totales",
+  "ap.keys": "Clave incompleta",
+  "ap.invalid": "Revise la referencia o la fórmula",
+  "ap.none": "Sin incidencias en las comprobaciones locales"
 }
