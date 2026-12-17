@@ -9,6 +9,7 @@ import sqlite3
 from platformdirs import user_data_path
 from contextlib import closing
 from editions.acustica.localization import label as localized_label, definition_name
+from dbvisual import __version__
 from dbvisual.i18n import t
 
 PROFILE = user_data_path("DBVisual-ACUSTICA", appauthor=False)
@@ -213,7 +214,7 @@ def run():
                             Path(os.environ["DBVISUAL_NATIVE_TEST"]).write_text(f"{len(catalogue)} {port}", encoding="ascii")
                     ui.timer(1, check_native_window)
                 with ui.row().classes('items-center justify-between w-full'):
-                    ui.label('DBVisual ACUSTICA').classes('text-2xl font-bold')
+                    ui.label(f'DBVisual ACUSTICA {__version__}').classes('text-2xl font-bold').props('data-testid=acustica-version')
                     ui.button(t("acustica.ui0"),icon='power_settings_new',on_click=app.shutdown).props('flat')
                 ui.link(t("acustica.ui3"),"/modelli-edilizi")
                 with ui.grid().classes('w-full grid-cols-1 lg:grid-cols-2 gap-4'):

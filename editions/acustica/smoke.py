@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 
 from filelock import FileLock
 from platformdirs import user_data_path
@@ -53,6 +54,11 @@ def verify_worksheets(port):
         base = f"http://127.0.0.1:{port}/acustica"
         for route in ("massa", "modi", "tonale", "parete-1", "p1", "facciata", "f", "solaio-3", "riverbero", "barriera"):
             window.goto(base)
+            if route == "massa":
+                project = Path(__file__).resolve().parents[2] / "pyproject.toml"
+                version = tomllib.loads(project.read_text(encoding="utf-8"))["project"]["version"]
+                expect(window.get_by_test_id("acustica-version")).to_have_text(f"DBVisual ACUSTICA {version}")
+                print(f"Installed ACUSTICA reports {version}")
             window.locator(f'a[href="/acustica/{route}"]').click()
             page = active_page()
             expect(page.locator('.ag-center-cols-container .ag-cell').first).to_be_visible()
