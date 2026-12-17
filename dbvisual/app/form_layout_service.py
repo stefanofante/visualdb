@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from dbvisual.i18n import t as tr
-
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 from uuid import uuid4
 
 from dbvisual.app.form_service import FieldConfig, FormElement, FormSpec, layout_rows
+from dbvisual.i18n import t as tr
 
 
 def effective_layout(model: FormSpec) -> list[FormElement]:
@@ -154,6 +153,9 @@ class BlockResult:
     read_at: str = ""
     filters: dict | None = None
     expressions: dict | None = None
+    indexes: list | None = None
+    calculation: object = None
+    metric_name: str = ""
 
 
 def source_definition(model, element, state):
@@ -185,7 +187,7 @@ def source_definition(model, element, state):
 
 
 def load_result_blocks(
-    model: FormSpec, values: dict[str, Any], state, cancel=None
+    model: FormSpec, values: dict[str, Any], state, cancel=None, selections=None
 ) -> list[BlockResult]:
     """Read each source once, then compute every block from its filtered snapshot."""
     from dbvisual.app.analysis.charts import build_plot
@@ -250,7 +252,7 @@ def load_result_blocks(
             row_formulas = source.__dict__.get("row_formulas", {})
             prepared = loaded.rows
             if row_formulas:
-                from dbvisual.app.formula import evaluate, FormulaError
+                from dbvisual.app.formula import FormulaError, evaluate
 
                 bindings = source.__dict__.get("bindings", {})
                 prepared = []
@@ -274,6 +276,10 @@ def load_result_blocks(
         rows = filter_rows(
             prepared, [f for f in relevant if not f.parameter], values
         )
+        links = {k:v[element.id] for k,v in (selections or {}).items() if element.id in v}
+        if links:
+            from dbvisual.app.dashboard import select
+            rows = select(rows, links)
         analysis = next(
             (a for a in source.analyses if a.id == element.analysis_id), None
         )
@@ -308,6 +314,7 @@ def load_result_blocks(
         result.read_at = read_at
         result.filters = {
             "params": params,
+            "selections": links,
             "controls": [
                 (c.field, c.filter_operator, values.get(c.id, c.default))
                 for c in relevant
@@ -316,11 +323,12 @@ def load_result_blocks(
         result.expressions = dict(row_formulas)
         if analysis:
             result.expressions.update({f.name: f.expression for f in analysis.formulas})
-        if element.kind == "summary" and element.measure_id:
-            from dbvisual.app.measures import evaluate, all_measures
-            from dbvisual.app.components.measures import source_id
-            from dbvisual.meta.models import application_objects
+        if element.kind in {"summary","chart"} and element.measure_id:
             import sqlalchemy as sa
+
+            from dbvisual.app.components.measures import source_id
+            from dbvisual.app.measures import all_measures, evaluate
+            from dbvisual.meta.models import application_objects
             with state.store.engine.connect() as conn:
                 owner = conn.scalar(sa.select(application_objects.c.app_id).where(
                     application_objects.c.id == element.measure_id))
@@ -333,9 +341,17 @@ def load_result_blocks(
             if element.measure_id not in book:
                 raise ValueError(tr("m.msg"))
             metric = book[element.measure_id]
-            calculation = evaluate(book, metric.id, result.rows, keys=keys, partial=loaded.truncated)
+            records = result.rows
+            if element.kind == "summary" and element.indicator:
+                from dbvisual.app.indicators import measure
+                result.reading = measure(element, records, evaluator=lambda group: evaluate(book, metric.id, group, keys=keys, partial=loaded.truncated).value,
+                                         catalog=book, metric=metric, partial=loaded.truncated)
+                records = result.reading.current
+            calculation = evaluate(book, metric.id, records, keys=keys, partial=loaded.truncated)
+            result.calculation = calculation
+            result.metric_name = metric.name
             result.value = calculation.value
-            result.excluded = len(result.rows) - len(calculation.included)
+            result.excluded = len(records) - len(calculation.included)
             result.expressions[metric.name] = metric.expression
         elif element.kind == "summary":
             if element.field not in revision.fields:
@@ -360,7 +376,7 @@ def load_result_blocks(
             if element.indicator:
                 from dbvisual.app.indicators import measure
 
-                result.reading = measure(element, result.rows)
+                result.reading = measure(element, result.rows, partial=loaded.truncated)
                 result.value = result.reading.value
                 current = result.reading.current
                 result.excluded = sum(
@@ -380,8 +396,14 @@ def load_result_blocks(
                         "form_layout_service.choose_a_saved_analysis_for_this_chart_7dfa87"
                     )
                 )
+            chart_data = revision
+            if element.measure_id:
+                from dbvisual.app.dashboard import measured_series
+                chart_data, analysis, result.indexes = measured_series(book, metric, analysis, revision)
+                result.analysis = analysis
+                result.chart_data = chart_data
             result.plot = build_plot(
-                revision, analysis, source=source_name, parameters=params
+                chart_data, analysis, source=source_name, parameters=params
             )
         results.append(result)
     return results

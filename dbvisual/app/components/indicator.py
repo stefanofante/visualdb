@@ -63,7 +63,8 @@ def indicator_dialog(element, fields, on_apply):
                 upper=upper.value,
                 reference=target.value.strip() or None,
                 period=period.value or "",
-                previous=previous.value,
+                previous=previous.value, comparison=mode.value, by=by.value or "",
+                reference_from=start_month.value, reference_to=end_month.value,
                 negative=negative.value,
                 bands=[{k: v.value for k, v in row.items()} for row in bands],
             )
@@ -124,6 +125,15 @@ def indicator_dialog(element, fields, on_apply):
                 on_change=lambda e: target.set_enabled(not e.value),
             )
             target.set_enabled(not settings.previous)
+        mode = ui.select({k: tr("dash."+k) for k in ("legacy", "available", "calendar", "year", "range")},
+                         value=settings.comparison, label=tr("workspace.compare_period")).classes("w-full")
+        with ui.row().classes("w-full"):
+            start_month = ui.input(tr("dash.from"), value=settings.reference_from)
+            end_month = ui.input(tr("dash.to"), value=settings.reference_to)
+        for widget in (start_month, end_month):
+            widget.bind_visibility_from(mode, "value", backward=lambda m: m=="range")
+        by = ui.select(list(dict.fromkeys([*fields, *([settings.by] if settings.by else [])])),
+                       label=tr("dash.by"), clearable=True, value=settings.by or None).classes("w-full")
         negative = ui.select(
             {
                 k: tr("workspace." + ("no_value" if k == "unavailable" else k))

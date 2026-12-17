@@ -8,8 +8,6 @@ writable. All DB access goes through ``dbvisual.core``.
 
 from __future__ import annotations
 
-from dbvisual.i18n import t as tr
-
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -17,6 +15,7 @@ from sqlalchemy import Engine, MetaData, Table, select
 
 from dbvisual.app.analysis.model import AnalysisSpec
 from dbvisual.app.formula import FormulaError, evaluate
+from dbvisual.app.indicators import Indicator
 from dbvisual.app.sheet_service import (
     ConflictError,
     SheetView,
@@ -28,11 +27,12 @@ from dbvisual.app.sheet_service import (
     main_values,
     resolve_engine,
 )
-from dbvisual.app.indicators import Indicator
-from dbvisual.app.validation import FieldRule, validate_field, SubmitRule as SubmitRule
+from dbvisual.app.validation import FieldRule, validate_field
+from dbvisual.app.validation import SubmitRule as SubmitRule
 from dbvisual.core.crud import delete_record, insert_record, update_record
 from dbvisual.core.queryspec import AvailableValues, QuerySpec
 from dbvisual.core.readonly import readonly_result
+from dbvisual.i18n import t as tr
 
 __all__ = [
     "AvailableValues",
@@ -99,6 +99,8 @@ class FormElement(BaseModel):
     analysis_id: str | None = None
     indicator: Indicator | None = None
     measure_id: str | None = None
+    link_field: str = ""
+    link_targets: dict[str, str] = Field(default_factory=dict)
     aggregation: Literal["sum", "avg", "count", "min", "max"] = "sum"
     filter_operator: Literal["eq", "ge", "le", "contains"] = "eq"
     filter_type: Literal["string", "date", "number", "choice"] = "string"

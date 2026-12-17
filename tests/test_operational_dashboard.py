@@ -1,0 +1,108 @@
+import sqlite3
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from dbvisual.app.dashboard import link_values, periods, select
+from dbvisual.app.form_service import FormElement
+from dbvisual.app.indicators import Indicator, measure
+from dbvisual.app.measures import Measure, bind, evaluate
+
+
+def test_contributions_and_ratios():
+    with sqlite3.connect(
+        Path("dbvisual/demo/assets/DBVisual_Demo.sqlite").resolve().as_uri()
+        + "?mode=ro",
+        uri=True,
+    ) as db:
+        db.row_factory = sqlite3.Row
+        rows = [dict(r) for r in db.execute("select * from sale")]
+    b = {}
+    for name, e in [
+        ("sales", "quantity * unit_price_eur"),
+        ("cost", "quantity * production_unit_cost_eur"),
+        ("margin", "sales - cost"),
+        ("rate", "100 * sum(margin) / sum(sales)"),
+    ]:
+        m = Measure(
+            name=name,
+            source="s",
+            level="group" if name == "rate" else "row",
+            expression=e,
+            operands=bind(e, rows[0], b),
+        )
+        b[m.id] = m
+    settings = Indicator(
+        previous=True, comparison="calendar", period="sale_date", by="product_id"
+    )
+    control = FormElement(
+        id="margin", kind="summary", field="quantity", indicator=settings
+    )
+
+    def calc(index, partial=False):
+        metric = list(b.values())[index]
+        return measure(
+            control,
+            rows,
+            catalog=b,
+            metric=metric,
+            evaluator=lambda records: evaluate(b, metric.id, records).value,
+            partial=partial,
+        )
+
+    r = calc(2)
+    assert (r.reference, r.value, r.delta) == (411, 370, -41)
+    assert {a["key"]: a["delta"] for a in r.contributions} == {
+        101: -246,
+        201: -195,
+        102: 400,
+    }
+    assert [a["key"] for a in r.contributions] == [102, 101, 201]
+    assert not calc(2, True).contributions
+    rate = calc(3)
+    assert rate.value == 37 and rate.points_delta == rate.delta
+    assert {p["key"]: p["current"] for p in rate.bases} == {
+        "margin": 370,
+        "sales": 1000,
+    }
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [("available", 4), ("calendar", None), ("year", 1), ("range", 4)],
+)
+def test_comparison_modes(mode, expected):
+    settings = Indicator(
+        previous=True,
+        period="date",
+        comparison=mode,
+        reference_from="2025-01",
+        reference_to="2025-01",
+    )
+    a, b, _, coverage = periods(
+        settings,
+        [
+            {"date": "2024-03", "n": 1},
+            {"date": "2025-01", "n": 4},
+            {"date": "2025-03", "n": 7},
+        ],
+    )
+    assert a[0]["n"] == 7
+    assert (b[0]["n"] if b else None) == expected
+    assert bool(coverage) == (expected is None)
+
+
+def test_link_typed_keys():
+    e = FormElement(
+        id="a", kind="chart", link_field="code", link_targets={"target": "id"}
+    )
+    r = SimpleNamespace(
+        element=e,
+        plot=SimpleNamespace(lineage=[{"indexes": [0]}]),
+        revision=SimpleNamespace(rows=[{"code": 1}]),
+        indexes=None,
+    )
+    assert select(
+        [{"id": "1"}, {"id": 1}, {"id": True}], {"a": link_values(r, 0)["target"]}
+    ) == [{"id": 1}]

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from decimal import Decimal
-import json
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -37,12 +37,21 @@ class Indicator(BaseModel):
     reference: Decimal | None = None
     period: str = ""
     previous: bool = False
+    comparison: Literal["legacy", "calendar", "available", "year", "range"] = "legacy"
+    reference_from: str = ""
+    reference_to: str = ""
+    by: str = ""
     negative: Literal["unavailable", "absolute", "signed"] = "unavailable"
 
     @model_validator(mode="after")
     def check_ranges(self):
         if self.lower >= self.upper or self.previous and not self.period:
             raise ValueError(tr("workspace.bounds"))
+        if self.previous and self.comparison == "range":
+            from dbvisual.app.dashboard import month_key
+            distance = month_key(self.reference_to) - month_key(self.reference_from)
+            if not 0 <= distance < 1200:
+                raise ValueError(tr("workspace.bounds"))
         prior = None
         for b in sorted(self.bands, key=lambda item: item.lower):
             if not self.lower <= b.lower < b.upper <= self.upper:
@@ -74,13 +83,19 @@ class Reading:
     points: list | None = None
     current: list | None = None
     baseline: list | None = None
+    contributions: list | None = None
+    bases: list | None = None
+    points_delta: Decimal | None = None
+    coverage: str = ""
 
 
-def measure(element, rows):
+def measure(element, rows, *, evaluator=None, catalog=None, metric=None, partial=False):
     settings = element.indicator
     field = element.field
 
     def compute(records):
+        if evaluator:
+            return evaluator(records)
         values = [r.get(field) for r in records]
         if element.aggregation == "count":
             return sum(v is not None for v in values)
@@ -90,7 +105,13 @@ def measure(element, rows):
     current, baseline = rows, []
     reference = settings.reference
     points = []
-    if settings.period:
+    coverage = ""
+    if settings.previous and settings.comparison != "legacy":
+        from dbvisual.app.dashboard import periods
+        current, baseline, series, coverage = periods(settings, rows)
+        points = [(k, compute(v)) for k, v in series]
+        reference = compute(baseline) if not coverage else None
+    elif settings.period:
         groups = {}
         for row in rows:
             if settings.period not in row:
@@ -108,7 +129,7 @@ def measure(element, rows):
         points = [(str(i + 1), compute([r])) for i, r in enumerate(rows)]
     value = compute(current)
     reading = Reading(
-        value, reference, points=points, current=current, baseline=baseline
+        value, reference, points=points, current=current, baseline=baseline, coverage=coverage
     )
     if value is None:
         reading.reason = "no_data"
@@ -118,6 +139,10 @@ def measure(element, rows):
         reading.reason = "no_reference"
         return reading
     reading.delta = exact_sum([value, Decimal(reference).copy_negate()])
+    if settings.previous:
+        from dbvisual.app.dashboard import explain
+        explain(reading, settings, compute, catalog=catalog, metric=metric, partial=partial,
+                additive=element.aggregation in {"sum","count"})
     if reference == 0:
         reading.reason = "zero"
     elif reference < 0 and settings.negative == "unavailable":
@@ -152,7 +177,9 @@ def export_snapshot(results, timestamp, stale=False):
                 delta=reading.delta,
                 percent=reading.percent,
                 reason=reading.reason,
-                trend=reading.points,
+                trend=reading.points, coverage=reading.coverage,
+                contributions=reading.contributions, underlying=reading.bases,
+                percentage_points=reading.points_delta,
                 status=reading.band.name if reading.band else None,
             )
         if r.plot:

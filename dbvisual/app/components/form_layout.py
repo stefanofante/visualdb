@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from dbvisual.i18n import t as tr
+import json
+from typing import get_args
 
 from nicegui import ui
-from dbvisual.app.components.common import data_tag
 
+from dbvisual.app.components.common import data_tag
 from dbvisual.app.components.editor_busy import editor_io
 from dbvisual.app.form_layout_service import (
     add_element,
@@ -15,15 +16,14 @@ from dbvisual.app.form_layout_service import (
     source_definition,
     synchronize_fields,
 )
-from dbvisual.app.form_service import layout_rows, InputType
+from dbvisual.app.form_service import InputType, layout_rows
 from dbvisual.app.layout_generation import (
     LayoutHistory,
     arrange,
     changes,
     generate_layout,
 )
-from typing import get_args
-import json
+from dbvisual.i18n import t as tr
 
 
 def control_name(control):
@@ -246,8 +246,8 @@ class FormDesigner:
         self.record()
 
     async def generate(self):
-        from dbvisual.app.sheet_service import resolve_saved_engine
         from dbvisual.app.rls import open_identity
+        from dbvisual.app.sheet_service import resolve_saved_engine
 
         try:
             connection = self.state.store.get_connection(self.draft.connection_id)
@@ -534,6 +534,8 @@ class FormDesigner:
             if property == "source_definition_id":
                 element.analysis_id = None
                 element.measure_id = None
+                element.link_targets = {}
+                element.link_field = ""
             self.record()
             if property in {"source_definition_id", "analysis_id", "filter_type"}:
                 self.render()
@@ -668,7 +670,7 @@ class FormDesigner:
                             ui.label(f"{formula.name} = {formula.expression}").classes(
                                 "text-xs font-mono"
                             )
-                    if element.kind == "summary":
+                    if element.kind in {"summary", "chart"}:
                         from dbvisual.app.components.indicator import indicator_dialog
                         from dbvisual.app.components.measures import catalog
                         selected = self.state.store.get_definition(element.source_definition_id) if element.source_definition_id else self.definition
@@ -681,6 +683,26 @@ class FormDesigner:
                                 ui.select(options, label=tr("m.title"), clearable=True, with_input=True,
                                           value=element.measure_id, on_change=lambda e: self.update("measure_id", e.value)).classes("w-full")
 
+                    if element.kind == "chart":
+                        with ui.expansion(tr("dash.link"), icon="filter_alt").classes("w-full"):
+                            ui.select(list(dict.fromkeys(fields)), value=element.link_field or None,
+                                      label=tr("dash.key"),clearable=True,on_change=lambda e:self.update("link_field",e.value or "")).classes("w-full")
+                            def target_change(e, target):
+                                links = dict(element.link_targets)
+                                if e.value:
+                                    links[target] = e.value
+                                else:
+                                    links.pop(target, None)
+                                self.update("link_targets",links)
+                            for other in self.draft.layout:
+                                if other.id == element.id or other.kind not in {"table","chart","summary"}:
+                                    continue
+                                _, dest = source_definition(self.draft, other, self.state)
+                                names = [c.alias or c.name for c in dest.spec.columns] if dest.spec else list(dest.output.fields) if dest.output else []
+                                ui.select(list(dict.fromkeys(names)),value=element.link_targets.get(other.id),
+                                          label=other.label or other.field or other.id,clearable=True,
+                                          on_change=lambda e, k=other.id:target_change(e,k)).classes("w-full")
+                    if element.kind == "summary":
                         ui.button(
                             tr("workspace.indicator"),
                             icon="speed",

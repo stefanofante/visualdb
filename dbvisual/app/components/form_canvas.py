@@ -2,18 +2,17 @@
 
 from __future__ import annotations
 
-from dbvisual.i18n import t as tr
-
+from datetime import datetime
 from decimal import Decimal
 
-from datetime import datetime
-from nicegui import ui, run
-from dbvisual.app.components.common import data_tag
+from nicegui import run, ui
 
+from dbvisual.app.components.common import data_tag
 from dbvisual.app.components.form_field import FormField
 from dbvisual.app.form_layout_service import effective_layout, load_result_blocks
 from dbvisual.app.form_service import FieldConfig
 from dbvisual.app.numeric import browser_value
+from dbvisual.i18n import t as tr
 
 CSS = """
 .dbv-form-canvas{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;width:100%;align-items:start}
@@ -92,6 +91,7 @@ class ResultForm:
         self.inputs, self.containers, self.results = {}, {}, []
         self.busy, self.pending = False, False
         self.closed = False
+        self.selections, self.selection_history = {}, []
         self.elements = sorted(effective_layout(model), key=lambda e: (e.row, e.column))
         ui.add_css(CSS)
         if slots is None:
@@ -131,6 +131,7 @@ class ResultForm:
                     self.inputs[element.id] = widget
                 elif element.kind in {"summary", "chart", "table"}:
                     self.containers[element.id] = ui.column().classes("w-full gap-2")
+        self.selection_panel = ui.row().classes("w-full items-center order-first")
         self.error = ui.label("").props('role="status"').classes("text-negative")
 
         self.cancel = None
@@ -219,6 +220,26 @@ class ResultForm:
                 "dashboard.json",
             )
 
+    async def select_point(self, result, index):
+        from dbvisual.app.dashboard import link_values
+        if self.busy or self.stale or not any(result is r for r in self.results):
+            return
+        selected = link_values(result, index)
+        if selected:
+            self.selection_history = [*self.selection_history[-19:], self.selections]
+            self.selections = {**self.selections, result.element.id: selected}
+            await self.changed()
+
+    async def clear_links(self):
+        self.selection_history.append(self.selections)
+        self.selections = {}
+        await self.changed()
+
+    async def undo_links(self):
+        if self.selection_history:
+            self.selections = self.selection_history.pop()
+            await self.changed()
+
     async def changed(self, _=None):
         if self.busy:
             self.pending = True
@@ -237,7 +258,7 @@ class ResultForm:
             if self.publication:
                 await self.publication.prime()
             results = await run.io_bound(
-                load_result_blocks, self.model, values, self.state, self.cancel
+                load_result_blocks, self.model, values, self.state, self.cancel, self.selections
             )
             if results is None or self.inactive():
                 return
@@ -286,6 +307,15 @@ class ResultForm:
     def render(self):
         from dbvisual.app.components.chart_details import show_data, show_point
 
+        self.selection_panel.clear()
+        with self.selection_panel:
+            for origin, mappings in self.selections.items():
+                for target, (field, values) in mappings.items():
+                    ui.chip(f"{origin} → {target} · {field} = {', '.join(map(str,values))}")
+            if self.selections:
+                ui.button(tr("dash.clear"),on_click=self.clear_links).props("outline no-caps data-testid=dashboard-clear")
+            if self.selection_history:
+                ui.button(tr("dash.undo"),on_click=self.undo_links).props("flat no-caps")
         for result in self.results:
             container = self.containers[result.element.id]
             container.clear()
@@ -338,11 +368,15 @@ class ResultForm:
                         from dbvisual.app.components.indicator import render_indicator
 
                         render_indicator(result, lambda r=result: self.show_rows(r))
+                        if result.reading.coverage:
+                            ui.label(tr("dash."+result.reading.coverage)).classes("text-warning")
+                        if result.reading.contributions or result.reading.bases:
+                            ui.button(tr("dash.title"),icon="difference",on_click=lambda r=result:self.explain(r)).props("outline no-caps data-testid=dashboard-explain")
                     ui.label(
                         tr(
                             "form_canvas.element_aggregation_element_field_len_result_rows_fd5dd9",
-                            element_aggregation=element.aggregation,
-                            element_field=element.field,
+                            element_aggregation=tr("m.title") if result.metric_name else element.aggregation,
+                            element_field=result.metric_name or element.field,
                             len_result_rows_result_excluded=len(
                                 result.reading.current
                                 if result.reading
@@ -393,7 +427,7 @@ class ResultForm:
                         element.id,
                     )
 
-                    def clicked(event, r=result):
+                    async def clicked(event, r=result):
                         data = (
                             event.args.get("data")
                             if isinstance(event.args, dict)
@@ -402,27 +436,42 @@ class ResultForm:
                         if isinstance(data, dict) and isinstance(
                             data.get("dbvPoint"), int
                         ):
+                            if r.element.link_field and r.element.link_targets:
+                                await self.select_point(r, data["dbvPoint"])
+                                return
                             show_point(
                                 r.plot,
-                                r.revision,
+                                getattr(r, "chart_data", r.revision),
                                 r.analysis,
                                 data["dbvPoint"],
                                 source=r.source_name,
                             )
 
-                    chart.on("click", clicked)
+                    chart.on("componentClick", clicked, ["data"])
                     for line in result.plot.context:
                         ui.label(line).classes("text-xs")
                     ui.button(
                         tr("analysis_view.show_chart_data_b2ee09"),
                         on_click=lambda r=result: show_data(
-                            r.plot, r.revision, r.analysis, source=r.source_name
+                            r.plot, getattr(r,"chart_data",r.revision), r.analysis, source=r.source_name
                         ),
                     ).props("flat size=sm")
                     ui.button(
                         tr("designer.source_rows"),
                         on_click=lambda r=result: self.show_rows(r),
                     ).props("flat size=sm")
+
+    def explain(self, result):
+        from dbvisual.app.components.chart_details import data_table
+        reading = result.reading
+        with ui.dialog() as dialog, ui.card().classes("w-[860px] max-w-full"):
+            ui.label(tr("dash.title")).classes("text-xl")
+            ui.label(f"{result.source_name} · {result.read_at} · {reading.reference} → {reading.value} · Δ {reading.delta}")
+            if reading.points_delta is not None:
+                ui.label(f"{tr('dash.points')} · {reading.points_delta}")
+            data_table(reading.contributions or reading.bases)
+            ui.button(tr("designer.source_rows"),on_click=lambda:self.show_rows(result)).props("outline")
+        dialog.open()
 
     def show_rows(self, result):
         from dbvisual.app.components.chart_details import data_table
@@ -458,8 +507,11 @@ class ResultForm:
                 ui.label(f"{name} = {expr}").classes("font-mono")
             if result.element.kind == "summary":
                 ui.label(
-                    f"{result.element.aggregation}({result.element.field}) · {result.value}"
+                    f"{result.metric_name} · {result.value}" if result.metric_name else f"{result.element.aggregation}({result.element.field}) · {result.value}"
                 )
+            if result.calculation:
+                with ui.expansion(tr("m.title")).classes("w-full"):
+                    data_table([{"key":k, "value":v, "status":s} for k,v,s in result.calculation.details])
             data_table(
                 result.reading.current if result.reading else result.rows,
                 columns=result.fields,
