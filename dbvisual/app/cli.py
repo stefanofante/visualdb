@@ -31,8 +31,6 @@ def main() -> None:
         from dbvisual.notebook.kernel import main as kernel_main
 
         raise SystemExit(kernel_main(sys.argv[2:]))
-    from dbvisual.app.main import run
-
     parser = argparse.ArgumentParser(
         prog="dbvisual", description="Local visual DB builder"
     )
@@ -59,7 +57,14 @@ def main() -> None:
             "data folder, print them, and exit without starting the app."
         ),
     )
+    parser.add_argument("--runtime", type=int, help="Run an installed application without Designer routes.")
     args = parser.parse_args()
+    if args.runtime is not None:
+        from dbvisual.app.runtime import launch
+
+        launch(args.runtime, args.port, (args.mode or get_startup_mode()) == "desktop")
+        return
+    from dbvisual.app.main import run
     if args.register_open_with:
         from dbvisual.app.file_associations import register_open_with
 

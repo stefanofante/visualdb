@@ -126,6 +126,7 @@ _NAV = """
   <a href="#notebook-results">Reuse a result</a>
   <a href="#masterdetail">Master-detail</a>
   <a href="#applications">Applications</a>
+  <a href="#pkg">Export application</a>
   <a href="#rc">Compare</a>
   <a href="#dash">Explain change</a>
   <a href="#wc">Create application from Excel</a>
@@ -829,6 +830,11 @@ webhooks and REST token after confirmation. The database tables remain intact.</
 <section id="rc">
 <h2>Compare</h2>
 <p>Choose the reference and the observed source. Select a unique key or compare row counts without a key. Relative tolerance is a fraction of the absolute reference value. Review the selected corrections and their direction before saving. Deletions require separate confirmation.</p>
+</section>
+
+<section id="pkg">
+<h2>Export application</h2>
+<p>Choose the first page and menu, then inspect the definitions before export. Install the package by binding each source to a local connection. Records remain in that database. Editing requires consent on installation. Launch the separate Runtime with --runtime and the installed application number.</p>
 </section>
 
 <section id="definition">

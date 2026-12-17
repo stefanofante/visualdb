@@ -2882,5 +2882,17 @@
   "rc.partial": "Partial",
   "rc.multiplicity": "Multiplicity",
   "rc.unresolved": "Unresolved",
-  "rc.snapshot": "Displayed snapshot"
+  "rc.snapshot": "Displayed snapshot",
+  "pkg.title": "Export application",
+  "pkg.install": "Install application",
+  "pkg.run": "Run application",
+  "pkg.help": "Choose the first page and menu, then inspect the definitions before export. Install the package by binding each source to a local connection. Records remain in that database. Editing requires consent on installation. Launch the separate Runtime with --runtime and the installed application number.",
+  "pkg.path": "Package path",
+  "pkg.start": "Start page",
+  "pkg.actions": "Allow record editing",
+  "pkg.review": "Review package",
+  "pkg.upgrade": "Upgrade installation",
+  "pkg.safe": "I checked definitions and notebook code for sensitive data",
+  "pkg.idle": "Notebook code stays inactive",
+  "pkg.error": "Check the archive, dependencies and local bindings."
 }

@@ -2882,5 +2882,17 @@
   "rc.partial": "Parcial",
   "rc.multiplicity": "Multiplicidad",
   "rc.unresolved": "Sin resolver",
-  "rc.snapshot": "Instantánea mostrada"
+  "rc.snapshot": "Instantánea mostrada",
+  "pkg.title": "Exportar aplicación",
+  "pkg.install": "Instalar aplicación",
+  "pkg.run": "Ejecutar aplicación",
+  "pkg.help": "Elija la página inicial y el menú y revise las definiciones. Al instalar, asigne cada origen a una conexión local. Los datos permanecen en la base. Autorice la edición si procede. Inicie el Runtime independiente con --runtime y el número de la aplicación instalada.",
+  "pkg.path": "Ruta del paquete",
+  "pkg.start": "Página de inicio",
+  "pkg.actions": "Permitir editar registros",
+  "pkg.review": "Revisar paquete",
+  "pkg.upgrade": "Actualizar instalación",
+  "pkg.safe": "He revisado las definiciones y el código de los cuadernos para detectar datos sensibles",
+  "pkg.idle": "El código de los cuadernos queda inactivo",
+  "pkg.error": "Revise el archivo, las dependencias y las conexiones locales."
 }

@@ -2882,5 +2882,17 @@
   "rc.partial": "Parziale",
   "rc.multiplicity": "Molteplicità",
   "rc.unresolved": "Irrisolto",
-  "rc.snapshot": "Istantanea visualizzata"
+  "rc.snapshot": "Istantanea visualizzata",
+  "pkg.title": "Esporta applicazione",
+  "pkg.install": "Installa applicazione",
+  "pkg.run": "Avvia applicazione",
+  "pkg.help": "Scegli pagina iniziale e menu, poi controlla le definizioni prima di esportarle. Durante l’installazione associa ogni fonte a una connessione locale. I dati restano nel database. Abilita la modifica solo se necessaria. Avvia il Runtime separato con --runtime e il numero dell’applicazione installata.",
+  "pkg.path": "Percorso pacchetto",
+  "pkg.start": "Pagina iniziale",
+  "pkg.actions": "Consenti modifica record",
+  "pkg.review": "Esamina pacchetto",
+  "pkg.upgrade": "Aggiorna installazione",
+  "pkg.safe": "Ho controllato che definizioni e codice dei notebook non contengano dati sensibili",
+  "pkg.idle": "Il codice dei notebook resta inattivo",
+  "pkg.error": "Verifica archivio, dipendenze e connessioni locali."
 }

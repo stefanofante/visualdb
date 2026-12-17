@@ -2882,5 +2882,17 @@
   "rc.partial": "Partiel",
   "rc.multiplicity": "Multiplicité",
   "rc.unresolved": "Non résolu",
-  "rc.snapshot": "Instantané affiché"
+  "rc.snapshot": "Instantané affiché",
+  "pkg.title": "Exporter l’application",
+  "pkg.install": "Installer l’application",
+  "pkg.run": "Exécuter l’application",
+  "pkg.help": "Choisissez la page initiale et le menu, puis vérifiez les définitions. À l’installation, associez chaque source à une connexion locale. Les données restent dans cette base. Autorisez les modifications si nécessaire. Lancez le Runtime séparé avec --runtime et le numéro de l’application installée.",
+  "pkg.path": "Chemin du paquet",
+  "pkg.start": "Page de démarrage",
+  "pkg.actions": "Autoriser les modifications",
+  "pkg.review": "Vérifier le paquet",
+  "pkg.upgrade": "Mettre à jour l’installation",
+  "pkg.safe": "J’ai vérifié que les définitions et le code des notebooks ne contiennent pas de données sensibles",
+  "pkg.idle": "Le code des notebooks reste inactif",
+  "pkg.error": "Vérifiez l’archive, les dépendances et les connexions locales."
 }

@@ -2882,5 +2882,17 @@
   "rc.partial": "Unvollständig",
   "rc.multiplicity": "Häufigkeit",
   "rc.unresolved": "Ungeklärt",
-  "rc.snapshot": "Angezeigte Momentaufnahme"
+  "rc.snapshot": "Angezeigte Momentaufnahme",
+  "pkg.title": "Anwendung exportieren",
+  "pkg.install": "Anwendung installieren",
+  "pkg.run": "Anwendung starten",
+  "pkg.help": "Wählen Sie Startseite und Menü und prüfen Sie die Definitionen. Ordnen Sie bei der Installation jeder Quelle eine lokale Verbindung zu. Die Daten bleiben in der Datenbank. Erlauben Sie Änderungen nur bei Bedarf. Starten Sie die separate Laufzeit mit --runtime und der Anwendungsnummer.",
+  "pkg.path": "Paketpfad",
+  "pkg.start": "Startseite",
+  "pkg.actions": "Datensätze bearbeiten",
+  "pkg.review": "Paket prüfen",
+  "pkg.upgrade": "Installation aktualisieren",
+  "pkg.safe": "Ich habe Definitionen und Notebook-Code auf vertrauliche Daten geprüft",
+  "pkg.idle": "Notebook-Code bleibt inaktiv",
+  "pkg.error": "Archiv, Abhängigkeiten und lokale Verbindungen prüfen."
 }

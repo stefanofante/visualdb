@@ -8,8 +8,6 @@ renamed and removed, and where a definition's JSON can be edited.
 
 from __future__ import annotations
 
-from dbvisual.i18n import t as tr
-
 from typing import Any
 
 from nicegui import ui
@@ -25,6 +23,7 @@ from dbvisual.app.components.definition_json import edit_definition_json
 from dbvisual.app.definitions import KIND_LABELS, KIND_ROUTES, delete_application
 from dbvisual.app.shell import frame, navigate
 from dbvisual.app.state import get_state
+from dbvisual.i18n import t as tr
 
 _KIND_ICONS = {
     "sheet": "grid_on",
@@ -44,6 +43,8 @@ def applications_page(db: int = 0, app_id: int = 0) -> None:
         ui.label(
             tr("applications.an_application_groups_related_sheets_forms_reports_3f40ef")
         ).classes("text-sm text-gray-600")
+        from dbvisual.app.components.packages import actions, install_button
+        install_button(state, lambda: refresh())
         container = ui.column().classes("w-full gap-3")
 
         def refresh() -> None:
@@ -99,6 +100,7 @@ def applications_page(db: int = 0, app_id: int = 0) -> None:
                 from dbvisual.app.components.measures import applications_button
                 with ui.row().classes("w-full items-center gap-2"):
                     applications_button(state, app["id"])
+                    actions(state, app)
                 if not definitions:
                     ui.label(tr("applications.no_definitions_c7dc02")).classes(
                         "text-sm text-gray-500"

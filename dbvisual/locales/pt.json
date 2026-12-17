@@ -2882,5 +2882,17 @@
   "rc.partial": "Parcial",
   "rc.multiplicity": "Multiplicidade",
   "rc.unresolved": "Por resolver",
-  "rc.snapshot": "Instantâneo apresentado"
+  "rc.snapshot": "Instantâneo apresentado",
+  "pkg.title": "Exportar aplicação",
+  "pkg.install": "Instalar aplicação",
+  "pkg.run": "Executar aplicação",
+  "pkg.help": "Escolha a página inicial e o menu e reveja as definições. Ao instalar, associe cada fonte a uma ligação local. Os dados permanecem na base. Autorize a edição se necessário. Inicie o Runtime separado com --runtime e o número da aplicação instalada.",
+  "pkg.path": "Caminho do pacote",
+  "pkg.start": "Página inicial",
+  "pkg.actions": "Permitir editar registos",
+  "pkg.review": "Rever pacote",
+  "pkg.upgrade": "Atualizar instalação",
+  "pkg.safe": "Verifiquei se as definições e o código dos cadernos contêm dados sensíveis",
+  "pkg.idle": "O código dos cadernos permanece inativo",
+  "pkg.error": "Verifique o arquivo, as dependências e as ligações locais."
 }
