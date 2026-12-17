@@ -158,7 +158,7 @@ class App:
         self._process = subprocess.Popen(
             [sys.executable, "-c", _LAUNCHER, str(self.data_dir), str(port)],
             cwd=REPO,
-            env=dict(os.environ, BROWSER="echo"),  # do not open the user's browser
+            env=dict(os.environ, DBVISUAL_NO_BROWSER="1"),  # do not open the user's browser
             stdout=subprocess.DEVNULL,
             stderr=self._stderr_stream,
             text=True,
@@ -222,7 +222,7 @@ class App:
                 self.url.rsplit(":", 1)[1],
             ],
             cwd=REPO,
-            env=dict(os.environ, BROWSER="echo"),
+            env=dict(os.environ, DBVISUAL_NO_BROWSER="1"),
             stdout=subprocess.DEVNULL,
             stderr=self._stderr_stream,
             text=True,

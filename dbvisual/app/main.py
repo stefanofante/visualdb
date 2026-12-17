@@ -8,6 +8,7 @@ either desktop (native window) or web (127.0.0.1) mode.
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 from ipaddress import ip_address
 from pathlib import Path
@@ -123,4 +124,9 @@ def run(
     if mode == "desktop":
         ui.run(native=True, host=host, port=port, **common)
     else:
-        ui.run(host=host, port=port if port is not None else 8080, show=True, **common)
+        ui.run(
+            host=host,
+            port=port if port is not None else 8080,
+            show=os.environ.get("DBVISUAL_NO_BROWSER") != "1",
+            **common,
+        )

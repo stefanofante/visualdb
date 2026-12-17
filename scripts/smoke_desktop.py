@@ -145,7 +145,7 @@ def main() -> None:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    env = dict(os.environ, BROWSER="echo")
+    env = dict(os.environ, DBVISUAL_NO_BROWSER="1")
     with subprocess.Popen(
         [str(executable), "--mode", "web", "--port", str(port)], env=env
     ) as child:

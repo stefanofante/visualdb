@@ -63,3 +63,15 @@ def test_missing_pywebview_warns_and_launches_web(launched, monkeypatch, capsys)
     assert not launched.call_args.kwargs.get("native", False)
     assert launched.call_args.kwargs["port"] == 8080
     assert "pywebview" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("mode", ["web", "desktop"])
+def test_unattended_launch_never_opens_a_personal_browser(launched, monkeypatch, mode):
+    # A missing desktop dependency can also select web mode.
+    monkeypatch.setattr(importlib.util, "find_spec", lambda _: None)
+    monkeypatch.setenv("DBVISUAL_NO_BROWSER", "1")
+    main.run(mode=mode)
+    assert launched.call_args.kwargs["show"] is False
+    monkeypatch.delenv("DBVISUAL_NO_BROWSER")
+    main.run(mode=mode)
+    assert launched.call_args.kwargs["show"] is True
