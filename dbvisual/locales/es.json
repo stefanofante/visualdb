@@ -2896,7 +2896,7 @@
   "pkg.idle": "El código de los cuadernos queda inactivo",
   "pkg.error": "Revise el archivo, las dependencias y las conexiones locales.",
   "auto.title": "Automatización local",
-  "auto.help": "Con DBVisual abierto, una regla puede comprobar un archivo, actualizar una medida y crear un CSV. Pruebe la regla antes de activarla. Los archivos existentes se conservan. Revise las escrituras interrumpidas. Para los cambios en registros, elige el editor que guarda los datos y la fuente que se leerá después. El horario diario omite las horas inexistentes y usa la primera de las repetidas.",
+  "auto.help": "Con DBVisual abierto, una regla puede comprobar un archivo, actualizar una medida y crear un CSV. Pruebe la regla antes de activarla. Los archivos existentes se conservan. Revise las escrituras interrumpidas. Para los cambios en registros, elige el editor que guarda los datos y la fuente que se leerá después. El horario diario omite las horas inexistentes y usa la primera de las repetidas. Tras una interrupción, pause la regla, revise los registros y el archivo y cierre la ejecución. Repita la prueba antes de reactivarla. El archivo revisado queda excluido incluso cuando sale del historial.",
   "auto.when": "Cuándo",
   "auto.if": "Si",
   "auto.then": "Entonces",
@@ -2946,5 +2946,8 @@
   "ap.unverified": "Comprobación no disponible. Use una única unión SQLite sin filtros, con clave primaria y hasta 5000 filas por tabla.",
   "ap.check_join": "Comprobar coincidencias en local",
   "ap.consult": "Preparar una pregunta para el asistente",
-  "ap.question": "Una fila de origen tiene varias coincidencias. ¿Cómo afecta a las sumas? ¿Cómo compruebo y corrijo la unión?"
+  "ap.question": "Una fila de origen tiene varias coincidencias. ¿Cómo afecta a las sumas? ¿Cómo compruebo y corrijo la unión?",
+  "auto.interrupted": "La última ejecución se interrumpió. Pause la regla y revise la base y el archivo de salida antes de continuar.",
+  "auto.checked": "He revisado los cambios guardados y el archivo de salida.",
+  "auto.retire": "Cerrar sin repetir la ejecución"
 }

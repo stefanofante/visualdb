@@ -2896,7 +2896,7 @@
   "pkg.idle": "Il codice dei notebook resta inattivo",
   "pkg.error": "Verifica archivio, dipendenze e connessioni locali.",
   "auto.title": "Automazioni locali",
-  "auto.help": "Con DBVisual aperto, una regola può controllare un file aggiornato, ricalcolare una misura e salvare un nuovo CSV. Prova la regola prima di attivarla. Il CSV esistente resta intatto. Verifica le scritture interrotte prima di creare una nuova regola. Per le modifiche ai record scegli dove li salvi e quale origine leggere dopo il salvataggio. Al cambio d’ora, la pianificazione salta l’orario inesistente e considera la prima occorrenza di quello ripetuto.",
+  "auto.help": "Con DBVisual aperto, una regola può controllare un file aggiornato, ricalcolare una misura e salvare un nuovo CSV. Prova la regola prima di attivarla. Il CSV esistente resta intatto. Verifica le scritture interrotte prima di creare una nuova regola. Per le modifiche ai record scegli dove li salvi e quale origine leggere dopo il salvataggio. Al cambio d’ora, la pianificazione salta l’orario inesistente e considera la prima occorrenza di quello ripetuto. Dopo un’interruzione sospendi la regola, verifica i dati e il file e chiudi l’esecuzione. Ripeti la prova prima di riattivare la regola. Il file verificato resta escluso anche quando esce dalla cronologia.",
   "auto.when": "Quando",
   "auto.if": "Se",
   "auto.then": "Allora",
@@ -2946,5 +2946,8 @@
   "ap.unverified": "Verifica non disponibile. Serve una sola relazione SQLite senza filtri, con chiave primaria e fino a 5.000 righe per tabella.",
   "ap.check_join": "Verifica le corrispondenze in locale",
   "ap.consult": "Prepara una domanda per l’assistente",
-  "ap.question": "Una riga di origine ha più corrispondenze. Come influisce sulle somme? Come posso verificare e correggere la relazione?"
+  "ap.question": "Una riga di origine ha più corrispondenze. Come influisce sulle somme? Come posso verificare e correggere la relazione?",
+  "auto.interrupted": "L’ultima esecuzione si è interrotta. Sospendi la regola e controlla il database e il file di destinazione prima di continuare.",
+  "auto.checked": "Ho controllato le modifiche salvate e il file di destinazione.",
+  "auto.retire": "Chiudi senza ripetere l’esecuzione"
 }

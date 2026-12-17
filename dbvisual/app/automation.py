@@ -229,22 +229,87 @@ def history(store, aid):
     return objects.items(store, aid, "task_runs")
 
 
+UNCERTAIN = {"started", "writing", "committed"}
+
+
+def _lock(store, aid, task_id):
+    from filelock import FileLock
+
+    root = Path(store.engine.url.database).resolve()
+    name = objects.digest([root.name, aid, task_id])
+    return FileLock(root.with_name(f".task-{name}.lock"), timeout=0)
+
+
+def acknowledge(store, aid, task, entry):
+    """Retire an interrupted delivery after local review, without replaying it."""
+    with _lock(store, aid, task.id), store.engine.begin() as conn:
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        stored = objects.items(store, aid, "task", conn=conn).get(task.id)
+        record = objects.items(store, aid, "task_runs", conn=conn).get(entry["id"])
+        if (
+            not stored
+            or stored["enabled"]
+            or stored["revision"] != task.revision
+            or not record
+            or record["task"] != task.id
+            or record["phase"] not in UNCERTAIN
+            or record["revision"] != entry["revision"]
+        ):
+            raise ValueError("revision")
+        return objects.replace(
+            conn,
+            aid,
+            "task_runs",
+            {
+                **record,
+                "interrupted": record["phase"],
+                "phase": "reviewed",
+                "reviewed_at": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+
+
+def _receipt(aid, entry):
+    # Compact delivery identity, without source names, paths, timestamps or rows.
+    return objects.digest(["delivery", aid, entry["task"], entry["delivery"]])[:32]
+
+
 def checkpoint(store, aid, entry, phase, **summary):
     with store.engine.begin() as conn:
         conn.exec_driver_sql("BEGIN IMMEDIATE")
         records = objects.items(store, aid, "task_runs", conn=conn)
         if not entry.get("revision"):
+            import sqlalchemy as sa
+
+            from dbvisual.meta.models import application_objects as table
+
+            receipt = sa.select(table.c.id).where(
+                table.c.kind == "delivery",
+                table.c.app_id == aid,
+                table.c.id == _receipt(aid, entry),
+            )
+            if conn.scalar(receipt):
+                raise ValueError("duplicate")
             for r in records.values():
                 if r["task"] == entry["task"] and (
-                    r["phase"] in ("started", "writing", "committed")
+                    r["phase"] in UNCERTAIN
                     or r["delivery"] == entry["delivery"]
-                    and r["phase"] == "done"
+                    and r["phase"] in ("done", "reviewed")
                 ):
                     raise ValueError("duplicate")
             for r in sorted(
-                (x for x in records.values() if x["phase"] in ("failed", "done")),
+                (
+                    x
+                    for x in records.values()
+                    if x["phase"] in ("failed", "done", "reviewed")
+                ),
                 key=lambda x: x["time"],
             )[:-99]:
+                if r["phase"] in ("done", "reviewed") and len(r["delivery"]) in (
+                    10,
+                    64,
+                ):
+                    objects.replace(conn, aid, "delivery", {"id": _receipt(aid, r)})
                 objects.replace(conn, aid, "task_runs", r, remove=True)
         return objects.replace(
             conn,
@@ -278,12 +343,36 @@ def emit_csv(rows, fields, path):
 
 
 def run_task(state, aid, task, *, dry=True, token=None, event="", after_commit=None):
+    from contextlib import nullcontext
+
+    from filelock import Timeout
+
+    try:
+        with nullcontext() if dry else _lock(state.store, aid, task.id):
+            return _execute(
+                state,
+                aid,
+                task,
+                dry=dry,
+                token=token,
+                event=event,
+                after_commit=after_commit,
+            )
+    except Timeout as exc:
+        raise ValueError("overlap") from exc
+
+
+def _execute(state, aid, task, *, dry, token, event, after_commit):
     from dbvisual.app.notebook_runtime import open_saved_source
 
     store = state.store
     token = token or CancelToken()
     token.check()
+    if not dry and (not task.enabled or tasks(store, aid).get(task.id) != task):
+        raise ValueError("paused")
     stamp, source, engine, book, record, comparison = evidence(state, aid, task)
+    if not dry and stamp != task.approval:
+        raise ValueError("approval")
     delivery = event or uuid4().hex
     preview = {"approval": stamp, "rows": 0, "export": task.export}
     if record:
@@ -319,8 +408,6 @@ def run_task(state, aid, task, *, dry=True, token=None, event="", after_commit=N
         ):
             raise ValueError("validation")
         preview["rows"] = sum(p.inserted + p.updates for p in plan.loads)
-    if task.export and Path(task.export).exists():
-        raise FileExistsError("destination")
     entry = None
     if not dry:
         checked(state, aid, task, token)
@@ -328,6 +415,8 @@ def run_task(state, aid, task, *, dry=True, token=None, event="", after_commit=N
             store, aid, {"task": task.id, "delivery": delivery}, "started"
         )
     try:
+        if task.export and Path(task.export).exists():
+            raise FileExistsError("destination")
         if record and not dry:
             checked(state, aid, task, token)
             if path_stamp(Path(record["path"])) != signature:
@@ -475,7 +564,7 @@ class Runner:
                 except FileNotFoundError:
                     continue
                 except ValueError as exc:
-                    if str(exc) == "incomplete":
+                    if str(exc) in ("incomplete", "overlap"):
                         continue
                     if str(exc) == "duplicate":
                         self.last[task.id] = event

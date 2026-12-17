@@ -2896,7 +2896,7 @@
   "pkg.idle": "Notebook-Code bleibt inaktiv",
   "pkg.error": "Archiv, Abhängigkeiten und lokale Verbindungen prüfen.",
   "auto.title": "Lokale Automatisierung",
-  "auto.help": "Bei geöffnetem DBVisual kann eine Regel Dateien prüfen, Kennzahlen aktualisieren und eine neue CSV-Datei erstellen. Testen Sie die Regel vor der Aktivierung. Vorhandene Dateien bleiben erhalten. Prüfen Sie unterbrochene Schreibvorgänge. Wählen Sie bei Änderungen den speichernden Editor und die anschließend zu lesende Quelle. Bei der Zeitumstellung entfällt ein fehlender Zeitpunkt. Bei doppelten Zeiten gilt das erste Vorkommen.",
+  "auto.help": "Bei geöffnetem DBVisual kann eine Regel Dateien prüfen, Kennzahlen aktualisieren und eine neue CSV-Datei erstellen. Testen Sie die Regel vor der Aktivierung. Vorhandene Dateien bleiben erhalten. Prüfen Sie unterbrochene Schreibvorgänge. Wählen Sie bei Änderungen den speichernden Editor und die anschließend zu lesende Quelle. Bei der Zeitumstellung entfällt ein fehlender Zeitpunkt. Bei doppelten Zeiten gilt das erste Vorkommen. Pausieren Sie die Regel nach einem Abbruch. Prüfen Sie Daten und Datei, schließen Sie den Lauf ab und testen Sie die Regel vor der erneuten Aktivierung. Eine geprüfte Datei bleibt auch nach dem Löschen des Verlaufseintrags ausgeschlossen.",
   "auto.when": "Wann",
   "auto.if": "Wenn",
   "auto.then": "Dann",
@@ -2946,5 +2946,8 @@
   "ap.unverified": "Prüfung nicht verfügbar. Verwenden Sie einen einzelnen ungefilterten SQLite-Join mit Primärschlüssel und bis zu 5.000 Zeilen je Tabelle.",
   "ap.check_join": "Treffer lokal prüfen",
   "ap.consult": "Frage für den Assistenten vorbereiten",
-  "ap.question": "Eine Quellzeile hat mehrere Treffer. Wie wirkt sich das auf Summen aus? Wie kann ich den Join prüfen und korrigieren?"
+  "ap.question": "Eine Quellzeile hat mehrere Treffer. Wie wirkt sich das auf Summen aus? Wie kann ich den Join prüfen und korrigieren?",
+  "auto.interrupted": "Der letzte Lauf wurde unterbrochen. Pausieren Sie die Regel und prüfen Sie die Datenbank und die Ausgabedatei.",
+  "auto.checked": "Ich habe die gespeicherten Änderungen und die Ausgabedatei geprüft.",
+  "auto.retire": "Ohne Wiederholung abschließen"
 }

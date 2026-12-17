@@ -2896,7 +2896,7 @@
   "pkg.idle": "O código dos cadernos permanece inativo",
   "pkg.error": "Verifique o arquivo, as dependências e as ligações locais.",
   "auto.title": "Automação local",
-  "auto.help": "Com o DBVisual aberto, uma regra pode verificar um ficheiro, atualizar uma medida e criar um CSV. Teste a regra antes de a ativar. Os ficheiros existentes são preservados. Verifique as escritas interrompidas. Para alterações de registos, escolha o editor que guarda os dados e a fonte a ler em seguida. Na mudança de hora, o agendamento ignora as horas inexistentes e usa a primeira das repetidas.",
+  "auto.help": "Com o DBVisual aberto, uma regra pode verificar um ficheiro, atualizar uma medida e criar um CSV. Teste a regra antes de a ativar. Os ficheiros existentes são preservados. Verifique as escritas interrompidas. Para alterações de registos, escolha o editor que guarda os dados e a fonte a ler em seguida. Na mudança de hora, o agendamento ignora as horas inexistentes e usa a primeira das repetidas. Após uma interrupção, suspenda a regra, verifique os registos e o ficheiro e feche a execução. Repita o teste antes de reativar a regra. O ficheiro verificado continua excluído quando sai do histórico.",
   "auto.when": "Quando",
   "auto.if": "Se",
   "auto.then": "Então",
@@ -2946,5 +2946,8 @@
   "ap.unverified": "Verificação indisponível. Use uma única junção SQLite sem filtros com chave primária e até 5000 linhas por tabela.",
   "ap.check_join": "Verificar correspondências localmente",
   "ap.consult": "Preparar uma pergunta para o assistente",
-  "ap.question": "Uma linha de origem tem várias correspondências. Como afeta as somas? Como posso verificar e corrigir a junção?"
+  "ap.question": "Uma linha de origem tem várias correspondências. Como afeta as somas? Como posso verificar e corrigir a junção?",
+  "auto.interrupted": "A última execução foi interrompida. Suspenda a regra e verifique a base e o ficheiro de saída antes de continuar.",
+  "auto.checked": "Verifiquei as alterações guardadas e o ficheiro de saída.",
+  "auto.retire": "Fechar sem repetir a execução"
 }

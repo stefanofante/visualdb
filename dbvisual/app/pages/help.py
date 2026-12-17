@@ -841,7 +841,7 @@ webhooks and REST token after confirmation. The database tables remain intact.</
 
 <section id="auto">
 <h2>Local automation</h2>
-<p>While DBVisual is running, a rule can check an updated file, refresh a measure and save a new CSV. Test the rule before enabling it. An existing export is never overwritten. Check interrupted writes before starting a new rule. For a record change, choose the editor that saves it and the source to read afterwards. Daily schedules skip a missing local time and use the first occurrence of a repeated time.</p>
+<p>While DBVisual is running, a rule can check an updated file, refresh a measure and save a new CSV. Test the rule before enabling it. An existing export is never overwritten. Check interrupted writes before starting a new rule. For a record change, choose the editor that saves it and the source to read afterwards. Daily schedules skip a missing local time and use the first occurrence of a repeated time. After an interruption, pause the rule, check the records and file, then close the run. Test again before enabling the rule. A reviewed file stays excluded even after the history rotates.</p>
 </section>
 
 <section id="ap">

@@ -2896,7 +2896,7 @@
   "pkg.idle": "Notebook code stays inactive",
   "pkg.error": "Check the archive, dependencies and local bindings.",
   "auto.title": "Local automation",
-  "auto.help": "While DBVisual is running, a rule can check an updated file, refresh a measure and save a new CSV. Test the rule before enabling it. An existing export is never overwritten. Check interrupted writes before starting a new rule. For a record change, choose the editor that saves it and the source to read afterwards. Daily schedules skip a missing local time and use the first occurrence of a repeated time.",
+  "auto.help": "While DBVisual is running, a rule can check an updated file, refresh a measure and save a new CSV. Test the rule before enabling it. An existing export is never overwritten. Check interrupted writes before starting a new rule. For a record change, choose the editor that saves it and the source to read afterwards. Daily schedules skip a missing local time and use the first occurrence of a repeated time. After an interruption, pause the rule, check the records and file, then close the run. Test again before enabling the rule. A reviewed file stays excluded even after the history rotates.",
   "auto.when": "When",
   "auto.if": "If",
   "auto.then": "Then",
@@ -2946,5 +2946,8 @@
   "ap.unverified": "Check unavailable. Use one unfiltered SQLite join with a primary key and up to 5,000 rows per table.",
   "ap.check_join": "Check matching rows locally",
   "ap.consult": "Prepare a question for the assistant",
-  "ap.question": "A source row matches several rows. How can this affect sums? How can I check and correct the join?"
+  "ap.question": "A source row matches several rows. How can this affect sums? How can I check and correct the join?",
+  "auto.interrupted": "The last run stopped. Pause the rule and check the database and output file before continuing.",
+  "auto.checked": "I checked the saved changes and the output file.",
+  "auto.retire": "Close without repeating this run"
 }

@@ -318,6 +318,37 @@ def editor(state, aid):
                     for v in service.history(store, aid).values()
                     if v["task"] == task.id
                 ]
+                for entry in records:
+                    if entry["phase"] not in service.UNCERTAIN:
+                        continue
+                    with (
+                        ui.column()
+                        .classes("w-full border rounded p-3")
+                        .props("data-testid=auto-interrupted")
+                    ):
+                        ui.label(t("auto.interrupted")).classes("text-warning")
+                        ui.label(
+                            f"{entry['time']} · {entry['phase']} · {entry['delivery'][:12]}"
+                        )
+                        if not task.enabled:
+                            inspected = ui.checkbox(t("auto.checked"))
+
+                            def retire(record, rule):
+                                try:
+                                    service.acknowledge(store, aid, rule, record)
+                                except Exception:
+                                    ui.notify(t("auto.review"), type="negative")
+                                    return
+                                display(rule)
+
+                            ui.button(
+                                t("auto.retire"),
+                                on_click=lambda record=entry, rule=task: retire(
+                                    record, rule
+                                ),
+                            ).props(
+                                "outline no-caps data-testid=auto-retire"
+                            ).bind_enabled_from(inspected, "value")
                 if records:
                     ui.table(
                         rows=[

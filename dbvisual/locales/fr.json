@@ -2896,7 +2896,7 @@
   "pkg.idle": "Le code des notebooks reste inactif",
   "pkg.error": "Vérifiez l’archive, les dépendances et les connexions locales.",
   "auto.title": "Automatisation locale",
-  "auto.help": "Lorsque DBVisual est ouvert, une règle peut vérifier un fichier, recalculer une mesure et créer un CSV. Testez la règle avant de l’activer. Un fichier existant est conservé. Vérifiez toute écriture interrompue avant de créer une autre règle. Pour les modifications, choisissez l’éditeur qui enregistre les données et la source à lire ensuite. Au changement d’heure, la tâche ignore une heure inexistante et retient la première occurrence d’une heure répétée.",
+  "auto.help": "Lorsque DBVisual est ouvert, une règle peut vérifier un fichier, recalculer une mesure et créer un CSV. Testez la règle avant de l’activer. Un fichier existant est conservé. Vérifiez toute écriture interrompue avant de créer une autre règle. Pour les modifications, choisissez l’éditeur qui enregistre les données et la source à lire ensuite. Au changement d’heure, la tâche ignore une heure inexistante et retient la première occurrence d’une heure répétée. Après une interruption, suspendez la règle, vérifiez les données et le fichier, puis clôturez l’exécution. Testez à nouveau avant de réactiver la règle. Un fichier vérifié reste exclu même après sa sortie de l’historique.",
   "auto.when": "Quand",
   "auto.if": "Si",
   "auto.then": "Alors",
@@ -2946,5 +2946,8 @@
   "ap.unverified": "Vérification indisponible. Utilisez une seule jointure SQLite sans filtre avec une clé primaire et au plus 5 000 lignes par table.",
   "ap.check_join": "Vérifier les correspondances en local",
   "ap.consult": "Préparer une question pour l’assistant",
-  "ap.question": "Une ligne source a plusieurs correspondances. Quel est l’effet sur les sommes ? Comment vérifier et corriger la jointure ?"
+  "ap.question": "Une ligne source a plusieurs correspondances. Quel est l’effet sur les sommes ? Comment vérifier et corriger la jointure ?",
+  "auto.interrupted": "L’exécution s’est interrompue. Suspendez la règle et vérifiez la base et le fichier de sortie avant de continuer.",
+  "auto.checked": "J’ai vérifié les modifications enregistrées et le fichier de sortie.",
+  "auto.retire": "Clore sans relancer"
 }

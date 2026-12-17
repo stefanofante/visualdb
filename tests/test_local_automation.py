@@ -106,6 +106,17 @@ def test_local_delivery_restart(tmp_path, ext):
     assert "1,35" in Path(task.export).read_text(encoding="utf-8-sig")
     with sqlite3.connect(db) as con:
         assert con.execute("select * from ledger").fetchall() == [(1, 35)]
+    # The same notification after a restart must be recognized even when
+    # the output still exists. Do not pause or replace the reviewed file.
+    original = Path(task.export).read_bytes()
+    with pytest.raises(ValueError, match="duplicate"):
+        a.run_task(state, aid, task, dry=False)
+    assert Path(task.export).read_bytes() == original
+    second_runner = a.Runner(state)
+    second_runner.poll()
+    second_runner.poll()
+    assert a.tasks(store, aid)[task.id].enabled
+    assert Path(task.export).read_bytes() == original
     Path(task.export).unlink()
     with pytest.raises(ValueError, match="duplicate"):
         a.run_task(state, aid, task, dry=False)
@@ -130,6 +141,33 @@ def test_local_delivery_restart(tmp_path, ext):
     assert not Path(task.export).exists()
     with sqlite3.connect(db) as con:
         assert con.execute("select amount from ledger").fetchone() == (42,)
+    interrupted = next(
+        v for v in a.history(store, aid).values() if v["phase"] == "committed"
+    )
+    with pytest.raises(ValueError, match="revision"):
+        a.acknowledge(store, aid, task, interrupted)
+    paused = a.save(state, aid, task)
+    reviewed = a.acknowledge(store, aid, paused, interrupted)
+    assert reviewed["phase"] == "reviewed" and not Path(task.export).exists()
+    with pytest.raises(ValueError, match="revision"):
+        a.acknowledge(store, aid, paused, interrupted)
+    task = a.save(
+        state,
+        aid,
+        paused,
+        enable=True,
+        approval=a.run_task(state, aid, paused)["approval"],
+    )
+    with pytest.raises(ValueError, match="duplicate"):
+        a.run_task(state, aid, task, dry=False)
+    with a._lock(store, aid, task.id), pytest.raises(ValueError, match="overlap"):
+        a.run_task(state, aid, task, dry=False)
+    tab["B2"] = 43
+    deliver()
+    os.utime(path, (time.time() - 10,) * 2)
+    assert int(a.run_task(state, aid, task, dry=False)["value"]) == 43
+    with sqlite3.connect(db) as con:
+        assert con.execute("select amount from ledger").fetchone() == (43,)
     from dbvisual.app.sheet_service import SheetSpec
     from dbvisual.core.events import CrudEvent
 
@@ -163,6 +201,24 @@ def test_local_delivery_restart(tmp_path, ext):
     with pytest.raises(ValueError, match="paused"):
         a.run_task(state, aid, paused, dry=False)
     engine.dispose()
+    store.engine.dispose()
+
+
+def test_rotating_history_cannot_replay_an_old_delivery(tmp_path):
+    store = MetadataStore(tmp_path / "profile.db")
+    aid = store.get_or_create_application("Lab")
+
+    def delivery(i):
+        return dict(task="scheduled", delivery=objects.digest(i))
+
+    for i in range(102):
+        run = a.checkpoint(store, aid, delivery(i), "started")
+        a.checkpoint(store, aid, run, "done")
+    assert len(a.history(store, aid)) == 100
+    store.engine.dispose()
+    store = MetadataStore(tmp_path / "profile.db")
+    with pytest.raises(ValueError, match="duplicate"):
+        a.checkpoint(store, aid, delivery(0), "started")
     store.engine.dispose()
 
 
