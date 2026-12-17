@@ -92,6 +92,7 @@ class ResultForm:
         self.busy, self.pending = False, False
         self.closed = False
         self.selections, self.selection_history = {}, []
+        self._displayed_selections = None
         self.elements = sorted(effective_layout(model), key=lambda e: (e.row, e.column))
         ui.add_css(CSS)
         if slots is None:
@@ -306,18 +307,29 @@ class ResultForm:
             self.pending = False
             await self.refresh()
 
-    def render(self):
-        from dbvisual.app.components.chart_details import show_data, show_point
-
+    def render_selections(self):
+        # Selection actions replace the dictionary. A timer refresh keeps
+        # the same dictionary and must leave the focused control mounted.
+        if self._displayed_selections is self.selections:
+            return
         self.selection_panel.clear()
         with self.selection_panel:
             for origin, mappings in self.selections.items():
                 for target, (field, values) in mappings.items():
-                    ui.chip(f"{origin} → {target} · {field} = {', '.join(map(str,values))}")
+                    labels = ", ".join(map(str, values))
+                    ui.chip(f"{origin} → {target} · {field} = {labels}")
             if self.selections:
-                ui.button(tr("dash.clear"),on_click=self.clear_links).props("outline no-caps data-testid=dashboard-clear")
+                ui.button(tr("dash.clear"), on_click=self.clear_links).props(
+                    "outline no-caps data-testid=dashboard-clear"
+                )
             if self.selection_history:
-                ui.button(tr("dash.undo"),on_click=self.undo_links).props("flat no-caps")
+                ui.button(tr("dash.undo"), on_click=self.undo_links).props("flat no-caps")
+        self._displayed_selections = self.selections
+
+    def render(self):
+        from dbvisual.app.components.chart_details import show_data, show_point
+
+        self.render_selections()
         for result in self.results:
             container = self.containers[result.element.id]
             container.clear()

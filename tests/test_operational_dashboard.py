@@ -196,6 +196,29 @@ def test_chart_filter_during_refresh_discards_superseded_read(monkeypatch):
     asyncio.run(scenario())
 
 
+def test_refresh_preserves_focused_selection_controls(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from dbvisual.app.components import form_canvas
+
+    controls = MagicMock()
+    monkeypatch.setattr(form_canvas, "ui", controls)
+    form = form_canvas.ResultForm.__new__(form_canvas.ResultForm)
+    form._displayed_selections = None
+    form.selection_panel = MagicMock()
+    form.selections = {"area": {"detail": ("code", [1])}}
+    form.selection_history = [{}]
+    form.render_selections()
+    form.render_selections()
+    form.selection_panel.clear.assert_called_once()
+    assert controls.button.call_count == 2
+    # True and 1 compare equal in Python but represent different typed keys.
+    form.selections = {"area": {"detail": ("code", [True])}}
+    form.render_selections()
+    assert form.selection_panel.clear.call_count == 2
+    assert controls.button.call_count == 4
+
+
 def test_link_typed_keys():
     e = FormElement(
         id="a", kind="chart", link_field="code", link_targets={"target": "id"}
