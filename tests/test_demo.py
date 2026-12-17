@@ -1167,3 +1167,24 @@ async def test_demo_registers_only_its_shared_workbooks_before_opening_a_model(
     workspace.register_workbook(11, "Mass", route)
     assert workspace.describe(route) == (11, "Mass")
     assert 10 not in workspace.workbooks
+
+
+@pytest.mark.anyio
+async def test_workbook_connects_before_preparing_the_demo(user, user_data, monkeypatch):
+    from nicegui import ui
+    from dbvisual.app.pages import demo_workbooks
+
+    app_main.bootstrap(user_data / "meta.db", use_keyring=False, data_dir=user_data)
+    connected = []
+    worker = demo_workbooks.run.io_bound
+
+    async def observe(fn, *args, **kwargs):
+        if fn is demo_workbooks.open_workbook:
+            connected.append(ui.context.client.has_socket_connection)
+            raise OSError("Workbook storage unavailable")
+        return await worker(fn, *args, **kwargs)
+
+    monkeypatch.setattr(demo_workbooks.run, "io_bound", observe)
+    await user.open("/demo/workbooks/facciata")
+    await user.should_see("Workbook storage unavailable", retries=30)
+    assert connected == [True]

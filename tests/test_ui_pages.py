@@ -137,6 +137,7 @@ _PAGE_MODULES = [
         "analysis",
         "applications",
         "connections",
+        "demo_workbooks",
         "forms",
         "help",
         "master_detail",

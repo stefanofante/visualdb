@@ -57,14 +57,18 @@ async def show_workbook(book, section="", *, form=None):
         ui.link("ACUSTICA", "/demo/acustica")
         ui.label(book.source).classes("font-semibold")
     spinner = ui.spinner()
+    # Send the page before preparing a personal copy or waiting for the setup lock.
+    await ui.context.client.connected()
     try:
         entry = await run.io_bound(open_workbook, book.key, state, profile)
     except Exception as exc:
-        ui.label(str(exc)).classes("text-negative")
+        if not heading.is_deleted:
+            ui.label(str(exc)).classes("text-negative")
         return
     finally:
-        spinner.delete()
-    if entry is None:
+        if not spinner.is_deleted:
+            spinner.delete()
+    if entry is None or heading.is_deleted:
         return
     _, ids, engine, metadata = entry
     groups = groups_for(book, GROUPS)
