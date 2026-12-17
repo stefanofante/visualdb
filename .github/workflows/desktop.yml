@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   desktop:
-    if: github.ref == 'refs/heads/release' || (github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch' && inputs.candidate_version != '')
+    if: github.ref == 'refs/heads/release' || (github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch')
     strategy:
       fail-fast: false
       matrix:

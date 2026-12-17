@@ -44,16 +44,16 @@ Upgrades retain the per-user folder shown in **Settings**.
 
 Run the helper with Python 3.11 or later. It checks the byte count and SHA-256
 of each file, including cached downloads, against the GitHub release metadata.
-With this checkout the first command downloads all four packages to
+The first command downloads all four published packages to
 `installers/v1.2.5.0/`. The other commands select a subset.
 
 ```sh
-python scripts/download_installers.py
-python scripts/download_installers.py --edition standard
-python scripts/download_installers.py --edition acustica --platform macos
+python scripts/download_installers.py --tag v1.2.5.0
+python scripts/download_installers.py --tag v1.2.5.0 --edition standard
+python scripts/download_installers.py --tag v1.2.5.0 --edition acustica --platform macos
 ```
 
-Use `--tag v1.2.5.0` to select this release explicitly.
+Omit `--tag` to request the version in `pyproject.toml` once it has been published.
 [Package details](docs/packaging.md) cover filenames and `--print-name`.
 
 SQLite and DuckDB work locally. SQL Server requires an installed ODBC driver.
@@ -225,7 +225,7 @@ store are ordinary files in the per-user data directory.
 
 ### Working from the development branch
 
-The following tools are available when running the source on **master**.
+The following tools are available in the **1.2.6.0** source on **master**.
 The desktop downloads above contain version 1.2.5.0.
 
 - **Import Excel** opens XLS, XLSX and XLSM workbooks locally. Check each range,

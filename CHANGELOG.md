@@ -1,5 +1,102 @@
 # Changelog
 
+## [1.2.6.0] – 2026-12-17
+
+### Excel import
+
+- Import ranges from several worksheets in an XLS, XLSX or XLSM file. Review
+  headings, types, keys, rejected cells and proposed relationships before
+  creating a table, appending rows or updating existing records.
+- Save the mapping for the next import. DBVisual checks the original headings
+  even after a column has been renamed. For a composite key it checks that
+  the complete combination of values exists in the parent table.
+- Keep text identifiers such as `00123` distinct from numbers. Inspect blanks,
+  errors and missing formula results separately. Date conversions use the
+  workbook's 1900 or 1904 calendar.
+
+### Workbook conversion
+
+- Turn an approved mapping into editable sheets, forms, reports and charts.
+  Choose the inputs and results to include. Review changes to generated
+  objects before updating an existing application.
+- Follow a calculation from a worksheet to its inputs or to the sheets that
+  use its results. Hidden sheets and names local to a sheet take part in
+  recalculation. Long chains work in either tab order. Circular references
+  leave independent results available.
+- Compare recalculated cells with reference values and review the proposed
+  changes before writing results to the database. A change to a mapped input
+  or output invalidates the preview.
+
+### Measures, dashboards and interactive analysis
+
+- Define a measure once and reuse it in saved analyses, forms and notebooks.
+  Inspect the source rows and the filters behind a result. Group percentages
+  use the totals of the numerator and denominator. A zero denominator leaves
+  the percentage blank.
+- Count non-null text and numeric entries consistently. Repeated source keys
+  in different chart categories can no longer inflate a measured total.
+- Use linked selections and filters to explore a chart and open its records.
+  **Explain change** shows contributions to a period difference. Incomplete
+  periods no longer produce a percentage for the full period.
+- Scheduled refreshes keep the selected point and the focus of the filter
+  being edited. A late response cannot replace a more recent detail selection.
+
+### Database comparison and reconciliation
+
+- Match two sources by a single or composite key. Inspect schema and row
+  differences, duplicate keys and missing rows. Set absolute or relative
+  tolerances and specify how observed values convert to reference units.
+- Preview selected corrections in the destination unit. A reverse conversion
+  must be exact. Deletions require separate confirmation. Incomplete selections
+  cannot authorize a deletion.
+- DBVisual rechecks reviewed values before committing a correction or a keyed
+  import. A conflicting edit or a trigger that changes an expected value can
+  roll back the batch. DuckDB primary keys are recognized during conversion.
+
+### Application Designer and Runtime
+
+- Export an application with a menu, source requirements and optional sample
+  data. Review the package, map its sources to local connections and check
+  the schema before installation. Upgrades preserve the local database.
+- Start an installed application in Runtime with the permitted actions and
+  fields. An edit is rejected if the form has changed since it was opened.
+  Loading detail records no longer blocks the interface.
+
+### Local automation
+
+- Test a rule before enabling it. Run approved imports, comparisons, checks
+  and exports on a schedule, when a file arrives or after an eligible edit.
+  Rules run while DBVisual is open. Imported rules start disabled.
+- Review interrupted runs before retrying. An occupied rule can pick up a
+  committed change without rerunning the other rules. Revoked approval stops
+  the write. A failed CSV export leaves the destination intact.
+
+### Assistant and Python notebooks
+
+- Ask the assistant to draft an application from selected fields, revise the
+  grouping and review each proposed object before saving. Local checks flag
+  repeated join matches and distinguish formulas bound to different fields.
+- Follow dependencies between measures and published notebook tables. Compare
+  saved outputs and refresh linked results after an input changes. Completing
+  a notebook review closes the dialog and prevents a second submission.
+
+### Desktop editions
+
+- ACUSTICA shows its version in the catalogue. An interrupted or concurrent
+  first launch preserves existing workbook databases. Startup errors use the
+  selected language.
+- Windows setup files and installed applications carry the product and file
+  version. The macOS bundles for Standard and ACUSTICA now report the correct
+  version and build in Finder.
+
+### Known limits
+
+- DBVisual recalculates supported Excel expressions. It flags unsupported
+  formulas and dependent results. VBA projects and Excel 4.0 macro sheets
+  stay in the original file and are never run or converted.
+- Compare one pair of sources at a time. A bounded preview may contain only
+  part of a large table.
+
 ## [1.2.5.0] – 2026-12-15
 
 ### Databases and workspace

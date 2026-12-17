@@ -18,13 +18,12 @@ For Linux, [run Standard from source](../README.md#install-from-source-venv) in 
 
 ## Download and verify
 
-Run `python scripts/download_installers.py` with Python 3.11 or later.
+For the published packages above, run
+`python scripts/download_installers.py --tag v1.2.5.0` with Python 3.11 or later.
 With no options it uses the version in `pyproject.toml`, downloads both platforms
 and all published editions, and writes to `installers/<tag>/`. Use `--edition
 standard` or `--edition acustica` and optionally `--platform windows` or
-`--platform macos` to narrow the selection. Use `--tag v1.2.5.0` to select this release explicitly.
-
-By default the script downloads both editions for both platforms.
+`--platform macos` to narrow the selection.
 The script stops if a requested package is absent. It verifies size and SHA-256
 before replacing an existing file. To inspect a build name offline,
 `python scripts/download_installers.py --print-name windows` still prints one
@@ -48,8 +47,9 @@ Use **About** in DBVisual to identify the application version.
 ## Building a candidate
 
 To build a candidate without publishing, run **Actions → Desktop candidates**
-on `master` and enter a newer four-part version under `candidate_version`.
-The override applies only to the disposable runner checkout. The Standard
+on `master`. Leave `candidate_version` empty to build the version in
+`pyproject.toml`. To preview a later version, enter a newer four-part number.
+That override applies only to the disposable runner checkout. The Standard
 build tests the unmodified source first. The freezer checks installed package
 metadata against `pyproject.toml` before bundling either edition.
 
