@@ -126,6 +126,7 @@ _NAV = """
   <a href="#notebook-results">Reuse a result</a>
   <a href="#masterdetail">Master-detail</a>
   <a href="#applications">Applications</a>
+  <a href="#wc">Create application from Excel</a>
   <a href="#x">Import Excel</a>
   <a href="#measures">Measures</a>
   <a href="#definition">Definition reference</a>
@@ -811,6 +812,11 @@ webhooks and REST token after confirmation. The database tables remain intact.</
 <section id="x">
 <h2>Import Excel</h2>
 <p>Choose Import Excel on Home or in Database. Check the worksheet, header row, data range and converted types. Select a key only after checking all rows. Review the SQL and row counts before confirming. Reopen a saved mapping to update by key.</p>
+</section>
+
+<section id="wc">
+<h2>Create application from Excel</h2>
+<p>Choose a key for each range. After import, open the workbook map to compare the database with an independent Excel calculation. Enter a JSON object with cell addresses for each case. Saved values are historical. Reopen the saved import to recalculate after editing a record.</p>
 </section>
 
 <section id="definition">

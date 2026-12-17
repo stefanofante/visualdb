@@ -1,0 +1,71 @@
+import io
+
+import pytest
+import sqlalchemy as sa
+from openpyxl import Workbook
+
+from dbvisual.app import workbook_conversion as wc
+from dbvisual.app.excel_import import Mapping, apply, review
+from dbvisual.core.excel import inspect_bytes
+from dbvisual.meta import objects
+from dbvisual.meta.store import MetadataStore
+
+
+def test_conversion(tmp_path):
+    store = MetadataStore(tmp_path / "data.sqlite")
+    store.create_all()
+    path = tmp_path / "new.sqlite"
+    engine = sa.create_engine("sqlite:///" + str(path))
+    with engine.connect():
+        pass
+    cid = store.create_connection(name="supplier", dialect="sqlite", database=str(path))
+    aid = store.get_or_create_application("Lab")
+    w = Workbook()
+    tab = w.active
+    tab.title = "Purchases"
+    tab.append(["batch", "qty", "price"])
+    tab.append([1, 4, 12])
+    tab.append([2, 0, 9])
+    w.create_sheet("Overview")["B2"] = "=Purchases!B2*Purchases!C2"
+    blob = io.BytesIO()
+    w.save(blob)
+    book = inspect_bytes(blob.getvalue(), ".xlsx")
+    load = review(
+        engine,
+        book,
+        [Mapping(sheet="Purchases", table="Input", region="A1:C3", key=["batch"])],
+    )
+    apply(engine, book, load)
+    record = {
+        "cid": cid,
+        "state": "complete",
+        "target": load.target,
+        "sha256": book.sha256,
+        "maps": [p.mapping.model_dump(mode="json") for p in load.loads],
+        "rows": [p.numbers for p in load.loads],
+    }
+    with store.engine.begin() as conn:
+        record = objects.replace(conn, aid, "import", record)
+    plan = wc.review(store, aid, engine, book, record)
+    assert plan.calculation.get("Overview!B2") == 48
+    result = wc.save(store, aid, plan)
+    assert len(result["definitions"]) == 4
+    assert len(result["measures"]) == 2
+    assert result["links"]["Purchases!C2"][:2] == ["Input", "price"]
+    with pytest.raises(ValueError):
+        wc.save(store, aid, plan)
+    key = result["definitions"]["Input · Form"]["id"]
+    store.update_definition(key, name="Manual")
+    with engine.begin() as conn:
+        conn.exec_driver_sql('UPDATE "Input" SET qty=6 WHERE batch=1')
+    now = wc.review(store, aid, engine, book, record)
+    assert now.conflicts["Input · Form"] == "local"
+    assert now.calculation.get("Overview!B2") == 72
+    assert now.calculation.revision != result["input_revision"]
+    with pytest.raises(ValueError):
+        wc.save(store, aid, now, approved=["Input · Form"])
+    assert wc.save(store, aid, now)["revision"] == 2
+    assert store.get_definition(key)["name"] == "Manual"
+    assert len(store.list_definitions(aid)) == 4
+    store.engine.dispose()
+    engine.dispose()

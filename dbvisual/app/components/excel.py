@@ -400,6 +400,11 @@ def dialog(cid, refresh):
                     show()
                     saved_plan = current.get("saved")
                     if saved_plan:
+                        from dbvisual.app.components.workbook import (
+                            button as workbook_button,
+                        )
+
+                        workbook_button(saved_plan, book)
                         for item in saved_plan["maps"]:
                             mapping = Mapping.model_validate(item)
                             if (
@@ -462,15 +467,21 @@ def dialog(cid, refresh):
                     if not any(
                         p.issues and p.mapping.errors == "stop" for p in plan.loads
                     ):
+                        create_objects = ui.checkbox(t("wc.title")).props(
+                            "data-testid=excel-convert"
+                        )
+                        ui.label(t("wc.hint")).classes("text-sm")
                         confirm = ui.button(
                             t("x.apply"),
                             icon="check",
-                            on_click=lambda: commit(ticket, engine, plan, confirm),
+                            on_click=lambda: commit(
+                                ticket, engine, plan, confirm, create_objects.value
+                            ),
                         ).props("no-caps data-testid=excel-confirm")
             except Exception as e:
                 fail(e)
 
-        async def commit(ticket, engine, plan, confirm):
+        async def commit(ticket, engine, plan, confirm, convert):
             confirm.disable()
             try:
                 c = connection()
@@ -540,7 +551,12 @@ def dialog(cid, refresh):
                     ui.label(f"{t('x.count')} · {done}/{total}").props(
                         "data-testid=excel-done"
                     )
+                    from dbvisual.app.components import workbook
+
+                    workbook.button(record, current["book"])
                 refresh()
+                if convert:
+                    await workbook.dialog(record, current["book"])
             except Exception as e:
                 fail(e)
 
