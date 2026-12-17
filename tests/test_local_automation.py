@@ -254,3 +254,24 @@ def test_missed():
     assert not a.schedule(rule, now)[0]
     rule.catch_up = True
     assert a.schedule(rule, now)[0] == "2026-01-01"
+
+
+def test_interrupted_export_never_publishes_partial_data_or_replaces_a_competitor(tmp_path):
+    target = tmp_path / "quantities.csv"
+
+    def interrupt():
+        yield {"n": 123}
+        assert not target.exists()
+        raise RuntimeError("interrupted")
+
+    with pytest.raises(RuntimeError, match="interrupted"):
+        a.emit_csv(interrupt(), ["n"], target)
+    assert not list(tmp_path.iterdir())
+    token = CancelToken()
+    with pytest.raises(Cancelled):
+        a.emit_csv([{"n": 123}], ["n"], target, token=token, before_publish=token.cancel)
+    assert not list(tmp_path.iterdir())
+    with pytest.raises(FileExistsError):
+        a.emit_csv([{"n": 123}], ["n"], target,
+                   before_publish=lambda: target.write_bytes(b"other"))
+    assert target.read_bytes() == b"other" and list(tmp_path.iterdir()) == [target]

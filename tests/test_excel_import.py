@@ -377,3 +377,26 @@ def test_xls_macro_sheet_detection_distinguishes_charts_and_text():
 
     records = boundsheet(0, "VBA") + boundsheet(2, "Chart") + boundsheet(1, "Commands")
     assert list(_xls_sheet_warnings(records + bytes.fromhex("0a000000"), 0, 80)) == ["XLM · Commands"]
+
+
+def test_approval_revoked_during_import_rolls_back(tmp_path):
+    book = makefile()
+    engine = sa.create_engine("sqlite:///" + str(tmp_path / "approval.db"),
+                              pool_size=1, max_overflow=0, pool_timeout=0.1)
+    mapping = Mapping(sheet="Lots", region="A2:D5", table="parts", key=["key"])
+
+    def revoke():
+        raise PermissionError("paused")
+
+    try:
+        apply(engine, book, review(engine, book, [mapping]))
+        mapping.mode = "update"
+        with engine.begin() as conn:
+            conn.exec_driver_sql("UPDATE parts SET value=9 WHERE code='00123'")
+        plan = review(engine, book, [mapping])
+        with pytest.raises(PermissionError, match="paused"):
+            apply(engine, book, plan, before_commit=revoke)
+        with engine.connect() as conn:
+            assert conn.exec_driver_sql("SELECT value FROM parts WHERE code='00123'").scalar() == 9
+    finally:
+        engine.dispose()

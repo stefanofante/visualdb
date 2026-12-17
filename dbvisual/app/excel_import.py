@@ -450,7 +450,7 @@ def _inspect(conn, load, cancel):
         raise ValueError(m.table)
     from dbvisual.core.introspect import reflect_table, resolve_table
 
-    meta = reflect_table(conn.engine, m.table)
+    meta = reflect_table(conn, m.table)
     table = resolve_table(meta, m.table)
     if table.info.get("read_only"):
         raise ValueError(m.table)
@@ -544,7 +544,7 @@ def review(engine, book, mappings, cancel=None):
     return Review(book.sha256, destination(engine), loads, objects.digest(stamps))
 
 
-def apply(engine, book, plan, *, cancel=None, progress=None, batch_size=250):
+def apply(engine, book, plan, *, cancel=None, progress=None, batch_size=250, before_commit=None):
     if batch_size < 1:
         raise ValueError("batch")
     if book.sha256 != plan.sha256 or destination(engine) != plan.target:
@@ -593,6 +593,10 @@ def apply(engine, book, plan, *, cancel=None, progress=None, batch_size=250):
                         progress(completed)
                     if cancel:
                         cancel.check()
+            if before_commit is not None:
+                before_commit()
+            if cancel:
+                cancel.check()
     except Exception as exc:
         if engine.dialect.name in ("mysql", "mariadb", "oracle"):
             residue = []

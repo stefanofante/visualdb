@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import csv
-import io
+import os
+import tempfile
 import queue
 import threading
 import time
@@ -324,9 +325,9 @@ def checkpoint(store, aid, entry, phase, **summary):
         )
 
 
-def emit_csv(rows, fields, path):
-    content = io.StringIO()
-    writer = csv.writer(content)
+def emit_csv(rows, fields, path, *, token=None, before_publish=None):
+    """Expose the completed file once, without ever replacing a competing export."""
+    target = Path(path)
 
     def clean(x):
         return (
@@ -335,11 +336,32 @@ def emit_csv(rows, fields, path):
             else x
         )
 
-    writer.writerow([clean(k) for k in fields])
-    for row in rows:
-        writer.writerow([clean(row.get(k)) for k in fields])
-    with Path(path).open("x", encoding="utf-8-sig", newline="") as out:
-        out.write(content.getvalue())
+    out = tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8-sig", newline="", dir=target.parent,
+        prefix=".dbvisual-", suffix=".tmp", delete=False,
+    )
+    staging = Path(out.name)
+    try:
+        with out:
+            writer = csv.writer(out)
+            writer.writerow([clean(k) for k in fields])
+            for i, row in enumerate(rows):
+                if token and i % 250 == 0:
+                    token.check()
+                writer.writerow([clean(row.get(k)) for k in fields])
+            out.flush()
+            os.fsync(out.fileno())
+        if before_publish:
+            before_publish()
+        if token:
+            token.check()
+        if os.name == "nt":
+            # Windows rename fails when another publisher already won.
+            os.rename(staging, target)
+        else:
+            os.link(staging, target)
+    finally:
+        staging.unlink(missing_ok=True)
 
 
 def run_task(state, aid, task, *, dry=True, token=None, event="", after_commit=None):
@@ -423,7 +445,14 @@ def _execute(state, aid, task, *, dry, token, event, after_commit):
                 raise ValueError("incomplete")
             entry = checkpoint(store, aid, entry, "writing")
             try:
-                count = excel_import.apply(engine, workbook, plan, cancel=token)
+                def confirm_import():
+                    checked(state, aid, task, token)
+                    if path_stamp(Path(record["path"])) != signature:
+                        raise ValueError("incomplete")
+
+                count = excel_import.apply(
+                    engine, workbook, plan, cancel=token, before_commit=confirm_import
+                )
             except Exception:
                 entry = checkpoint(store, aid, entry, "failed")
                 raise
@@ -475,7 +504,10 @@ def _execute(state, aid, task, *, dry, token, event, after_commit):
         if not dry:
             checked(state, aid, task, token)
             if task.export:
-                emit_csv(data.rows, data.fields, task.export)
+                emit_csv(
+                    data.rows, data.fields, task.export, token=token,
+                    before_publish=lambda: checked(state, aid, task, token),
+                )
             checkpoint(
                 store,
                 aid,
