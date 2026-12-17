@@ -113,6 +113,8 @@ def read_package(path):
 
 def validate(p):
     screen(p)
+    if p["icon"] not in {"apps", "inventory_2", "science", "analytics"}:
+        raise ValueError("icon")
     if (
         not re.fullmatch("[0-9a-f]{32}", p["id"])
         or not p["name"].strip()
@@ -129,6 +131,7 @@ def validate(p):
     if (
         not p["menu"]
         or not set(p["menu"]) <= entries.keys()
+        or len(p["menu"]) != len(set(p["menu"]))
         or p["start"] not in p["menu"]
     ):
         raise ValueError("menu")
@@ -136,6 +139,8 @@ def validate(p):
     ms.validate(measures)
     for d in entries.values():
         model = parse_specification(d["kind"], d["body"])
+        if not isinstance(d.get("schema"), dict) or not d["schema"]:
+            raise ValueError("schema")
         if model.connection_id not in p["connections"]:
             raise ValueError("binding")
         if (
@@ -176,6 +181,11 @@ def validate(p):
             and task.metric not in measures
         ):
             raise ValueError("task")
+    for m in measures.values():
+        if m.source not in {d["source"] for d in entries.values() if d.get("source")}:
+            raise ValueError("source")
+        if any(b.kind not in {"measure", "field"} for b in m.operands.values()):
+            raise ValueError("dependency")
     if any(b["definition_id"] not in entries for b in p["notebooks"]):
         raise ValueError("notebook")
 
@@ -184,6 +194,65 @@ def queries(model):
     if hasattr(model, "master_spec"):
         return [model.master_spec, *[q.spec for q in model.details]]
     return [model.spec]
+
+
+def schema_for(model, meta):
+    """Describe only the inputs a definition actually uses, without data or URLs."""
+    from dbvisual.core.introspect import resolve_table
+
+    selected = {}
+    for spec in queries(model):
+        if spec is None:
+            raise ValueError("source")
+        selected.setdefault(spec.main_table, set())
+        for col in [*spec.columns, *(f.column for f in spec.filters)]:
+            selected.setdefault(col.table, set()).add(col.name)
+        for link in spec.related:
+            selected[spec.main_table].add(link.local_col)
+            selected.setdefault(link.table, set()).add(link.remote_col)
+        for field in [
+            *spec.params,
+            *getattr(model, "fields", []),
+            *getattr(model, "params", []),
+        ]:
+            a = field.available
+            if a.query:
+                raise ValueError("query")
+            if a.source == "table" and a.table:
+                selected.setdefault(a.table, set()).update(
+                    k for k in (a.value_col, a.label_col) if k
+                )
+    schema = {}
+    for name, fields in selected.items():
+        table = resolve_table(meta, name)
+        columns = {}
+        for field in sorted(fields):
+            if field not in table.c:
+                raise ValueError(f"{name}.{field}")
+            c = table.c[field]
+            try:
+                family = c.type.python_type.__name__
+            except (NotImplementedError, AttributeError):
+                family = str(c.type).partition("(")[0].upper()
+            columns[field] = [
+                family,
+                bool(c.nullable),
+                getattr(c.type, "scale", None),
+                getattr(c.type, "length", None),
+                getattr(c.type, "precision", None),
+            ]
+        schema[name] = {
+            "primary": [c.name for c in table.primary_key],
+            "columns": columns,
+            "read_only": bool(table.info.get("read_only")),
+        }
+    return schema
+
+
+def verify_schema(store, aid, key, model, meta):
+    config = next(iter(objects.items(store, aid, "runtime").values()), None)
+    if not config or config.get("schemas", {}).get(str(key)) != schema_for(model, meta):
+        raise PermissionError("schema")
 
 
 def package(
@@ -200,6 +269,7 @@ def package(
 ):
     from dbvisual.app.components.measures import source_id
     from dbvisual.app.notebook_store import load_notebook
+    from dbvisual.app.sheet_service import resolve_saved_engine
 
     store = state.store
     configs = objects.items(store, app_id, "distribution")
@@ -223,16 +293,30 @@ def package(
         "notebooks": [],
     }
     sources = set()
+    connections = {}
     for d in store.list_definitions(app_id):
-        body = parse_specification(d["kind"], d["queryspec_json"]).model_dump(
-            mode="json"
-        )
+        model = parse_specification(d["kind"], d["queryspec_json"])
+        body = model.model_dump(mode="json")
+        if model.connection_id not in connections:
+            connection = store.get_connection(model.connection_id)
+            if not connection:
+                raise ValueError("connection")
+            connections[model.connection_id] = resolve_saved_engine(
+                connection, state.secrets, refresh=True
+            )[1]
+        schema = schema_for(model, connections[model.connection_id])
         if d["kind"] != "master_detail":
             sources.add(source_id(store, d))
         if body["connection_id"] not in payload["connections"]:
             payload["connections"].append(body["connection_id"])
         payload["definitions"].append(
-            {"id": d["id"], "name": d["name"], "kind": d["kind"], "body": body}
+            {
+                "id": d["id"],
+                "name": d["name"],
+                "kind": d["kind"],
+                "body": body,
+                "schema": schema,
+            }
         )
         for v in store.list_views(d["id"]):
             if v["scope"] == "shared":
@@ -274,7 +358,6 @@ def package(
 
 def bind_package(state, p, bindings, old=None):
     from dbvisual.app.sheet_service import resolve_saved_engine
-    from dbvisual.core.introspect import resolve_table
 
     validate(p)
     store = state.store
@@ -303,12 +386,8 @@ def bind_package(state, p, bindings, old=None):
         if cid not in connections:
             connections[cid] = resolve_saved_engine(c, state.secrets, refresh=True)[1]
         md = connections[cid]
-        for spec in queries(model):
-            resolve_table(md, spec.main_table)
-            for column in spec.columns:
-                table = resolve_table(md, column.table)
-                if column.name not in table.c:
-                    raise ValueError(column.name)
+        if schema_for(model, md) != d["schema"]:
+            raise ValueError("schema · " + d["name"])
         if d["source"]:
             sources[d["source"]] = objects.digest(
                 [
@@ -350,6 +429,8 @@ def bind_package(state, p, bindings, old=None):
         for b in m.operands.values():
             if b.kind == "measure":
                 b.target = mids[b.target]
+                if b.revision:
+                    b.revision = str(old.get("versions", {}).get(b.target, 0) + 1)
             elif b.kind != "field":
                 raise ValueError("dependency")
         metrics.append(m)
@@ -374,6 +455,7 @@ def install(
         "objects": remap,
         "metrics": mids,
         "resources": stamps,
+        "schemas": {str(remap[str(d["id"])]): d["schema"] for d in p["definitions"]},
         "menu": [remap[str(k)] for k in p["menu"]],
         "start": remap[str(p["start"])],
         "language": p["language"],

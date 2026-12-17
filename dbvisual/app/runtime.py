@@ -10,7 +10,7 @@ from dbvisual.app.form_service import (
     save_record,
     validate_record,
 )
-from dbvisual.app.packages import authorize
+from dbvisual.app.packages import authorize, verify_schema
 from dbvisual.app.report_service import ReportSpec, load_report
 from dbvisual.app.rls import identity_changed, open_identity
 from dbvisual.app.sheet_service import build_view, column_types, resolve_saved_engine
@@ -22,7 +22,10 @@ from dbvisual.meta import objects
 def read(state, aid, key):
     row, model, c = authorize(state.store, aid, key, "view")
     who, params = open_identity(c, getattr(model, "rls", False))
-    engine, meta = resolve_saved_engine(c, state.secrets, session_settings=params)
+    engine, meta = resolve_saved_engine(
+        c, state.secrets, session_settings=params, refresh=True
+    )
+    verify_schema(state.store, aid, key, model, meta)
     report = (
         model
         if row["kind"] == "report"
@@ -42,7 +45,10 @@ def update(state, aid, key, binding, original, changes):
     if old != c or identity_changed(c, model.rls, who):
         raise PermissionError("identity")
     _, params = open_identity(c, model.rls)
-    engine, meta = resolve_saved_engine(c, state.secrets, session_settings=params)
+    engine, meta = resolve_saved_engine(
+        c, state.secrets, session_settings=params, refresh=True
+    )
+    verify_schema(state.store, aid, key, model, meta)
     table = resolve_table(meta, model.spec.main_table)
     view = build_view(model.spec, meta)
     rules = evaluate_form_rules(model.form_rules, original)
@@ -92,6 +98,17 @@ async def render(state, aid):
         try:
             row, model, c = authorize(state.store, aid, key, "view")
             if row["kind"] == "form" and model.mode == "results":
+
+                def preflight():
+                    _, params = open_identity(c, model.rls)
+                    _, meta = resolve_saved_engine(
+                        c, state.secrets, session_settings=params, refresh=True
+                    )
+                    verify_schema(state.store, aid, key, model, meta)
+
+                await run.io_bound(preflight)
+                if revision != token:
+                    return
                 with area:
                     active = ResultForm(model, state)
                     await active.refresh()
@@ -219,6 +236,12 @@ def launch(aid, port=None, desktop=False):
 
     @ui.page("/")
     async def start():
+        from dbvisual import i18n
+
+        language = next(iter(objects.items(state.store, aid, "runtime").values()))[
+            "language"
+        ]
+        i18n._language.set(language)
         await render(state, aid)
 
     ui.run(

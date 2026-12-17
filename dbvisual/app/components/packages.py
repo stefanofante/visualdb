@@ -76,10 +76,19 @@ def export(state, app):
         ).classes("w-full")
         panel = ui.column().classes("w-full")
 
-        def review():
+        generation = 0
+
+        def invalidate():
+            nonlocal generation
+            generation += 1
             panel.clear()
+
+        async def review():
+            invalidate()
+            ticket = generation
             try:
-                payload = p.package(
+                payload = await run.io_bound(
+                    p.package,
                     state,
                     app["id"],
                     name=name.value,
@@ -90,6 +99,8 @@ def export(state, app):
                     allow_edits=edit.value,
                     notebooks=books.value,
                 )
+                if ticket != generation or not dialog.value:
+                    return
                 with panel:
                     preview(payload)
                     safe = ui.checkbox(t("pkg.safe"))
@@ -106,7 +117,7 @@ def export(state, app):
                 ui.notify(t("pkg.error"), type="negative")
 
         for control in (name, menu, books, icon, language, edit, start):
-            control.on_value_change(panel.clear)
+            control.on_value_change(invalidate)
         ui.button(t("pkg.review"), on_click=review).props(
             "no-caps data-testid=package-review"
         )

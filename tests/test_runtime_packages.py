@@ -56,6 +56,25 @@ def test_install_and_upgrade(tmp_path):
             p.inspect_package(output.getvalue())
     with pytest.raises((KeyError, ValueError, LookupError)):
         p.install(state, pkg, {cid: bad}, name="Invalid")
+    from copy import deepcopy
+
+    altered = deepcopy(pkg)
+    altered["definitions"][0].pop("schema")
+    with pytest.raises(ValueError, match="schema"):
+        p.archive(altered)
+    for i, ddl in enumerate(
+        (
+            "id integer primary key, title integer",
+            "id integer, title text",
+            "id integer primary key, title text NOT NULL",
+        )
+    ):
+        file = tmp_path / f"schema{i}.sqlite"
+        with sqlite3.connect(file) as db:
+            db.execute(f"create table sales({ddl})")
+        other = store.create_connection(f"schema{i}", "sqlite", database=str(file))
+        with pytest.raises(ValueError, match="schema"):
+            p.install(state, pkg, {cid: other}, name="Invalid")
     dest = p.install(state, pkg, {cid: new}, name="Alongside")
     key = store.list_definitions(dest)[0]["id"]
     assert key != k
@@ -88,4 +107,11 @@ def test_install_and_upgrade(tmp_path):
     ).fetchall() == [(1, "local")]
     with pytest.raises(ValueError):
         p.archive({**pkg, "name": "https://host/?token=sentinel"})
+    from dbvisual.app.runtime import read
+
+    with sqlite3.connect(tmp_path / "new.sqlite") as db:
+        db.execute("ALTER TABLE sales RENAME TO old_sales")
+        db.execute("CREATE TABLE sales(id integer primary key, title integer)")
+    with pytest.raises(PermissionError, match="schema"):
+        read(state, dest, key)
     store.engine.dispose()
