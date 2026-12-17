@@ -1,25 +1,66 @@
 # Desktop packages
 
-The desktop build produces an installer for Windows x64 and a disk image
-containing a native application for macOS on Apple Silicon. Both include
-Python, NiceGUI, SQLite, DuckDB and the Python drivers in the all-drivers extra.
-SQL Server connections require a compatible system ODBC driver. SQLCipher is
-optional and is not bundled by the standard builds.
+[DBVisual v1.2.5.0 · 15 December 2026](https://github.com/stefanofante/visualdb/releases/tag/v1.2.5.0)
+
+| Edition | Download | Bytes |
+| --- | --- | ---: |
+| Standard | [Windows x64 (.exe)](https://github.com/stefanofante/visualdb/releases/download/v1.2.5.0/DBVisual-1.2.5.0-Windows-x64-Setup.exe) | 356660100 |
+| Standard | [macOS ARM64 (.dmg)](https://github.com/stefanofante/visualdb/releases/download/v1.2.5.0/DBVisual-1.2.5.0-macOS-arm64.dmg) | 84347752 |
+| ACUSTICA | [Windows x64 (.exe)](https://github.com/stefanofante/visualdb/releases/download/v1.2.5.0/DBVisual-ACUSTICA-1.2.5.0-Windows-x64-Setup.exe) | 357679711 |
+| ACUSTICA | [macOS ARM64 (.dmg)](https://github.com/stefanofante/visualdb/releases/download/v1.2.5.0/DBVisual-ACUSTICA-1.2.5.0-macOS-arm64.dmg) | 85148201 |
+
+**Standard** starts on Home with a demo database and seven examples. **ACUSTICA**
+opens ten acoustics workbooks backed by individual SQLite databases. Choose
+Windows 10 or 11 x64 or an Apple Silicon Mac. Both editions bundle Python,
+NiceGUI, SQLite, DuckDB and the drivers in `all-drivers`. SQL Server still
+requires a system ODBC driver. SQLCipher requires a separate driver.
+For Linux, [run Standard from source](../README.md#install-from-source-venv) in web mode.
+
+## Download and verify
+
+Run `python scripts/download_installers.py` with Python 3.11 or later.
+With no options it uses the version in `pyproject.toml`, downloads both platforms
+and all published editions, and writes to `installers/<tag>/`. Use `--edition
+standard` or `--edition acustica` and optionally `--platform windows` or
+`--platform macos` to narrow the selection. Use `--tag v1.2.5.0` to select this release explicitly.
+
+By default the script downloads both editions for both platforms.
+The script stops if a requested package is absent. It verifies size and SHA-256
+before replacing an existing file. To inspect a build name offline,
+`python scripts/download_installers.py --print-name windows` still prints one
+Standard filename. Add `--edition acustica` for ACUSTICA. Build names use
+four version components and an optional `-rc.N` suffix.
+
+### SHA-256 for v1.2.5.0
+
+```text
+1c5da984e8c64b177888503f92135db6ebfb46e87996526df9ecfd571bca865e  DBVisual-1.2.5.0-Windows-x64-Setup.exe
+09b2102015eba105a381ca6868e41787e50695ffa8b5d5219a9d92ce874778b4  DBVisual-1.2.5.0-macOS-arm64.dmg
+bf3a7ad81210e222c34596fd69a7ebe1685d97d681f3dd80653b99c250d76033  DBVisual-ACUSTICA-1.2.5.0-Windows-x64-Setup.exe
+0f52a7f7cec8716531bbad75240bc9fd03ee2b6e4a86e9c7112fba4970359686  DBVisual-ACUSTICA-1.2.5.0-macOS-arm64.dmg
+```
+
+For a manual check, run `Get-FileHash -Algorithm SHA256 <file>` in PowerShell
+or `shasum -a 256 <file>` on macOS. Compare the digest with the line for that
+filename. On both Mac images, Finder can show `0.0.0` from the bundle metadata.
+Use **About** in DBVisual to identify the application version.
 
 ## Building a candidate
 
-Push the commit to the `release` branch to build both installers. To rebuild the
+Push the commit to the `release` branch to build all four packages. To rebuild the
 current release branch manually, select **Actions → Desktop candidates → Run workflow**
 and choose `release`. Development pushes to `master` run source tests for code,
 packaging and workflow changes. The Windows and Mac packaging runners execute
 the source suite, build a native application and start the frozen binary in
-loopback web mode to check its UI routes. Download the two workflow artifacts
-for the commit under test and extract the GitHub ZIP wrappers.
+loopback web mode to check its UI routes. Download the two Standard artifacts and the `acustica-x64` and `acustica-arm64`
+artifacts for that commit. Extract the GitHub ZIP wrappers.
 
 | Target | Artifact | Installation |
 | --- | --- | --- |
-| Windows 10/11 x64 | `DBVisual-<version>-Windows-x64-Setup.exe` | Double-click the installer. It installs for the current user and creates a Start menu entry. The installer includes Microsoft's offline WebView2 runtime and runs it if needed. |
-| macOS Apple Silicon | `DBVisual-<version>-macOS-arm64.dmg` | Open the image, drag DBVisual into Applications and open it from there. |
+| Standard · Windows 10/11 x64 | `DBVisual-<version>-Windows-x64-Setup.exe` | Double-click the installer. It installs for the current user and creates a Start menu entry. The installer includes Microsoft's offline WebView2 runtime and runs it if needed. |
+| Standard · macOS Apple Silicon | `DBVisual-<version>-macOS-arm64.dmg` | Open the image, drag DBVisual into Applications and open it from there. |
+| ACUSTICA · Windows 10/11 x64 | `DBVisual-ACUSTICA-<version>-Windows-x64-Setup.exe` | Run Setup and choose DBVisual ACUSTICA from Start. |
+| ACUSTICA · macOS Apple Silicon | `DBVisual-ACUSTICA-<version>-macOS-arm64.dmg` | Drag DBVisual ACUSTICA into Applications. |
 
 `<version>` is the release tag without the leading `v`, including `-rc.N`
 for a release candidate.
@@ -43,8 +84,8 @@ python scripts/smoke_desktop.py
 On Windows run `packaging/build-windows.ps1` in PowerShell. It downloads the
 x64 standalone WebView2 installer and checks its Microsoft signature. Internet
 access is needed on the build machine. On the Mac the disk-image step in the
-workflow uses `ditto` and `hdiutil` on the generated app. Both installers are
-written under `dist/`.
+workflow uses `ditto` and `hdiutil` on the generated app. The build writes its packages
+under `dist/`.
 
 ## What each kind of test covers
 
@@ -54,7 +95,8 @@ written under `dist/`.
 | `scripts/browser_acceptance.py` | Source tests, Windows and macOS, in Chromium | The application run from source in a real browser: grid filters and sorting, date and time pickers, the relationship diagram, live analysis in two windows, exported files compared with the grid, a notebook with its kernel, the sample database and its examples. |
 | `scripts/smoke_desktop.py` | Packaging runners, Chromium on Windows and WebKit on macOS | The frozen executable in web mode: pages, menu, help and the web file picker. |
 | `dist/environment/` | Packaging runners | `requirements-*.txt` lists every bundled Python distribution at its resolved version, and `diagnostics-*.txt` is what the frozen application reports about itself. Both are uploaded as the `environment-*` artifact of the build. |
-| Installed-product acceptance | A person, on each installed package | The native window, the system Open dialog, the keychain, upgrades. None of the automated tests opens the native window. |
+| [Check published desktop installers](../.github/workflows/installed.yml) | Manual run on master, Windows x64 and macOS ARM64 | Downloads and verifies the published packages, installs or copies them, launches both editions, exercises the Standard demo and Python notebook, and opens all ten ACUSTICA workbooks. |
+| Installed-product acceptance | A person, on each installed package | Check the native controls, system Open dialog, keychain and upgrades on the supported systems. |
 
 The same report is available to a user from **About → Diagnostics** and from
 `DBVisual --diagnostics`, which writes `diagnostics.txt` to the user data
@@ -112,9 +154,7 @@ The required PyInstaller hidden imports are maintained in `scripts/build_desktop
 
 Give the commit the subject `Release vX.Y.Z.W`, substituting
 the actual version. From that commit on `master`, run `git push origin HEAD:release`
-to promote it. After both native jobs succeed,
-the publishing job checks the release date, the package version and the two
-artifacts from that run. It creates the public GitHub release and tag at the
-same commit and attaches the installers. A tag ending in `-rc.N` produces a
-prerelease. To publish an existing successful build of `release` manually, select
-**Actions → Publish desktop release → Run workflow**, choose `release` and enter its tag.
+to promote it. After all four native builds succeed, the publishing job
+checks the version, release notes and four files from the same run. It creates
+the tag at that commit, attaches the packages and compares the published SHA-256
+digests with the binaries. A tag ending in `-rc.N` produces a prerelease.

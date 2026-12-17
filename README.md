@@ -6,63 +6,59 @@
 [![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-c72e49.svg)](https://www.sqlalchemy.org/)
 [![Source tests](https://github.com/stefanofante/visualdb/actions/workflows/tests.yml/badge.svg?branch=master)](https://github.com/stefanofante/visualdb/actions/workflows/tests.yml)
 
-A **local**, self-contained application to build **forms, sheets (grids) and reports**
-over existing databases, in the spirit of Visual DB. It runs entirely on the installation
-machine: no cloud, no remote account, no multi-tenancy. The *target* databases may be local
-or remote, but the app and its metadata always stay local.
+[User guide](https://github.com/stefanofante/visualdb/wiki) · [Italian guide](https://github.com/stefanofante/visualdb/wiki/Guida-italiana) · [Changelog](CHANGELOG.md) · [REST API](docs/rest-api.md)
 
-[Online user guide](https://github.com/stefanofante/visualdb/wiki) · [Changelog](CHANGELOG.md) · [REST API](docs/rest-api.md)
+DBVisual lets you build forms, edit rows in a sheet and run read-only reports over
+local files or a database server. You can trace a chart value back to the rows
+that produced it, run Python in a local notebook and link a saved result to a
+report or dashboard. The desktop app and offline Help are available in six languages.
 
-The English user guide walks through opening a database, importing CSV, creating
-sheets/forms/reports, inspecting chart data and running the discount notebook,
-with real screenshots and downloadable example data. **Help → Online user guide**
-opens the Wiki; the bundled Help remains available offline.
+Standard opens on **Home**. Choose **Open demo database** to explore seven examples
+in a personal copy. ACUSTICA opens a catalogue of ten acoustics workbooks, each
+with its own editable SQLite file. Both editions include Python.
 
-Use the query builder to choose the tables and fields for a form, sheet or report.
-Reports also accept a read-only SQL query. The same NiceGUI application runs in
-a native desktop window or in a browser on `127.0.0.1`. Python notebook cells
-run in a separate local process.
+The application runs locally. Access to external models, MCP clients and shared
+forms is optional. Review [MCP access](#external-assistants-through-mcp)
+before granting a client access to database values.
 
-![DBVisual illustration showing a form, a data grid and a bar chart on overlapping transparent sheets](docs/dbvisual.png)
-
----
+![DBVisual form, sheet and chart](docs/dbvisual.png)
 
 ## Install the desktop application
 
-Open the [latest release](https://github.com/stefanofante/visualdb/releases/latest)
-and choose Standard or ACUSTICA for your operating system under **Assets**.
-All four packages include Python and the application.
+[DBVisual v1.2.5.0 · 15 December 2026](https://github.com/stefanofante/visualdb/releases/tag/v1.2.5.0) · [Checksums and installation details](docs/packaging.md)
 
-| System | File under Assets | Installation |
-| --- | --- | --- |
-| Windows 10 or 11, x64 | File ending in `Windows-x64-Setup.exe` | Double-click the installer, then open **DBVisual** from the Start menu. It installs for your Windows user and supplies the WebView2 runtime offline. |
-| macOS, Apple Silicon (M-series) | File ending in `macOS-arm64.dmg` | Open the disk image, drag DBVisual into Applications and open it from there. |
+| Edition | Download | Bytes |
+| --- | --- | ---: |
+| Standard | [Windows x64 (.exe)](https://github.com/stefanofante/visualdb/releases/download/v1.2.5.0/DBVisual-1.2.5.0-Windows-x64-Setup.exe) | 356660100 |
+| Standard | [macOS ARM64 (.dmg)](https://github.com/stefanofante/visualdb/releases/download/v1.2.5.0/DBVisual-1.2.5.0-macOS-arm64.dmg) | 84347752 |
+| ACUSTICA | [Windows x64 (.exe)](https://github.com/stefanofante/visualdb/releases/download/v1.2.5.0/DBVisual-ACUSTICA-1.2.5.0-Windows-x64-Setup.exe) | 357679711 |
+| ACUSTICA | [macOS ARM64 (.dmg)](https://github.com/stefanofante/visualdb/releases/download/v1.2.5.0/DBVisual-ACUSTICA-1.2.5.0-macOS-arm64.dmg) | 85148201 |
 
-The Windows installer is unsigned.
-The Mac application has no Apple notarization. Upgrades retain the per-user
-data directory shown in **Settings**.
+On Windows 10 or 11 x64, run the installer and open the edition from Start.
+It installs for the current user and supplies WebView2 offline when needed.
+On Apple Silicon, open the disk image and drag the app into Applications.
+The Windows packages are unsigned. The Mac apps have no Apple notarization.
+Upgrades retain the per-user folder shown in **Settings**.
 
-**From a Git checkout in VS Code**, fetch the tags, select the published release
-tag in the branch picker, then run the download helper from the repository root.
-It writes both installers to `installers/<tag>/` in the Explorer sidebar.
+### Download from a checkout
 
-```sh
-git fetch origin --tags
-```
-
-After selecting the release tag:
+Run the helper with Python 3.11 or later. It checks the byte count and SHA-256
+of each file, including cached downloads, against the GitHub release metadata.
+With this checkout the first command downloads all four packages to
+`installers/v1.2.5.0/`. The other commands select a subset.
 
 ```sh
 python scripts/download_installers.py
+python scripts/download_installers.py --edition standard
+python scripts/download_installers.py --edition acustica --platform macos
 ```
 
-Use `py` on Windows or `python3` on macOS if your interpreter uses that name.
-The download helper uses Python 3.11 or newer. You can also save the two files
-directly from the table above.
+Use `--tag v1.2.5.0` to select this release explicitly.
+[Package details](docs/packaging.md) cover filenames and `--print-name`.
 
-SQLite and DuckDB work locally. SQL Server needs a suitable system ODBC driver.
-The standard packages omit optional SQLCipher. Paradox files require a separate
-adapter and cannot currently be opened. [Package details](docs/packaging.md)
+SQLite and DuckDB work locally. SQL Server requires an installed ODBC driver.
+SQLCipher requires a separate driver. Paradox files require an adapter and
+cannot currently be opened.
 
 ## Start with a local database
 
@@ -532,7 +528,7 @@ language alone reads no database rows and executes no cells. The local catalogs
 and translated Help work offline. Real identifiers, data, formulas, Python/SQL and
 user-authored content remain unchanged. Numbers and ISO dates/times retain DBVisual's
 fixed conventions; CSV interpretation and export still follow the explicit options.
-The installer and GitHub Wiki remain in English.
+The installer uses English. The GitHub Wiki is available in English and Italian.
 
 Validate catalogs with `python -m scripts.check_translations`. Run
 `python scripts/browser_designer_localization.py` after installing Playwright and
@@ -610,8 +606,8 @@ with **optimistic locking** (`insert_record` / `update_record` / `delete_record`
 
 ## Packaging (standalone executable)
 
-The [desktop build instructions](docs/packaging.md) cover the Windows x64 installer
-and the macOS Apple Silicon disk image. Both package Python with the application.
+The [desktop build instructions](docs/packaging.md) cover both editions on Windows x64
+and macOS ARM64. All four packages include Python.
 Pushes to `master` run source tests for code and workflow changes. To build the
 installers, push the commit to `release` or select `release` when running the
 [Desktop candidates workflow](https://github.com/stefanofante/visualdb/actions/workflows/desktop.yml).

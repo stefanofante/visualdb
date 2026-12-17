@@ -1,0 +1,69 @@
+name: Check published desktop installers
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    if: github.ref == 'refs/heads/master'
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            platform: windows
+            arch: x64
+          - os: macos-15
+            platform: macos
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.arch }}
+      - name: Fetch and verify both published editions
+        run: |
+          python -m pip install playwright platformdirs filelock
+          python scripts/download_installers.py --platform ${{ matrix.platform }}
+      - name: Install for the current Windows user
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($edition in 'standard', 'acustica') {
+            $name = python scripts/download_installers.py --print-name windows --edition $edition
+            $setup = (Get-Item -Path "installers/*/$name").FullName
+            $process = Start-Process -FilePath $setup -Wait -PassThru -WindowStyle Hidden -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+            if ($process.ExitCode) { throw "Installer failed with exit code $($process.ExitCode)" }
+          }
+          "STANDARD=$env:LOCALAPPDATA\Programs\DBVisual\DBVisual.exe" >> $env:GITHUB_ENV
+          "ACUSTICA=$env:LOCALAPPDATA\Programs\DBVisual ACUSTICA\DBVisual ACUSTICA.exe" >> $env:GITHUB_ENV
+      - name: Mount images and copy applications on Apple Silicon
+        if: runner.os == 'macOS'
+        run: |
+          test "$(uname -m)" = arm64
+          for edition in standard acustica; do
+            name=$(python scripts/download_installers.py --print-name macos --edition "$edition")
+            dmg=$(find installers -name "$name" -type f)
+            hdiutil verify "$dmg"
+            mount="$RUNNER_TEMP/$edition"
+            hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$mount"
+            product="DBVisual"
+            if [ "$edition" = acustica ]; then product="DBVisual ACUSTICA"; fi
+            ditto "$mount/$product.app" "$RUNNER_TEMP/$product.app"
+            hdiutil detach "$mount"
+            exe="$RUNNER_TEMP/$product.app/Contents/MacOS/$product"
+            lipo "$exe" -verify_arch arm64
+            echo "$(echo "$edition" | tr '[:lower:]' '[:upper:]')=$exe" >> "$GITHUB_ENV"
+          done
+      - name: Launch Standard and exercise the sample database and Python
+        run: python scripts/smoke_installed.py "${{ env.STANDARD }}"
+      - name: Launch ACUSTICA and exercise all ten workbooks
+        if: ${{ !cancelled() && env.ACUSTICA != '' }}
+        run: python editions/acustica/smoke.py "${{ env.ACUSTICA }}"
