@@ -138,6 +138,64 @@ def test_comparison_modes(mode, expected):
     assert bool(coverage) == (expected is None)
 
 
+def test_chart_filter_during_refresh_discards_superseded_read(monkeypatch):
+    import asyncio
+
+    from dbvisual.app.components import form_canvas
+
+    async def scenario():
+        visible = SimpleNamespace(
+            element=FormElement(
+                id="area",
+                kind="chart",
+                link_field="code",
+                link_targets={"margin": "id", "detail": "id"},
+            ),
+            plot=SimpleNamespace(lineage=[{"indexes": [0]}]),
+            revision=SimpleNamespace(rows=[{"code": 1}]),
+            indexes=None,
+        )
+        view = form_canvas.ResultForm.__new__(form_canvas.ResultForm)
+        view.model = view.state = view.publication = None
+        view.inputs = {}
+        view.elements = []
+        view.results = [visible]
+        view.selection_history = []
+        view.selections = {}
+        view.last = ""
+        view.stale = view.busy = view.pending = False
+        view.status = view.error = SimpleNamespace(set_text=lambda _: None)
+        view.inactive = lambda: False
+        rendered = []
+        view.render = lambda: rendered.append(view.results)
+        reads = []
+        reading = asyncio.Event()
+        resume = asyncio.Event()
+
+        async def load(fn, model, values, state, token, selections):
+            reads.append(selections)
+            reading.set()
+            await resume.wait()
+            return [selections]
+
+        monkeypatch.setattr(form_canvas.run, "io_bound", load)
+        refresh = asyncio.create_task(view.refresh())
+        await asyncio.wait_for(reading.wait(), timeout=3)
+        await view.select_point(visible, 0)
+        resume.set()
+        await refresh
+        filtered = {"area": {"margin": ("id", [1]), "detail": ("id", [1])}}
+        assert reads == [{}, filtered]
+        assert rendered == [[filtered]]
+        assert not view.stale and not view.busy
+        await view.select_point(visible, 0)
+        assert len(reads) == 2
+        await view.undo_links()
+        assert rendered[-1] == [{}]
+
+    asyncio.run(scenario())
+
+
 def test_link_typed_keys():
     e = FormElement(
         id="a", kind="chart", link_field="code", link_targets={"target": "id"}

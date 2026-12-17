@@ -222,7 +222,9 @@ class ResultForm:
 
     async def select_point(self, result, index):
         from dbvisual.app.dashboard import link_values
-        if self.busy or self.stale or not any(result is r for r in self.results):
+        # A visible point still identifies its own rows during a refresh.
+        # changed() queues the new filter and discards the superseded read.
+        if self.stale or not any(result is r for r in self.results):
             return
         selected = link_values(result, index)
         if selected:
