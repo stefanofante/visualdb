@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 
 from openpyxl.formula import Tokenizer
 from openpyxl.utils import get_column_letter
+from openpyxl.utils.datetime import CALENDAR_MAC_1904, CALENDAR_WINDOWS_1900, from_excel, to_excel
+
+from dbvisual.i18n import current_language, t
 
 from dbvisual.app.measures import summarize
 from dbvisual.core.comparison import MISSING, compare, numeric
@@ -16,6 +20,7 @@ from dbvisual.meta.objects import digest
 
 # Arity limits also keep malformed expressions out of unevaluated branches.
 FUNCTIONS = {
+    "DATE": (3, 3),
     "ROUND": (2, 2),
     "IF": (2, 3),
     "IFERROR": (2, 2),
@@ -69,11 +74,24 @@ def scalar(v):
     return v
 
 
+class _ValueErrorInCell(ValueError):
+    """An Excel operand error, distinct from an unsupported formula."""
+
+
 def number(v):
     if v is None:
         return Decimal(0)
+    if isinstance(v, bool):
+        return Decimal(int(v))
     if numeric(v):
         return Decimal(str(v))
+    if isinstance(v, str):
+        text = v.strip()
+        if re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?", text):
+            parsed = Decimal(text)
+            if abs(parsed.adjusted()) <= 308:
+                return parsed
+        raise _ValueErrorInCell()
     raise Unsupported("type")
 
 
@@ -155,6 +173,8 @@ def parse(book, sheet, formula, dependencies, quota):
                 or not FUNCTIONS[f][0] <= len(args) <= FUNCTIONS[f][1]
             ):
                 raise Unsupported(f)
+            if f == "DATE":
+                args.append(("value", book.calendar))
             node = (f, *args)
         else:
             raise Unsupported("syntax")
@@ -185,6 +205,35 @@ def _equal(left, right):
 
 
 def compute(node, get):
+    try:
+        return _compute(node, get)
+    except _ValueErrorInCell:
+        return Error("#VALUE!")
+
+
+def _comparison_value(value, other):
+    if value is None:
+        value = "" if isinstance(other, str) else False if isinstance(other, bool) else 0
+    if numeric(value):
+        return 0, number(value)
+    if isinstance(value, str):
+        return 1, value.casefold()
+    if isinstance(value, bool):
+        return 2, value
+    raise Unsupported("comparison")
+
+
+def _excel_text(value):
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return str(t("grid.true" if value else "grid.false")).upper()
+    if isinstance(value, Decimal) and value.is_finite():
+        return format(value.normalize(), "f")
+    return str(value)
+
+
+def _compute(node, get):
     op, *args = node
     if op == "ref":
         return [[get(k) for k in line] for line in args[0]]
@@ -203,8 +252,8 @@ def compute(node, get):
         test = scalar(first)
         if isinstance(test, Error):
             return test
-        if not isinstance(test, bool) and not numeric(test):
-            raise Unsupported("condition")
+        if test is not None and not isinstance(test, bool) and not numeric(test):
+            return Error("#VALUE!")
         return val(1) if test else (val(2) if len(args) == 3 else False)
     if op in ("VLOOKUP", "XLOOKUP"):
         key = scalar(first)
@@ -240,11 +289,22 @@ def compute(node, get):
     if op in ("SUM", "MIN", "MAX", "COUNT", "AVERAGE"):
         items = []
         for v in values:
-            for x in [e for row in v for e in row] if isinstance(v, list) else [v]:
-                if isinstance(x, Error) and op != "COUNT":
-                    return x
-                if numeric(x):
+            # Text and logical values in referenced cells are ignored. Direct
+            # arguments are coerced, even when they are results of expressions.
+            is_reference = isinstance(v, list)
+            cells = (e for row in v for e in row) if is_reference else (v,)
+            for x in cells:
+                if isinstance(x, Error):
+                    if op != "COUNT":
+                        return x
+                elif numeric(x):
                     items.append(number(x))
+                elif not is_reference and isinstance(x, (str, bool)):
+                    try:
+                        items.append(number(x))
+                    except _ValueErrorInCell:
+                        if op != "COUNT":
+                            return Error("#VALUE!")
         result = summarize("avg" if op == "AVERAGE" else op.lower(), items)
         if result is None:
             return Error("#DIV/0!") if op == "AVERAGE" else Decimal(0)
@@ -253,6 +313,22 @@ def compute(node, get):
     for v in values:
         if isinstance(v, Error):
             return v
+    if op == "DATE":
+        year, month, day = (int(number(v)) for v in values[:3])
+        if not 0 <= year <= 9999:
+            return Error("#NUM!")
+        if year < 1900:
+            year += 1900
+        extra, month = divmod(month - 1, 12)
+        try:
+            start = dt.datetime(year + extra, month + 1, 1)
+            epoch = CALENDAR_MAC_1904 if values[3] == 1904 else CALENDAR_WINDOWS_1900
+            serial = int(to_excel(start, epoch)) + day - 1
+            if not 0 <= serial <= to_excel(dt.datetime(9999, 12, 31), epoch):
+                return Error("#NUM!")
+            return Decimal(serial)
+        except (ValueError, OverflowError):
+            return Error("#NUM!")
     if op in ("SQRT", "LOG", "LOG10", "LN", "TANH"):
         x = number(values[0])
         if op == "SQRT":
@@ -277,20 +353,22 @@ def compute(node, get):
     if op == "ABS":
         return abs(number(values[0]))
     x, y = values
-    if op in ("=", "<>"):
-        return _equal(x, y) == (op == "=")
     if op == "&":
-        s = "".join("" if v is None else str(v) for v in values)
+        s = "".join(_excel_text(v) for v in values)
         if len(s) > 32767:
             raise Unsupported("size")
         return s
-    if op in ("<", "<=", ">", ">=") and isinstance(x, str) and isinstance(y, str):
-        x, y = x.casefold(), y.casefold()
+    if op in ("=", "<>", "<", "<=", ">", ">="):
+        x, y = _comparison_value(x, y), _comparison_value(y, x)
+        if op in ("=", "<>"):
+            return (x == y) == (op == "=")
     else:
         x, y = number(x), number(y)
     if op in ("^", "POWER"):
         if abs(y) > 100:
             raise Unsupported("^")
+        if x == 0 and y <= 0:
+            return Error("#NUM!" if y == 0 else "#DIV/0!")
         if x < 0 and int(y) != y:
             return Error("#NUM!")
         return x**y
@@ -331,6 +409,7 @@ class Calculation:
         self.revision = digest(
             [
                 book.sha256,
+                current_language() if any("&" in f for f in self.formulas.values()) else None,
                 self.formulas,
                 sorted((k, type(v).__name__, repr(v)) for k, v in self.values.items()),
             ]
@@ -358,6 +437,32 @@ class Calculation:
                     cancel.check()
                 self.get(addr)
 
+    def _operand(self, addr):
+        value = self.get(addr)
+        if isinstance(value, (dt.date, dt.time)):
+            epoch = CALENDAR_MAC_1904 if self.book.calendar == 1904 else CALENDAR_WINDOWS_1900
+            return Decimal(str(to_excel(value, epoch)))
+        return value
+
+    def stored_value(self, addr, kind):
+        """Keep date arithmetic in workbook serials until the SQL boundary."""
+        value = self.get(addr)
+        if kind not in {"timestamp", "date", "time"} or not numeric(value):
+            return value
+        epoch = CALENDAR_MAC_1904 if self.book.calendar == 1904 else CALENDAR_WINDOWS_1900
+        if (self.book.calendar == 1900 and 60 <= value < 61) or not 0 <= value < 2958466:
+            raise ValueError("date")
+        if kind == "time" and not value < 1:
+            raise ValueError("time")
+        if kind == "date" and int(value) != value:
+            raise ValueError("date")
+        result = from_excel(float(value), epoch)
+        if isinstance(result, dt.time) and kind != "time":
+            if self.book.calendar != 1904:
+                raise ValueError("date")
+            result = dt.datetime.combine(epoch.date(), result)
+        return result.date() if kind == "date" else result
+
     def get(self, addr):
         if addr in self.values:
             return self.values[addr]
@@ -367,6 +472,8 @@ class Calculation:
             cell = self.book.cell(addr)
             if cell.status == "error":
                 return Error(str(cell.value))
+            if cell.status == "date":
+                return Blocked("date " + addr)
             return cell.value
         self.active.add(addr)
         try:
@@ -375,7 +482,7 @@ class Calculation:
                 if isinstance(v, Blocked):
                     self.values[addr] = Blocked((dep + " · " + v.reason)[:200])
                     return self.values[addr]
-            out = scalar(compute(self.trees[addr], self.get))
+            out = scalar(compute(self.trees[addr], self._operand))
             if out is None:
                 out = Decimal(0)
             if numeric(out) and not Decimal(str(out)).is_finite():

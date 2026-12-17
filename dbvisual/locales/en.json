@@ -2799,6 +2799,7 @@
   "x.apply": "Confirm and load",
   "x.review": "Review import",
   "x.failed": "Check workbook, range and target",
+  "x.macros": "This workbook contains macros. DBVisual skips VBA and Excel 4.0 macro sheets. Formulas that need them remain unresolved.",
   "x.hidden": "Hidden",
   "x.null": "Import errors as null",
   "x.count": "Rows loaded",

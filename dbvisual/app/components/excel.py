@@ -212,6 +212,8 @@ def dialog(cid, refresh):
                 )
                 status.set_text(current["info"])
                 with content:
+                    if book.macros:
+                        ui.label(t("x.macros")).props("role=alert").classes("font-semibold")
                     ui.label(
                         " · ".join(
                             f"{n} ({len(ws.cells)})" for n, ws in book.sheets.items()
@@ -228,7 +230,7 @@ def dialog(cid, refresh):
                         n: n + (" · " + str(t("x.hidden")) if ws.hidden else "")
                         for n, ws in book.sheets.items()
                     }
-                    initial = next(n for n, ws in book.sheets.items() if not ws.hidden)
+                    initial = next((n for n, ws in book.sheets.items() if not ws.hidden), next(iter(names)))
                     with ui.row().classes("w-full items-center"):
                         tabs = (
                             ui.select(
@@ -601,6 +603,8 @@ def dialog(cid, refresh):
                         create_objects = ui.checkbox(t("wc.title")).props(
                             "data-testid=excel-convert"
                         )
+                        if any(not load.mapping.key for load in plan.loads):
+                            create_objects.disable()
                         ui.label(t("wc.hint")).classes("text-sm")
                         confirm = ui.button(
                             t("x.apply"),

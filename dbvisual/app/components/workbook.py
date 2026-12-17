@@ -20,7 +20,7 @@ from dbvisual.meta import objects
 
 
 def button(record, book):
-    if record.get("state") == "complete":
+    if record.get("state") == "complete" and all(m["key"] for m in record["maps"]):
         ui.button(
             t("wc.title"), icon="account_tree", on_click=lambda: dialog(record, book)
         ).props("outline no-caps data-testid=workbook-open")
@@ -70,12 +70,20 @@ async def dialog(record, book):
                 "flat round"
             )
         status = ui.label().props("role=status").classes("text-sm break-all")
+        if book.macros:
+            ui.label(t("x.macros")).props("role=alert").classes("font-semibold")
         with ui.expansion(t("wc.sheet"), icon="table_view").classes("w-full"):
+            initial = next((s.name for s in book.sheets.values() if not s.hidden), next(iter(book.sheets)))
+            with ui.tabs(value=initial).props(
+                "dense no-caps align=left outside-arrows mobile-arrows data-testid=workbook-tabs"
+            ).classes("w-full") as tabs:
+                for s in book.sheets.values():
+                    ui.tab(s.name, label=s.name + (" · " + t("x.hidden") if s.hidden else ""))
             navigator = ui.column().classes("w-full gap-1")
             with ui.row().classes("w-full"):
                 sheet = ui.select(
-                    list(book.sheets), value=next(iter(book.sheets)), label=t("x.sheet")
-                ).classes("w-56")
+                    list(book.sheets), value=initial, label=t("x.sheet"), with_input=True
+                ).classes("w-56").bind_value(tabs)
                 search = ui.input("A1").classes("w-40")
                 protect = ui.select(
                     [
@@ -257,13 +265,17 @@ async def dialog(record, book):
                 navigator.clear()
                 with navigator:
                     nodes = []
+                    inputs = {name: set() for name in book.sheets}
+                    users = {name: set() for name in book.sheets}
+                    for key, dependencies in calc.dependencies.items():
+                        dest = key.rsplit("!", 1)[0]
+                        for address in dependencies:
+                            source = address.rsplit("!", 1)[0]
+                            if source != dest:
+                                inputs[dest].add(source)
+                                users[source].add(dest)
+                    linked = {}
                     for item in book.sheets.values():
-                        refs = {
-                            address.rsplit("!", 1)[0]
-                            for k, deps in calc.dependencies.items()
-                            if k.rsplit("!", 1)[0] == item.name
-                            for address in deps
-                        }
                         entries = [
                             dict(
                                 id="m" + str(i),
@@ -276,13 +288,11 @@ async def dialog(record, book):
                             for i, m in enumerate(record["maps"])
                             if m["sheet"] == item.name
                         ]
-                        entries.extend(
-                            dict(
-                                id="r" + str(len(nodes)) + "-" + str(i),
-                                label="← " + ref,
-                            )
-                            for i, ref in enumerate(sorted(refs - {item.name}))
-                        )
+                        for arrow, refs in (("← ", inputs[item.name]), ("→ ", users[item.name])):
+                            for ref in sorted(refs):
+                                key = "r" + str(len(linked))
+                                linked[key] = ref
+                                entries.append(dict(id=key, label=arrow + ref))
                         nodes.append(
                             dict(
                                 id="s" + str(len(nodes)),
@@ -301,12 +311,7 @@ async def dialog(record, book):
                         elif e.value.startswith("m"):
                             sheet.value = record["maps"][int(e.value[1:])]["sheet"]
                         else:
-                            sheet.value = next(
-                                v["label"][2:]
-                                for node in nodes
-                                for v in node["children"]
-                                if v["id"] == e.value
-                            )
+                            sheet.value = linked[e.value]
                         search.value = ""
 
                     ui.tree(nodes, on_select=navigate).props(

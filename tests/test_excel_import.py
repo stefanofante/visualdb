@@ -274,3 +274,106 @@ def test_full_mapping(tmp_path, db):
             with engine.begin() as c:
                 c.exec_driver_sql(f"DROP TABLE {name}")
         engine.dispose()
+
+
+def test_signed_integer_limits_account_for_asymmetric_range():
+    from dbvisual.app.excel_import import convert, suggest
+
+    minimum = -(2**63)
+    assert convert(str(minimum), "bigint") == minimum
+    assert suggest([minimum, 2**63 - 1], "sqlite")[0] == "bigint"
+    for value in [minimum - 1, 2**63]:
+        with pytest.raises(ValueError):
+            convert(str(value), "bigint")
+
+
+def test_repeated_delivery_does_not_fire_update_triggers(tmp_path):
+    engine = sa.create_engine("sqlite:///" + (tmp_path / "import.db").as_posix())
+    try:
+        book = makefile()
+        mapping = Mapping(sheet="Lots", region="A2:D5", table="stock",
+                          columns={"A": "id", "B": "amount"}, key=["id"])
+        apply(engine, book, review(engine, book, [mapping]))
+        with engine.begin() as conn:
+            conn.exec_driver_sql("CREATE TABLE changes(id INTEGER)")
+            conn.exec_driver_sql("CREATE TRIGGER updated AFTER UPDATE ON stock "
+                                 "BEGIN INSERT INTO changes VALUES (NEW.id); END")
+        mapping.mode = "update"
+        preview = review(engine, book, [mapping])
+        assert preview.loads[0].unchanged == 3
+        assert apply(engine, book, preview) == 3
+        with engine.connect() as conn:
+            assert conn.exec_driver_sql("SELECT count(*) FROM changes").scalar() == 0
+    finally:
+        engine.dispose()
+
+
+def test_biff8_cross_sheet_relative_ranges():
+    from types import SimpleNamespace
+    from dbvisual.core.excel import _xls_formula
+
+    book = SimpleNamespace(
+        biff_version=80, _externsheet_info=[(0, 0, 0)],
+        _supbook_locals_inx=0, _supbook_addins_inx=-1,
+        _all_sheets_map=[0], nsheets=1, sheet_names=lambda: ["Production"],
+    )
+    for row, tokens, expected in (
+        (0, "3b00000200030003c003c019100000", "SUM(Production!D3:D4)"),
+        (14, "170400426574613b00000200030006c007c01e02001d0042046600",
+         'VLOOKUP("Beta",Production!G3:H4,2.0,FALSE)'),
+    ):
+        data = bytes.fromhex(tokens)
+        assert _xls_formula(book, data, len(data), row, 0) == expected
+
+
+def test_macro_parts_are_omitted_but_hidden_worksheet_formulas_recalculate():
+    import zipfile
+    from dbvisual.app.workbook_formulas import Blocked, Calculation
+
+    w = Workbook()
+    w.active.title = "Job's rates"
+    w.active["A1"] = 4
+    w.active["B1"] = "=ROUND(Results!A1,2)"
+    calc = w.create_sheet("Hidden costs")
+    calc.sheet_state = "veryHidden"
+    calc["C1"] = "='Job''s rates'!$A1*12.25"
+    calc["C2"] = 26.6
+    result = w.create_sheet("Results")
+    result["A1"] = "=SUM('Hidden costs'!$C$1:$C$2)"
+    result["B1"] = "=Legacy!A1"
+    result["C1"] = "=UnknownCost(A1)"
+    result["D1"] = "=IFERROR(C1,0)"
+    w.create_sheet("Legacy")["A1"] = 99
+    source = io.BytesIO()
+    w.save(source)
+    raw = io.BytesIO()
+    with zipfile.ZipFile(source) as src, zipfile.ZipFile(raw, "w") as dst:
+        for path in src.namelist():
+            data = src.read(path)
+            if path == "xl/_rels/workbook.xml.rels":
+                data = data.replace(b"worksheets/sheet4.xml", b"macrosheets/sheet4.xml")
+            dst.writestr(path.replace("worksheets/sheet4.xml", "macrosheets/sheet4.xml"), data)
+        dst.writestr("xl/vbaProject.bin", b"inert placeholder")
+    b = inspect_bytes(raw.getvalue(), ".xlsm")
+    assert list(b.sheets) == ["Job's rates", "Hidden costs", "Results"]
+    assert b.sheets["Hidden costs"].hidden
+    assert b.macros and "xl/vbaProject.bin" in b.warnings
+    assert any("Legacy" in warning for warning in b.warnings)
+    for units, total in ((4, "75.60"), (8, "124.60")):
+        conversion = Calculation(b, {"Job's rates!A1": units})
+        assert conversion.get("Job's rates!B1") == Decimal(total)
+        assert conversion.dependencies["Results!A1"] == {"Hidden costs!C1", "Hidden costs!C2"}
+        for address in ("B1", "C1", "D1"):
+            assert isinstance(conversion.get("Results!" + address), Blocked)
+
+
+def test_xls_macro_sheet_detection_distinguishes_charts_and_text():
+    import struct
+    from dbvisual.core.excel import _xls_sheet_warnings
+
+    def boundsheet(kind, name):
+        payload = struct.pack("<IBBBB", 0, 0, kind, len(name), 0) + name.encode("ascii")
+        return struct.pack("<HH", 0x85, len(payload)) + payload
+
+    records = boundsheet(0, "VBA") + boundsheet(2, "Chart") + boundsheet(1, "Commands")
+    assert list(_xls_sheet_warnings(records + bytes.fromhex("0a000000"), 0, 80)) == ["XLM · Commands"]

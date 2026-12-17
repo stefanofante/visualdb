@@ -319,7 +319,7 @@ def output_changes(plan, excluded=()):
             if isinstance(value, (Error, Blocked)):
                 raise ValueError(f"{addr} · {value}")
             try:
-                stored = convert(value, kind)
+                stored = convert(plan.calculation.stored_value(addr, kind), kind)
             except (ArithmeticError, ValueError, TypeError) as e:
                 raise ValueError(f"{addr} · {kind}") from e
             old = row.before[field]
@@ -517,6 +517,7 @@ def save(store, app_id, plan, *, approved=(), partial=False, units=None, exclude
                 "measures": measures,
                 "links": plan.links,
                 "unresolved": unresolved,
+                "warnings": list(calc.book.warnings),
                 "units": units or {},
                 "excluded": list(excluded),
                 "protected": plan.protected,

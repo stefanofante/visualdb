@@ -72,6 +72,13 @@ class Workbook:
     names: dict[str, str] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
 
+    @property
+    def macros(self):
+        return any(
+            x == "VBA" or x.startswith("XLM · ") or "vbaproject" in x.casefold()
+            for x in self.warnings
+        )
+
     def cell(self, address):
         sheet, coord = address.rsplit("!", 1)
         return self.sheets[sheet].cells.get(coord, Cell())
@@ -216,12 +223,22 @@ def inspect_bytes(data, suffix, cancel=None):
                     if count > MAX_CELLS:
                         raise ValueError("limit")
                 worksheets[n] = mapping
+            relationships = fromstring(archive.read("xl/_rels/workbook.xml.rels"))
+            macro_ids = {
+                r.get("Id") for r in relationships
+                if r.get("Type", "").casefold().endswith("macrosheet")
+                or "macrosheets/" in r.get("Target", "").casefold()
+            }
+            if any(r.get("Type", "").casefold().endswith("/vbaproject") for r in relationships):
+                if not any("vbaproject" in name.casefold() for name in warnings):
+                    warnings.append("VBA")
             rels = {
                 r.get("Id"): posixpath.normpath(
                     posixpath.join("xl", r.get("Target"))
                 ).lstrip("/")
-                for r in fromstring(archive.read("xl/_rels/workbook.xml.rels"))
+                for r in relationships
             }
+            macros = {rels[key] for key in macro_ids}
             paths = {
                 r.get("name"): rels[
                     next(v for k, v in r.attrib.items() if k.endswith("}id"))
@@ -230,6 +247,7 @@ def inspect_bytes(data, suffix, cancel=None):
                     ".//{*}sheet"
                 )
             }
+            warnings.extend("XLM · " + name for name, path in paths.items() if path in macros)
         book = load_workbook(io.BytesIO(data), keep_links=False, rich_text=False)
         result = Workbook(
             sha, book.epoch.year if book.epoch.year == 1904 else 1900, warnings=warnings
@@ -237,6 +255,8 @@ def inspect_bytes(data, suffix, cancel=None):
         for key, d in book.defined_names.items():
             result.names[key] = d.attr_text
         for ws in book.worksheets:
+            if paths[ws.title] in macros:
+                continue
             if cancel:
                 cancel.check()
             sheet = Sheet(ws.title, ws.sheet_state != "visible")
@@ -304,9 +324,58 @@ def inspect_bytes(data, suffix, cancel=None):
         raise ValueError("format") from exc
 
 
+def _xls_formula(book, tokens, size, row, col):
+    """Decode a BIFF cell without modifying xlrd's process-wide parser."""
+    from types import FunctionType
+
+    from xlrd.formula import FMLA_TYPE_CELL, decompile_formula, get_cell_range_addr
+
+    args = book, tokens, size, FMLA_TYPE_CELL, row, col
+    try:
+        text = decompile_formula(*args)
+    except TypeError:
+        # xlrd 2.x omits the origin for the tArea3d operand. Relative ranges
+        # on other sheets still need the containing cell's row and column.
+        def anchored(data, pos, bv, relative, browx=row, bcolx=col):
+            return get_cell_range_addr(data, pos, bv, relative, browx, bcolx)
+
+        decode = FunctionType(
+            decompile_formula.__code__,
+            {**decompile_formula.__globals__, "get_cell_range_addr": anchored},
+            decompile_formula.__name__,
+            decompile_formula.__defaults__,
+        )
+        text = decode(*args)
+    # Excel stores IFERROR as a compatibility function in a legacy workbook.
+    # Only unwrap that exact built-in at the top level, never an arbitrary add-in.
+    prefix = "CALL_ADDIN(_xlfn.IFERROR,"
+    if text and text.startswith(prefix):
+        return "IFERROR(" + text[len(prefix):]
+    return text
+
+
+def _xls_sheet_warnings(data, offset, version):
+    """BIFF BOUNDSHEET distinguishes XLM and VBA modules from chart sheets."""
+    while offset + 4 <= len(data):
+        code, size = struct.unpack_from("<HH", data, offset)
+        offset += 4
+        if code == 0x0A:
+            break
+        if code == 0x85 and size >= 7 and offset + size <= len(data):
+            kind = data[offset + 5]
+            if kind == 1:
+                name = data[offset + 7 : offset + size]
+                wide = version >= 80 and name and name[0] & 1
+                if version >= 80:
+                    name = name[1:]
+                yield "XLM · " + name.decode("utf-16le" if wide else "latin1", "replace")
+            elif kind == 6:
+                yield "VBA"
+        offset += size
+
+
 def _xls(data, sha, cancel):
     import xlrd
-    from xlrd.formula import FMLA_TYPE_CELL, decompile_formula
 
     try:
         book = xlrd.open_workbook(
@@ -315,9 +384,13 @@ def _xls(data, sha, cancel):
     except xlrd.XLRDError as exc:
         raise ValueError("xls") from exc
     result = Workbook(sha, 1904 if book.datemode else 1900)
-    if b"V\0B\0A\0" in data:
-        result.warnings.append("VBA")
     try:
+        result.warnings.extend(_xls_sheet_warnings(book.mem, book.base, book.biff_version))
+        if b"V\0B\0A\0" in data.upper() and "VBA" not in result.warnings:
+            from xlrd.compdoc import CompDoc
+
+            if any(entry.name.upper() == "VBA" for entry in CompDoc(data).dirlist):
+                result.warnings.append("VBA")
         count = 0
         for index, name in enumerate(book.sheet_names()):
             if cancel:
@@ -335,9 +408,7 @@ def _xls(data, sha, cancel):
                     r, c = struct.unpack_from("<HH", block)
                     size = struct.unpack_from("<H", block, 20)[0]
                     try:
-                        decoded = decompile_formula(
-                            book, block[22:], size, FMLA_TYPE_CELL, browx=r, bcolx=c
-                        )
+                        decoded = _xls_formula(book, block[22:], size, r, c)
                     except Exception:
                         decoded = None
                     formulas[r, c] = "=" + (decoded or "#UNSUPPORTED!")
@@ -396,6 +467,8 @@ def _xls(data, sha, cancel):
                             value = value.time() if cell.value < 1 else value
                     sheet.cells[addr] = _cell(value, fmt, formula, raw, status)
             book.unload_sheet(index)
+        if not result.sheets:
+            raise ValueError("sheets")
         for n in book.name_obj_list:
             try:
                 result.names[n.name] = n.result.text

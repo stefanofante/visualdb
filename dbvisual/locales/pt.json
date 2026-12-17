@@ -2799,6 +2799,7 @@
   "x.apply": "Confirmar e importar",
   "x.review": "Rever importação",
   "x.failed": "Verifique o livro, o intervalo e o destino",
+  "x.macros": "O livro contém macros. O DBVisual ignora o código VBA e as folhas de macros do Excel 4.0. As fórmulas que dependem deles ficam por resolver.",
   "x.hidden": "Oculta",
   "x.null": "Importar erros como nulos",
   "x.count": "Linhas importadas",

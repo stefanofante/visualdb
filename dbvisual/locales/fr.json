@@ -2799,6 +2799,7 @@
   "x.apply": "Confirmer et importer",
   "x.review": "Vérifier l’importation",
   "x.failed": "Vérifiez le classeur, la plage et la destination",
+  "x.macros": "Ce classeur contient des macros. DBVisual ignore le code VBA et les feuilles de macros Excel 4.0. Les formules qui en dépendent restent sans résultat.",
   "x.hidden": "Masquée",
   "x.null": "Importer les erreurs comme valeurs nulles",
   "x.count": "Lignes importées",

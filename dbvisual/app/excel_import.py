@@ -60,7 +60,7 @@ def convert(value, kind):
         return str(value)
     if kind == "bigint":
         d = Decimal(str(value))
-        if not d.is_finite() or d != d.to_integral() or abs(d) > 2**63 - 1:
+        if not d.is_finite() or d != d.to_integral() or not -(2**63) <= d < 2**63:
             raise ValueError("integer")
         return int(d)
     if kind == "decimal":
@@ -85,7 +85,7 @@ def suggest(values, dialect, kind=""):
         if types and types <= {int, Decimal}:
             kind = (
                 "bigint"
-                if types == {int} and all(abs(v) < 2**63 for v in real)
+                if types == {int} and all(-(2**63) <= v < 2**63 for v in real)
                 else "decimal"
             )
         else:

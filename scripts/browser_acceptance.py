@@ -2015,7 +2015,64 @@ print(s.store.create_definition_in("Default", "report", "Saved measurements", re
         report.close()
 
 
+def check_workbook_tabs_and_hidden_dependencies(app, page, expect):
+    from openpyxl import Workbook
+
+    with tempfile.TemporaryDirectory() as work:
+        source = Path(work) / "Production.xlsx"
+        book = Workbook()
+        data = book.active
+        data.title = "Shift hours"
+        data.append(["Code", "Hours"])
+        data.append(["A1", 4])
+        data.append(["B2", 7])
+        rates = book.create_sheet("Rates")
+        rates.append(["Code", "Rate"])
+        rates.append(["A1", 12])
+        rates.append(["B2", 6])
+        rates.sheet_state = "hidden"
+        rates["D2"] = "='Shift hours'!$B2*B2"
+        rates["D3"] = "='Shift hours'!$B3*B3"
+        book.create_sheet("Summary")["A1"] = "=SUM(Rates!D2:D3)"
+        data["E2"] = "=Summary!A1"
+        book.save(source)
+        open_page(page, app.url + "/connections")
+        frame = active_document(page) if page.locator("iframe.dbv-frame:visible").count() else page
+        get = frame.get_by_test_id
+        get("excel-import").first.click()
+        panel = get("excel-panel")
+        panel.get_by_label("Workbook path", exact=True).fill(str(source))
+        get("excel-inspect").click()
+        get("excel-add").click()
+        expect(get("excel-mode")).to_have_count(1)
+        get("excel-review").click()
+        expect(get("excel-convert")).to_be_disabled()
+        panel.get_by_role("combobox", name="Key", exact=True).click()
+        frame.get_by_role("option", name="Code", exact=True).click()
+        page.keyboard.press("Escape")
+        expect(get("excel-confirm")).to_have_count(0)
+        get("excel-review").click()
+        get("excel-convert").click()
+        get("excel-confirm").click()
+        wd = get("workbook-panel")
+        expect(get("workbook-matrix")).to_contain_text("Summary!A1")
+        wd.get_by_text("Worksheet map", exact=True).click()
+        tabs = get("workbook-tabs")
+        expect(tabs.get_by_role("tab")).to_have_count(3)
+        tabs.get_by_role("tab", name="Summary", exact=True).click()
+        grid = wd.locator("table").first
+        expect(grid).to_contain_text("=SUM(Rates!D2:D3)")
+        expect(grid).to_contain_text("90")
+        get("workbook-tree").get_by_text("← Rates", exact=True).click()
+        expect(grid).to_contain_text("='Shift hours'!$B2*B2")
+        get("workbook-tree").get_by_text("→ Summary", exact=True).click()
+        expect(grid).to_contain_text("=SUM(Rates!D2:D3)")
+        get("workbook-save").click()
+        expect(get("workbook-saved")).to_be_visible()
+
+
 CHECKS: list[Callable] = [
+    check_workbook_tabs_and_hidden_dependencies,
     check_linked_report_observes_external_notebook_changes,
     check_notebook_dependency_navigation_and_clear,
     check_grouped_percentage_in_browser_and_download,

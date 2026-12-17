@@ -2799,6 +2799,7 @@
   "x.apply": "Conferma e importa",
   "x.review": "Verifica importazione",
   "x.failed": "Controlla file, intervallo e destinazione",
+  "x.macros": "La cartella contiene macro. DBVisual esclude il codice VBA e i fogli macro di Excel 4.0. Le formule che ne dipendono restano irrisolte.",
   "x.hidden": "Nascosto",
   "x.null": "Importa gli errori come valori nulli",
   "x.count": "Righe importate",

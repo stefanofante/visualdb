@@ -88,3 +88,60 @@ def test_tolerance():
     for t in (float("inf"), -1):
         with pytest.raises(ValueError):
             compare(0, 0, t)
+
+
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        ('SUM(TRUE,2,"3")', 6),
+        ("AVERAGE(FALSE,4)", 2),
+        ('COUNT(TRUE,"3",FALSE,"x")', 3),
+        ("SUM(B1:B3)", 7),
+        ("COUNT(B1:B3)", 1),
+        ('SUM(B1,B2,"4")', 4),
+        ('SUM("not a number")', Error("#VALUE!")),
+        ("IFERROR(0^-1,9)", 9),
+        ("IFERROR(0^0,99)", 99),
+        ("C1=0", True),
+        ('C1=""', True),
+        ('1<"0"', True),
+        ("IF(C1,1,2)", 2),
+        ('IFERROR("a"+1,12)', 12),
+        ("IFERROR(1/0,77)", 77),
+        ('1="1"', False),
+        ("0=FALSE", False),
+    ],
+)
+def test_direct_arguments_and_sheet_references(expression, expected):
+    sheet = Sheet("Samples", cells={
+        "A1": Cell(123, "=" + expression),
+        "B1": Cell(True), "B2": Cell("3"), "B3": Cell(7),
+    })
+    result = Calculation(Workbook("check", 1900, {"Samples": sheet})).get("Samples!A1")
+    assert result == expected
+    if isinstance(expected, bool):
+        assert result is expected
+
+
+@pytest.mark.parametrize("calendar,serial", [(1900, 46023), (1904, 44561)])
+def test_date_system_controls_formula_values_and_date_inputs(calendar, serial):
+    import datetime as dt
+
+    sheet = Sheet("Dates", cells={
+        "A1": Cell(dt.datetime(2026, 1, 1)),
+        "B1": Cell(None, "=DATE(2026,1,1)"),
+        "C1": Cell(None, "=B1-A1"),
+        "D1": Cell(None, "=DATE(2025,13,1)"),
+    })
+    result = Calculation(Workbook("dates", calendar, {"Dates": sheet}))
+    assert result.get("Dates!B1") == result.get("Dates!D1") == serial
+    assert result.get("Dates!C1") == 0
+    assert result.stored_value("Dates!B1", "timestamp") == dt.datetime(2026, 1, 1)
+    assert result.stored_value("Dates!D1", "date") == dt.date(2026, 1, 1)
+
+
+def test_cross_sheet_cycles_stay_unresolved():
+    a = Sheet("Data", cells={"A1": Cell(1, "=Summary!B1")})
+    b = Sheet("Summary", cells={"B1": Cell(1, "=Data!A1"), "C1": Cell(0, "=IFERROR(B1,0)")})
+    calc = Calculation(Workbook("cycle", 1900, {"Data": a, "Summary": b}))
+    assert all(isinstance(calc.get(k), Blocked) for k in calc.formulas)
