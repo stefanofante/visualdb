@@ -154,3 +154,16 @@ def test_reopen_and_rename(tmp_path):
     store.create_all()
     store.create_all()
     assert evaluate(all_measures(store, app), current[-1].id, rows).value == 37
+
+
+@pytest.mark.parametrize("formula,expected", [("x", 4), ("1/x", 1)])
+def test_count_agrees_in_row_group_and_lineage(formula, expected):
+    rows = [{"x": x} for x in [4, None, "", "text", 0]]
+    results = []
+    for level, expression in (("row", formula), ("group", f"count({formula})")):
+        m = Measure(name="Count", source="test", expression=expression, level=level,
+                    operands=bind(expression, rows[0], {}), aggregation="count")
+        results.append(evaluate({m.id: m}, m.id, rows))
+    assert results[0].value == results[1].value == expected
+    assert results[0].included == results[1].included
+    assert len(results[0].included) == expected

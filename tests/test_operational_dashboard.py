@@ -232,3 +232,14 @@ def test_link_typed_keys():
     assert select(
         [{"id": "1"}, {"id": 1}, {"id": True}], {"a": link_values(r, 0)["target"]}
     ) == [{"id": 1}]
+
+
+def test_truncated_period_cannot_claim_a_change():
+    element = FormElement(id="volume", kind="summary", field="amount", aggregation="sum",
+                          indicator=Indicator(previous=True, comparison="calendar", period="date"))
+    rows = [{"date": "2026-03", "amount": 411}, {"date": "2026-04", "amount": 370}]
+    partial = measure(element, rows, partial=True)
+    assert partial.value == 370 and partial.coverage == "partial"
+    assert partial.reference is partial.delta is partial.percent is None
+    complete = measure(element, rows)
+    assert complete.delta == -41 and round(float(complete.percent), 2) == -9.98

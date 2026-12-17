@@ -131,6 +131,14 @@ def measure(element, rows, *, evaluator=None, catalog=None, metric=None, partial
     reading = Reading(
         value, reference, points=points, current=current, baseline=baseline, coverage=coverage
     )
+    if partial:
+        reading.coverage = "partial"
+        if settings.previous:
+            # A row limit may cut either period. The partial subtotal remains
+            # visible but must not be presented as a complete comparison.
+            reading.reference = None
+            reading.reason = "no_reference" if value is not None else "no_data"
+            return reading
     if value is None:
         reading.reason = "no_data"
         return reading

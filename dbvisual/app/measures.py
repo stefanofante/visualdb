@@ -296,6 +296,18 @@ def evaluate(
         raise ValueError("grain")
     cache = {}
     used = {}
+    counts = {}
+
+    def counted(m, operand, row, evaluated):
+        # COUNT(field) counts non-null inputs, including text and empty strings.
+        # COUNT(expression) counts actual results, never a failed calculation.
+        if operand[0] == "name":
+            binding = m.operands[operand[1]]
+            if binding.kind != "measure":
+                if rows[row][binding.target] is not None:
+                    return Decimal(1), ""
+                return None, "null"
+        return (Decimal(1), "") if not evaluated[1] else evaluated
 
     def calc(id, i):
         if (id, i) in cache:
@@ -331,7 +343,10 @@ def evaluate(
             if op in AGGREGATES:
                 args = [walk(t[1], x) for x in range(len(rows))]
                 if op == "count":
-                    return Decimal(sum(s != "null" for _, s in args)), ""
+                    states = [counted(m, t[1], n, v) for n, v in enumerate(args)]
+                    if id == key and t == parse(m.expression):
+                        counts.update(enumerate(states))
+                    return Decimal(sum(not s for _, s in states)), ""
                 v = summarize(op, [a for a, _ in args])
                 return (
                     (v, "")
@@ -368,12 +383,20 @@ def evaluate(
         ctx.rounding = root.rounding
         if root.level == "row":
             details = tuple((k, *calc(key, i)) for i, k in enumerate(identities))
+            if root.aggregation == "count":
+                tree = parse(root.expression)
+                details = tuple(
+                    (k, *counted(root, tree, n, (v, s)))
+                    for n, (k, v, s) in enumerate(details)
+                )
             value = summarize(root.aggregation, [x for _, x, _ in details])
             reason = "" if value is not None else ("empty" if not rows else "excluded")
         else:
             value, reason = calc(key, None)
 
             def detail(i, k):
+                if i in counts:
+                    return k, *counts[i]
                 args = [
                     calc(b.target, i)
                     for b in root.operands.values()
