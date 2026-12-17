@@ -429,7 +429,6 @@ class Calculation:
         self.trees = {}
         quota = [1500000]
         index = _reference_index(book)
-        self.active = set()
         for addr, formula in self.formulas.items():
             if cancel:
                 cancel.check()
@@ -444,10 +443,33 @@ class Calculation:
             ctx.prec = 76
             ctx.Emax = 1000
             ctx.Emin = -1000
-            for addr in self.formulas:
-                if cancel:
-                    cancel.check()
-                self.get(addr)
+            for addr in self.trees:
+                if addr not in self.values:
+                    self._calculate(addr, cancel)
+
+    def _calculate(self, root, cancel):
+        """Visit dependencies before their consumers without using the Python call stack."""
+        active = {root}
+        stack = [(root, iter(self.dependencies[root]))]
+        while stack:
+            if cancel:
+                cancel.check()
+            addr, remaining = stack[-1]
+            for dep in remaining:
+                if dep in self.values or dep not in self.trees:
+                    continue
+                if dep in active:
+                    # Only this path is cyclic. Keep independent calculations usable.
+                    self.values[dep] = Blocked("cycle " + dep)
+                    continue
+                active.add(dep)
+                stack.append((dep, iter(self.dependencies[dep])))
+                break
+            else:
+                stack.pop()
+                active.remove(addr)
+                if addr not in self.values:
+                    self.values[addr] = self._evaluate(addr)
 
     def _operand(self, addr):
         value = self.get(addr)
@@ -478,22 +500,22 @@ class Calculation:
     def get(self, addr):
         if addr in self.values:
             return self.values[addr]
-        if addr in self.active:
-            return Blocked("cycle " + addr)
-        if addr not in self.formulas:
-            cell = self.book.cell(addr)
-            if cell.status == "error":
-                return Error(str(cell.value))
-            if cell.status == "date":
-                return Blocked("date " + addr)
-            return cell.value
-        self.active.add(addr)
+        if addr in self.formulas:
+            # Never substitute a cached Excel result for an unevaluated formula.
+            return Blocked("unresolved " + addr)
+        cell = self.book.cell(addr)
+        if cell.status == "error":
+            return Error(str(cell.value))
+        if cell.status == "date":
+            return Blocked("date " + addr)
+        return cell.value
+
+    def _evaluate(self, addr):
         try:
             for dep in sorted(self.dependencies[addr]):
                 v = self.get(dep)
                 if isinstance(v, Blocked):
-                    self.values[addr] = Blocked((dep + " · " + v.reason)[:200])
-                    return self.values[addr]
+                    return Blocked((dep + " · " + v.reason)[:200])
             out = scalar(compute(self.trees[addr], self._operand))
             if out is None:
                 out = Decimal(0)
@@ -501,9 +523,6 @@ class Calculation:
                 raise Unsupported("non-finite")
         except Exception as e:
             out = Blocked(str(e)[:160] or "syntax")
-        finally:
-            self.active.remove(addr)
-        self.values[addr] = out
         return out
 
     def matrix(

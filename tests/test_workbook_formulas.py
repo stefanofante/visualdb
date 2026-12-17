@@ -162,3 +162,25 @@ def test_qualified_local_name_uses_the_defining_hidden_sheet():
     assert calc.dependencies["Parts!B1"] == {"Parts!A1", "Hidden rates!A1"}
     assert isinstance(calc.get("Parts!D1"), Blocked)
     assert Calculation(book, {"Hidden rates!A1": 8}).get("Parts!B1") == 24
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_deep_forward_chain_across_hidden_sheet_is_independent_of_sheet_order(reverse):
+    end = 2500
+    summary = Sheet("Totals", cells={
+        "A1": Cell(-1, "='Step costs'!A1+1"),
+        "B1": Cell(-1, "='Step costs'!B1"),
+        "B2": Cell(-1, "=B1+A1"),
+    })
+    steps = Sheet("Step costs", hidden=True, cells={
+        f"A{i}": Cell(-1, f"=A{i + 1}+1") for i in range(1, end)
+    })
+    steps.cells[f"A{end}"] = Cell(1)
+    steps.cells["B1"] = Cell(-1, "=Totals!B1")
+    order = [steps, summary] if reverse else [summary, steps]
+    book = Workbook("chain", 1900, {sheet.name: sheet for sheet in order})
+    for start in (1, 7):
+        result = Calculation(book, {f"Step costs!A{end}": start})
+        assert result.get("Totals!A1") == start + end
+        for address in ("Step costs!B1", "Totals!B1", "Totals!B2"):
+            assert isinstance(result.get(address), Blocked)
