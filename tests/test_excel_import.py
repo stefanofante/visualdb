@@ -400,3 +400,61 @@ def test_approval_revoked_during_import_rolls_back(tmp_path):
             assert conn.exec_driver_sql("SELECT value FROM parts WHERE code='00123'").scalar() == 9
     finally:
         engine.dispose()
+
+
+@pytest.mark.parametrize("dialect", ["sqlite", "duckdb"])
+def test_composite_links_validate_tuples_before_ddl_and_order_parent_first(dialect, tmp_path):
+    if dialect == "duckdb":
+        pytest.importorskip("duckdb_engine")
+    w = Workbook()
+    w.active.title = "Stock"
+    for row in (["site", "code"], ["A", 1], ["B", 2], ["A", 3]):
+        w.active.append(row)
+    child = w.create_sheet("Moves")
+    child.append(["piece", "plant"])
+    child.append([2, "A"])
+    source = io.BytesIO()
+    w.save(source)
+    book = inspect_bytes(source.getvalue(), ".xlsx")
+    parent = Mapping(sheet="Stock", table="stock", region="A1:B4", key=["site", "code"])
+    moves = Mapping(sheet="Moves", table="moves", region="A1:B2",
+                    references={"piece": ("stock", "code"), "plant": ("stock", "site")})
+    engine = sa.create_engine(dialect + ":///" + (tmp_path / "records.db").as_posix())
+    try:
+        # A and 2 exist individually but (A, 2) is not a valid stock key.
+        with pytest.raises(ValueError, match="Moves!2"):
+            review(engine, book, [moves, parent])
+        assert not sa.inspect(engine).has_table("moves")
+        from dbvisual.core.excel import Cell
+        book.sheets["Moves"].cells["B2"] = Cell("B", status="value")
+        plan = review(engine, book, [moves, parent])
+        assert plan.loads[0].ddl.count("FOREIGN KEY") == 1
+        assert apply(engine, book, plan) == 4
+        with engine.connect() as conn:
+            assert conn.exec_driver_sql("select * from moves").all() == [(2, "B")]
+            if dialect == "sqlite":
+                keys = conn.exec_driver_sql("pragma foreign_key_list(moves)").all()
+                assert [(r[0], r[3], r[4]) for r in keys] == [(0, "plant", "site"), (0, "piece", "code")]
+    finally:
+        engine.dispose()
+
+
+def test_detect_trigger_effect_on_an_earlier_import_batch(tmp_path):
+    from dbvisual.app.excel_import import DestinationConflict
+
+    book = makefile()
+    engine = sa.create_engine("sqlite:///" + str(tmp_path / "trigger.db"))
+    m = Mapping(sheet="Lots", region="A2:D5", table="parts", key=["key"])
+    try:
+        apply(engine, book, review(engine, book, [m]))
+        m.mode = "update"
+        with engine.begin() as conn:
+            conn.exec_driver_sql("UPDATE parts SET value=9 WHERE code='00124'")
+            conn.exec_driver_sql("CREATE TRIGGER adjust AFTER UPDATE ON parts "
+                                 "BEGIN UPDATE parts SET value=17 WHERE code='00123'; END")
+        with pytest.raises(DestinationConflict):
+            apply(engine, book, review(engine, book, [m]), batch_size=1)
+        with engine.connect() as conn:
+            assert conn.exec_driver_sql("SELECT value FROM parts ORDER BY code").scalars().all() == [0, 9, None]
+    finally:
+        engine.dispose()

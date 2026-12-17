@@ -816,12 +816,12 @@ webhooks and REST token after confirmation. The database tables remain intact.</
 
 <section id="x">
 <h2>Import Excel</h2>
-<p>Choose Import Excel on Home or in Database. Check the worksheet, header row, data range and converted types. Select a key only after checking all rows. Review the SQL and row counts before confirming. Reopen a saved mapping to update by key. For related ranges, choose a single parent key and check matches before selecting a relationship. For UTF-8 CSV files, set the column types explicitly.</p>
+<p>Choose Import Excel on Home or in Database. Select a sheet and check the header, range and types. Map all parts of a composite key. Review the SQL and row counts before loading. Reuse a saved mapping to update by key. For UTF-8 CSV files, set the column types explicitly.</p>
 </section>
 
 <section id="wc">
 <h2>Create application from Excel</h2>
-<p>Choose a key for each range. After import, open the workbook map to compare the database with an independent Excel calculation. Enter a JSON object with cell addresses for each case. Saved values are historical. Reopen the saved import to recalculate after editing a record. Compare the stored and recalculated fields. Confirm the changes to update the tables used by reports and charts. Choose the fields to sum and the horizontal axis for each table. Series with different units appear on separate charts. Choose a measure before creating the notebook draft.</p>
+<p>In Worksheet map, choose a tab. Follow ← to an input sheet and → to a sheet that uses its values. Hidden sheets can supply formulas. VBA and Excel 4.0 macros are skipped. Compare calculated cells with independent Excel results for each input case, for example {"Sales!D5":75.6}. A saved cell value may be stale. After editing a record, reopen the saved import, recalculate and review the changes before updating reports and charts. Choose a measure to draft a notebook.</p>
 </section>
 
 <section id="dash">
@@ -831,7 +831,7 @@ webhooks and REST token after confirmation. The database tables remain intact.</
 
 <section id="rc">
 <h2>Compare</h2>
-<p>Choose the reference and the observed source. Select a unique key or compare row counts without a key. Relative tolerance is a fraction of the absolute reference value. Review the selected corrections and their direction before saving. Deletions require separate confirmation.</p>
+<p>Choose a reference and an observed source. Map a unique key or compare row counts without one. To compare grams with a reference in kilograms, enter 0.001 as the factor. The absolute tolerance uses kilograms. The relative tolerance is a fraction of the absolute reference value. Check the direction and the values in destination units before applying corrections. Confirm deletions separately.</p>
 </section>
 
 <section id="pkg">

@@ -13,9 +13,10 @@ import sqlalchemy as sa
 from openpyxl.utils import get_column_letter
 from pydantic import BaseModel, Field
 
+from dbvisual.core.comparison import compare
 from dbvisual.core.crud import _exec_update
 from dbvisual.core.excel import Cell, rectangle
-from dbvisual.core.schema_ddl import ColumnSpec, TableSpec, compose_create_table
+from dbvisual.core.schema_ddl import ColumnSpec, ForeignKeySpec, TableSpec, compose_create_table
 from dbvisual.meta import objects
 
 
@@ -275,7 +276,7 @@ class Relationship:
 
 
 def relationship(child, column, parent, key, cancel=None, values=None):
-    if key not in parent.candidates or column not in child.mapping.columns.values():
+    if (key not in parent.candidates and key not in parent.mapping.key) or column not in child.mapping.columns.values():
         raise ValueError(
             f"{child.mapping.table}.{column} → {parent.mapping.table}.{key}"
         )
@@ -315,31 +316,67 @@ def relationships(book, choices, dialect, cancel=None):
     if len({p.mapping.table.casefold() for p in loads}) != len(loads):
         raise ValueError("table")
     for parent in loads:
-        if len(parent.mapping.key) != 1:
-            continue
-        key = parent.mapping.key[0]
-        values = {row[key] for row in parent.rows}
-        for child in loads:
-            if child is parent:
-                continue
-            for column in child.mapping.columns.values():
-                if child.mapping.types[column] == parent.mapping.types[key]:
-                    yield relationship(child, column, parent, key, cancel, values)
+        for key in parent.mapping.key:
+            values = {row[key] for row in parent.rows}
+            for child in loads:
+                if child is parent:
+                    continue
+                for column in child.mapping.columns.values():
+                    if child.mapping.types[column] == parent.mapping.types[key]:
+                        yield relationship(child, column, parent, key, cancel, values)
 
 
 def validate_links(loads, cancel=None):
     targets = {p.mapping.table: p for p in loads}
     if len({t.casefold() for t in targets}) != len(loads):
         raise ValueError("table")
+    constraints = {name: [] for name in targets}
     for p in loads:
+        composite = {}
+        links = constraints[p.mapping.table]
         for column, (table, col) in p.mapping.references.items():
             if table not in targets or targets[table] is p:
                 raise ValueError(table)
             link = relationship(p, column, targets[table], col, cancel)
             if link.missing:
                 raise ValueError(f"{link.first_error} · {column} → {table}.{col}")
-            if targets[table].mapping.key != [col]:
+            parent = targets[table]
+            if parent.mapping.key == [col]:
+                links.append(ForeignKeySpec(column, table, col))
+            elif col in parent.mapping.key:
+                fields = composite.setdefault(table, {})
+                if col in fields:
+                    raise ValueError(f"{table}.{col} · key")
+                fields[col] = column
+            else:
                 raise ValueError(f"{table}.{col} · key")
+        for table, fields in composite.items():
+            parent = targets[table]
+            keys = [c.name for c in parent.columns if c.primary_key]
+            if set(fields) != set(keys):
+                raise ValueError(f"{table} · key")
+            valid = {tuple(row[name] for name in keys) for row in parent.rows}
+            pairs = [(fields[name], name) for name in keys]
+            for i, (n, row) in enumerate(zip(p.numbers, p.rows, strict=True)):
+                if cancel and i % 200 == 0:
+                    cancel.check()
+                values = tuple(row[name] for name, _ in pairs)
+                if not all(x is None for x in values) and values not in valid:
+                    raise ValueError(f"{p.mapping.sheet}!{n} · {list(fields.values())} → {table}")
+            first, remote = pairs[0]
+            links.append(ForeignKeySpec(first, table, remote, additional=tuple(pairs[1:])))
+    return constraints
+
+
+def _load_order(loads):
+    from graphlib import TopologicalSorter
+
+    targets = {p.mapping.table: p for p in loads}
+    graph = TopologicalSorter({
+        name: {table for table, _ in load.mapping.references.values()}
+        for name, load in targets.items()
+    })
+    return [targets[name] for name in graph.static_order()]
 
 
 def destination(engine):
@@ -515,7 +552,8 @@ class Review:
 
 def review(engine, book, mappings, cancel=None):
     loads = [prepare(book, m, engine.dialect.name, cancel) for m in mappings]
-    validate_links(loads, cancel)
+    constraints = validate_links(loads, cancel)
+    _load_order(loads)  # Reject cycles before offering a writable plan.
     stamps = []
     with engine.connect() as conn:
         for p in loads:
@@ -523,7 +561,7 @@ def review(engine, book, mappings, cancel=None):
             shape, p.before = _inspect(conn, p, cancel)
             if m.mode == "create":
                 p.ddl = compose_create_table(
-                    engine.dialect, TableSpec(m.table, p.columns)
+                    engine.dialect, TableSpec(m.table, p.columns, constraints[m.table])
                 )
             for row in p.rows:
                 old = p.before.get(tuple(row[k] for k in m.key))
@@ -544,6 +582,35 @@ def review(engine, book, mappings, cancel=None):
     return Review(book.sha256, destination(engine), loads, objects.digest(stamps))
 
 
+def _verify_rows(conn, load, cancel):
+    """Check all mapped keyed values after the last batch, including trigger effects."""
+    mapping = load.mapping
+    if not mapping.key:
+        return
+    table = _table(conn, load)
+    names = mapping.key
+    size = max(1, min(250, 800 // len(names)))
+    for offset in range(0, len(load.rows), size):
+        if cancel:
+            cancel.check()
+        pending = {
+            tuple(row[k] for k in names): row for row in load.rows[offset : offset + size]
+        }
+        if len(names) == 1:
+            condition = table.c[names[0]].in_([key[0] for key in pending])
+        else:
+            condition = sa.or_(*(
+                sa.and_(*(table.c[k] == v for k, v in zip(names, key, strict=True)))
+                for key in pending
+            ))
+        for actual in conn.execute(sa.select(table).where(condition)).mappings():
+            row = pending.pop(tuple(actual[k] for k in names), None)
+            if row is None or any(compare(v, actual[k]).status != "match" for k, v in row.items()):
+                raise DestinationConflict(mapping.table)
+        if pending:
+            raise DestinationConflict(mapping.table)
+
+
 def apply(engine, book, plan, *, cancel=None, progress=None, batch_size=250, before_commit=None):
     if batch_size < 1:
         raise ValueError("batch")
@@ -556,20 +623,21 @@ def apply(engine, book, plan, *, cancel=None, progress=None, batch_size=250, bef
     # before the first insert/update. An error must never commit a prior batch.
     completed = 0
     created = []
+    ordered = _load_order(check.loads)
     try:
         with engine.begin() as conn:
             if conn.dialect.name == "sqlite":
                 conn.exec_driver_sql("BEGIN IMMEDIATE")
-            for load in check.loads:
+            for load in ordered:
                 if load.issues and load.mapping.errors != "null":
                     raise ValueError(load.issues[0])
-            for load in check.loads:
+            for load in ordered:
                 if cancel:
                     cancel.check()
                 if load.ddl:
                     conn.exec_driver_sql(load.ddl)
                     created.append(load.mapping.table)
-            for load in check.loads:
+            for load in ordered:
                 m = load.mapping
                 table = _table(conn, load)
                 for pos in range(0, len(load.rows), batch_size):
@@ -593,6 +661,8 @@ def apply(engine, book, plan, *, cancel=None, progress=None, batch_size=250, bef
                         progress(completed)
                     if cancel:
                         cancel.check()
+            for load in ordered:
+                _verify_rows(conn, load, cancel)
             if before_commit is not None:
                 before_commit()
             if cancel:
@@ -603,7 +673,13 @@ def apply(engine, book, plan, *, cancel=None, progress=None, batch_size=250, bef
             for name in reversed(created):
                 try:
                     with engine.begin() as conn:
-                        sa.Table(name, sa.MetaData(), quote=True).drop(conn)
+                        # An implicitly committed object is visible to other users.
+                        # Never drop a populated table during compensation.
+                        created_table = sa.Table(name, sa.MetaData(), quote=True)
+                        if conn.scalar(sa.select(sa.literal(1)).select_from(created_table).limit(1)):
+                            residue.append(name)
+                        else:
+                            created_table.drop(conn)
                 except Exception:
                     residue.append(name)
             if residue:

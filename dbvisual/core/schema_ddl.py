@@ -108,6 +108,11 @@ class ForeignKeySpec:
     ref_table: str
     ref_column: str
     name: str | None = None
+    additional: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def pairs(self):
+        return ((self.column, self.ref_column), *self.additional)
 
 
 @dataclass(slots=True)
@@ -163,10 +168,15 @@ def compose_create_table(dialect: Dialect, table: TableSpec) -> str:
         remote = md.tables.get(fk.ref_table)
         if remote is None:
             remote = Table(fk.ref_table, md)
-        if fk.ref_column not in remote.c and remote is not tbl:
-            remote.append_column(Column(fk.ref_column, Integer))
+        for _, name in fk.pairs:
+            if name not in remote.c and remote is not tbl:
+                remote.append_column(Column(name, Integer))
         tbl.append_constraint(
-            ForeignKeyConstraint([fk.column], [remote.c[fk.ref_column]], name=fk.name)
+            ForeignKeyConstraint(
+                [tbl.c[column] for column, _ in fk.pairs],
+                [remote.c[name] for _, name in fk.pairs],
+                name=fk.name,
+            )
         )
     return str(CreateTable(tbl).compile(dialect=dialect)).strip()
 
@@ -206,7 +216,8 @@ def compose_add_foreign_key(dialect: Dialect, table: str, fk: ForeignKeySpec) ->
     q = dialect.identifier_preparer.quote
     return (
         f"ALTER TABLE {q(table)} ADD CONSTRAINT {q(name)} "
-        f"FOREIGN KEY ({q(fk.column)}) REFERENCES {q(fk.ref_table)}({q(fk.ref_column)})"
+        f"FOREIGN KEY ({', '.join(q(c) for c, _ in fk.pairs)}) "
+        f"REFERENCES {q(fk.ref_table)}({', '.join(q(c) for _, c in fk.pairs)})"
     )
 
 
