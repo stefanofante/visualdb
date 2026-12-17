@@ -1,4 +1,4 @@
-"""Exercise the installed Standard edition on a clean Windows or macOS runner."""
+"""Exercise the installed DBVisual application on a clean Windows or macOS runner."""
 
 import os
 import socket
@@ -21,13 +21,16 @@ from platformdirs import user_data_path
 def check_demo(url: str, demo: Path, version: str) -> None:
     from playwright.sync_api import expect, sync_playwright
 
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from editions.acustica.smoke import verify_worksheets
+
     TARGET.mkdir(exist_ok=True)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
         page = browser.new_page(locale="en-US", viewport={"width": 1440, "height": 900})
         open_page(page, url + "/about")
         expect(page.locator("body")).to_contain_text(version)
-        print(f"Installed Standard reports {version}")
+        print(f"Installed DBVisual reports {version}")
         open_page(page, url + "/connections")
         page.get_by_role("button", name="Open demo database", exact=True).click()
         chooser = page.get_by_role("dialog").filter(has_text="Sample database")
@@ -54,6 +57,7 @@ def check_demo(url: str, demo: Path, version: str) -> None:
         print("Sales analysis and discount notebook passed")
         check_workbook_tabs_and_hidden_dependencies(app, page, expect)
         print("Workbook import, hidden sheet formulas, navigation and application save passed")
+        verify_worksheets(page, url, demo)
         browser.close()
 
 

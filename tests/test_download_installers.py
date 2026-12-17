@@ -93,7 +93,7 @@ def test_standard_only_releases(version):
         dl.select_installers(version, set(names), "acustica")
 
 
-@pytest.mark.parametrize("version", ["1.2.4.0", "1.2.4.1", VERSION, "1.2.6.0-rc.1"])
+@pytest.mark.parametrize("version", ["1.2.4.0", "1.2.4.1", VERSION, "1.2.5.1-rc.1"])
 def test_incomplete_releases_never_silently_drop_an_edition(version):
     names = [n.replace(VERSION, version) for n in NAMES]
     for partial in (names[:2], names[:3], names[1:]):
@@ -168,3 +168,36 @@ def test_unpublished_tag(checkout, monkeypatch):
     monkeypatch.setattr(dl, "urlopen", missing)
     with pytest.raises(SystemExit, match="No public release for v1.2.5.0"):
         dl.main([])
+
+
+@pytest.mark.parametrize("version", ["1.2.6.0-rc.1", "1.2.6.0", "1.2.6.1", "2.0.0.0"])
+def test_integrated_release_requires_exactly_the_two_platforms(version, capsys):
+    names = [name.replace(VERSION, version) for name in NAMES]
+    assert dl.select_installers(version, set(names[:2])) == names[:2]
+    assert dl.select_installers(version, set(names)) == names[:2]
+    for platform, expected in zip(("windows", "macos"), names[:2]):
+        assert dl.select_installers(version, {expected}, platform=platform) == [expected]
+        with pytest.raises(SystemExit, match="Missing installers"):
+            dl.select_installers(version, {expected})
+        dl.main(["--print-name", platform, "--edition", "all", "--tag", "v" + version])
+        assert capsys.readouterr().out.splitlines() == [expected]
+    with pytest.raises(SystemExit, match="ACUSTICA is included"):
+        dl.main(["--print-name", "macos", "--edition", "acustica", "--tag", "v" + version])
+    with pytest.raises(SystemExit, match="ACUSTICA is included"):
+        dl.select_installers(version, set(names), "acustica")
+
+
+def test_integrated_download_gets_only_the_dbvisual_binaries(checkout, monkeypatch):
+    names = [name.replace(VERSION, "1.2.6.0") for name in NAMES[:2]]
+    calls = []
+
+    def fetch(url, timeout):
+        if url.endswith("/tags/v1.2.6.0"):
+            return io.BytesIO(json.dumps({"assets": [metadata(n) for n in names]}).encode())
+        calls.append(url.rsplit("/", 1)[1])
+        return io.BytesIO(calls[-1].encode())
+
+    monkeypatch.setattr(dl, "urlopen", fetch)
+    dl.main(["--tag", "v1.2.6.0"])
+    assert calls == names
+    assert {p.name for p in (checkout / "installers/v1.2.6.0").iterdir()} == set(names)

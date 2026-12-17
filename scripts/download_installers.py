@@ -17,6 +17,20 @@ PLATFORM_FILES = {"windows": "Windows-x64-Setup.exe", "macos": "macOS-arm64.dmg"
 EDITIONS = {"standard": "DBVisual", "acustica": "DBVisual-ACUSTICA"}
 LEGACY_VERSIONS = {"1.2.0.0", "1.2.1.0", "1.2.2.0"}
 FIRST_ACUSTICA = (1, 2, 4, 0)
+INTEGRATED_ACUSTICA = (1, 2, 6, 0)
+
+
+def editions_for(version: str, edition: str) -> list[str]:
+    """The release version determines which packages must be present."""
+    number = tuple(map(int, version.partition("-rc.")[0].split(".")))
+    separate = FIRST_ACUSTICA <= number < INTEGRATED_ACUSTICA
+    if edition == "acustica" and number >= INTEGRATED_ACUSTICA:
+        raise SystemExit(
+            "ACUSTICA is included in DBVisual. Choose Open demo database on Home."
+        )
+    if edition == "all":
+        return list(EDITIONS) if separate else ["standard"]
+    return [edition]
 
 
 def installer_name(platform: str, version: str, edition: str = "standard") -> str:
@@ -27,11 +41,7 @@ def select_installers(
     version: str, available: set[str], edition: str = "all", platform: str | None = None
 ) -> list[str]:
     platforms = [platform] if platform else list(PLATFORM_FILES)
-    editions = [edition]
-    if edition == "all":
-        # A missing edition on a current release must not look like an older release.
-        number = tuple(map(int, version.partition("-rc.")[0].split(".")))
-        editions = list(EDITIONS) if number >= FIRST_ACUSTICA else ["standard"]
+    editions = editions_for(version, edition)
     names = [installer_name(p, version, e) for e in editions for p in platforms]
     if (
         version in LEGACY_VERSIONS
@@ -83,7 +93,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--edition",
         choices=["all", *EDITIONS],
-        help="Default: all editions in the release.",
+        help="ACUSTICA is a separate package only for 1.2.4.x and 1.2.5.x.",
     )
     parser.add_argument(
         "--tag", help="Release tag, e.g. v1.2.5.0. Defaults to the checkout version."
@@ -95,7 +105,7 @@ def main(argv: list[str] | None = None) -> None:
     mode.add_argument(
         "--print-name",
         choices=PLATFORM_FILES,
-        help="Print build filename(s) without downloading. Defaults to Standard.",
+        help="Print build filename(s) without downloading. Defaults to DBVisual.",
     )
     args = parser.parse_args(argv)
     if args.tag is None:
@@ -105,10 +115,9 @@ def main(argv: list[str] | None = None) -> None:
         if not re.fullmatch(r"v\d+\.\d+\.\d+\.\d+(?:-rc\.\d+)?", args.tag):
             parser.error("Expected a release tag such as v1.2.5.0 or v1.2.5.0-rc.1")
         version = args.tag[1:]
+    selection = args.edition or ("standard" if args.print_name else "all")
+    editions = editions_for(version, selection)
     if args.print_name:
-        editions = (
-            list(EDITIONS) if args.edition == "all" else [args.edition or "standard"]
-        )
         for edition in editions:
             print(installer_name(args.print_name, version, edition))
         return
@@ -129,7 +138,7 @@ def main(argv: list[str] | None = None) -> None:
         raise
     assets = {a["name"]: a for a in release["assets"]}
     names = select_installers(
-        version, set(assets), args.edition or "all", args.platform
+        version, set(assets), selection, args.platform
     )
     folder = ROOT / "installers" / tag
     folder.mkdir(parents=True, exist_ok=True)

@@ -2947,5 +2947,7 @@
   "auto.help_recovery": "Après une interruption, suspendez la règle et vérifiez la Database et le fichier produit. Clôturez l’exécution sans la relancer et testez la règle avant de la réactiver. Un fichier marqué comme vérifié reste exclu même après la suppression de son entrée dans l’historique.",
   "ap.help_join": "Si le champ de Join n’a pas de contrainte d’unicité, vérifiez les correspondances en local. Une vente associée à deux lignes peut être comptée deux fois. Si DBVisual détecte une clé répétée, vérifiez la question et les deux champs de Join avant de les envoyer à l’assistant.",
   "examples.contour_notebook": "ISO 226 - Courbes isosoniques",
-  "examples.contour_chart": "Spectre et courbes isosoniques"
+  "examples.contour_chart": "Spectre et courbes isosoniques",
+  "examples.acustica": "ACUSTICA · 10 Workbooks",
+  "examples.acustica_help": "Ouvrez un Workbook pour modifier les données d’entrée et voir les résultats. Les Tabs sources affichent les cellules et les formules d’origine. DBVisual enregistre vos modifications dans le dossier de démonstration et préserve les anciennes installations d’ACUSTICA."
 }

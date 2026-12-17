@@ -2947,5 +2947,7 @@
   "auto.help_recovery": "Dopo un’interruzione sospendi la regola e controlla il Database e il file prodotto. Chiudi l’esecuzione interrotta senza ripeterla e prova la regola prima di riattivarla. Un file contrassegnato come verificato resta escluso anche quando la voce esce dalla cronologia.",
   "ap.help_join": "Se il campo di Join non ha un vincolo di unicità, controlla le corrispondenze in locale. Una vendita associata a due righe può essere conteggiata due volte. Se DBVisual trova una chiave ripetuta, controlla la domanda e i due campi di Join prima di inviarli all’assistente.",
   "examples.contour_notebook": "ISO 226 - confronto isofoniche",
-  "examples.contour_chart": "Spettro e isofoniche"
+  "examples.contour_chart": "Spettro e isofoniche",
+  "examples.acustica": "ACUSTICA · 10 Workbook",
+  "examples.acustica_help": "Apri un Workbook per modificare gli Input e vedere i risultati. I Tab di origine mostrano le celle e le formule originali. DBVisual salva le modifiche nella cartella demo e lascia intatte le installazioni precedenti di ACUSTICA."
 }

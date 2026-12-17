@@ -53,7 +53,7 @@ jobs:
         env:
           DBVISUAL_GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/check_installers.py previous
-      - name: Fetch both editions from this build
+      - name: Fetch the DBVisual package for this platform
         if: inputs.candidate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -61,9 +61,8 @@ jobs:
         run: |
           name=$(python scripts/download_installers.py --print-name ${{ matrix.platform }})
           gh run download "$GITHUB_RUN_ID" -n "$name" -D installers/current
-          gh run download "$GITHUB_RUN_ID" -n "acustica-${{ matrix.arch }}" -D installers/current
           python scripts/check_installers.py record --directory installers/current --platform ${{ matrix.platform }} --receipt ${{ matrix.platform }}-${{ matrix.mode }}.json
-      - name: Fetch and verify both published editions
+      - name: Fetch and verify the published DBVisual package
         if: ${{ !inputs.candidate }}
         env:
           DBVISUAL_GITHUB_TOKEN: ${{ github.token }}
@@ -88,76 +87,63 @@ jobs:
             Write-Output "$product setup version $file verified"
           }
           $shell = New-Object -ComObject WScript.Shell
-          foreach ($edition in 'standard', 'acustica') {
-            $name = python scripts/download_installers.py --print-name windows --edition $edition
-            $setup = (Get-Item -Path "installers/*/$name").FullName
-            $product = if ($edition -eq "standard") { "DBVisual" } else { "DBVisual ACUSTICA" }
-            Assert-SetupIdentity (Get-Item -LiteralPath $setup).VersionInfo $product $version
-            $process = Start-Process -FilePath $setup -Wait -PassThru -WindowStyle Hidden -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
-            if ($process.ExitCode) { throw "Installer failed with exit code $($process.ExitCode)" }
-            $binary = Join-Path $env:LOCALAPPDATA "Programs/$product/$product.exe"
-            $info = (Get-Item -LiteralPath $binary).VersionInfo
-            if ($info.FileVersion -ne $version -or $info.ProductVersion -ne $version -or $info.ProductName -ne $product) {
-              throw "Incorrect executable identity for $product"
-            }
-            $link = Join-Path ([Environment]::GetFolderPath("Programs")) "$product/$product.lnk"
-            if (!(Test-Path -LiteralPath $link) -or $shell.CreateShortcut($link).TargetPath -ne $binary) { throw "Invalid Start shortcut" }
-            $appId = if ($edition -eq "standard") { "{2B365F56-C829-4FE7-A607-A2A81DA18930}" } else { "{BA89DAB7-1498-4A23-9E81-63BD94215050}" }
-            $key = Get-ItemProperty -LiteralPath "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\${appId}_is1"
-            $folder = Split-Path -Parent $binary
-            if ($key.DisplayVersion -ne $version -or $key.InstallLocation.TrimEnd('\') -ne $folder) {
-              throw "Unexpected installed version or location for $product ($($key.DisplayVersion))"
-            }
-            Write-Output "$product $version verified in setup, executable, registration and Start menu"
+          $name = python scripts/download_installers.py --print-name windows
+          $setup = (Get-Item -Path "installers/*/$name").FullName
+          $product = "DBVisual"
+          Assert-SetupIdentity (Get-Item -LiteralPath $setup).VersionInfo $product $version
+          $process = Start-Process -FilePath $setup -Wait -PassThru -WindowStyle Hidden -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          if ($process.ExitCode) { throw "Installer failed with exit code $($process.ExitCode)" }
+          $binary = Join-Path $env:LOCALAPPDATA "Programs/$product/$product.exe"
+          $info = (Get-Item -LiteralPath $binary).VersionInfo
+          if ($info.FileVersion -ne $version -or $info.ProductVersion -ne $version -or $info.ProductName -ne $product) {
+            throw "Incorrect executable identity for $product"
           }
+          $link = Join-Path ([Environment]::GetFolderPath("Programs")) "$product/$product.lnk"
+          if (!(Test-Path -LiteralPath $link) -or $shell.CreateShortcut($link).TargetPath -ne $binary) { throw "Invalid Start shortcut" }
+          $appId = "{2B365F56-C829-4FE7-A607-A2A81DA18930}"
+          $key = Get-ItemProperty -LiteralPath "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\${appId}_is1"
+          $folder = Split-Path -Parent $binary
+          if ($key.DisplayVersion -ne $version -or $key.InstallLocation.TrimEnd('\') -ne $folder) {
+            throw "Unexpected installed version or location for $product ($($key.DisplayVersion))"
+          }
+          Write-Output "$product $version verified in setup, executable, registration and Start menu"
           "STANDARD=$env:LOCALAPPDATA\Programs\DBVisual\DBVisual.exe" >> $env:GITHUB_ENV
-          "ACUSTICA=$env:LOCALAPPDATA\Programs\DBVisual ACUSTICA\DBVisual ACUSTICA.exe" >> $env:GITHUB_ENV
-      - name: Mount images and copy applications on Apple Silicon
+      - name: Mount the DBVisual disk image and install on Apple Silicon
         if: runner.os == 'macOS'
         run: |
           test "$(uname -m)" = arm64
-          for edition in standard acustica; do
-            name=$(python scripts/download_installers.py --print-name macos --edition "$edition")
-            dmg=$(find installers -name "$name" -type f)
-            hdiutil verify "$dmg"
-            mount="$RUNNER_TEMP/$edition"
-            hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$mount"
-            product="DBVisual"
-            if [ "$edition" = acustica ]; then product="DBVisual ACUSTICA"; fi
-            if [ -d "$RUNNER_TEMP/$product.app" ]; then
-              mv "$RUNNER_TEMP/$product.app" "$RUNNER_TEMP/previous-$edition.app"
-            fi
-            ditto "$mount/$product.app" "$RUNNER_TEMP/$product.app"
-            hdiutil detach "$mount"
-            exe="$RUNNER_TEMP/$product.app/Contents/MacOS/$product"
-            lipo "$exe" -verify_arch arm64
-            echo "$(echo "$edition" | tr '[:lower:]' '[:upper:]')=$exe" >> "$GITHUB_ENV"
-          done
-      - name: Validate installed identities and contents
+          name=$(python scripts/download_installers.py --print-name macos)
+          dmg=$(find installers -name "$name" -type f)
+          hdiutil verify "$dmg"
+          mount="$RUNNER_TEMP/standard"
+          hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$mount"
+          if [ -d "$RUNNER_TEMP/DBVisual.app" ]; then
+            mv "$RUNNER_TEMP/DBVisual.app" "$RUNNER_TEMP/previous-standard.app"
+          fi
+          ditto "$mount/DBVisual.app" "$RUNNER_TEMP/DBVisual.app"
+          hdiutil detach "$mount"
+          exe="$RUNNER_TEMP/DBVisual.app/Contents/MacOS/DBVisual"
+          lipo "$exe" -verify_arch arm64
+          echo "STANDARD=$exe" >> "$GITHUB_ENV"
+      - name: Validate installed identity and contents
         shell: bash
         run: |
           python scripts/desktop_metadata.py --verify "$STANDARD"
-          python scripts/desktop_metadata.py --verify "$ACUSTICA" --acustica
-      - name: Launch Standard and exercise the sample database and Python
+      - name: Launch DBVisual and exercise the demo, Python and all ten ACUSTICA workbooks
         run: python scripts/smoke_installed.py "${{ env.STANDARD }}"
-      - name: Launch ACUSTICA and exercise all ten workbooks
-        if: ${{ !cancelled() && env.ACUSTICA != '' }}
-        run: python editions/acustica/smoke.py "${{ env.ACUSTICA }}"
-
-      - name: Uninstall both editions and check the shortcuts
+      - name: Uninstall DBVisual and check the shortcut
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          foreach ($binary in $env:STANDARD, $env:ACUSTICA) {
-            $product = [IO.Path]::GetFileNameWithoutExtension($binary)
-            $uninstaller = Join-Path (Split-Path -Parent $binary) "unins000.exe"
-            $process = Start-Process -FilePath $uninstaller -Wait -PassThru -WindowStyle Hidden -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
-            $link = Join-Path ([Environment]::GetFolderPath("Programs")) "$product/$product.lnk"
-            $binaryLeft = Test-Path -LiteralPath $binary
-            $linkLeft = Test-Path -LiteralPath $link
-            Write-Output "$product uninstall exit $($process.ExitCode), executable present $binaryLeft, shortcut present $linkLeft"
-            if ($process.ExitCode -or $binaryLeft -or $linkLeft) { throw "Uninstall failed for $product" }
-          }
+          $binary = $env:STANDARD
+          $product = [IO.Path]::GetFileNameWithoutExtension($binary)
+          $uninstaller = Join-Path (Split-Path -Parent $binary) "unins000.exe"
+          $process = Start-Process -FilePath $uninstaller -Wait -PassThru -WindowStyle Hidden -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          $link = Join-Path ([Environment]::GetFolderPath("Programs")) "$product/$product.lnk"
+          $binaryLeft = Test-Path -LiteralPath $binary
+          $linkLeft = Test-Path -LiteralPath $link
+          Write-Output "$product uninstall exit $($process.ExitCode), executable present $binaryLeft, shortcut present $linkLeft"
+          if ($process.ExitCode -or $binaryLeft -or $linkLeft) { throw "Uninstall failed for $product" }
       - name: Check that the previous profile survived
         if: matrix.mode == 'upgrade'
         run: python scripts/check_installers.py retained

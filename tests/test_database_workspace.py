@@ -28,7 +28,7 @@ from dbvisual.meta.secrets import SecretStore
 from dbvisual.meta.store import MetadataStore
 
 
-@pytest.mark.parametrize("route", ["/connections", "/acustica"])
+@pytest.mark.parametrize("route", ["/connections", "/demo/acustica"])
 def test_initial_response_redirects_before_webview_binds_drop(monkeypatch, route):
     from dbvisual.app import workspace
     from dbvisual.app.pages.connections import index

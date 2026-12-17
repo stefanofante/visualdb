@@ -1,5 +1,7 @@
 # Desktop packages
 
+## Published packages for 1.2.5.0
+
 [DBVisual v1.2.5.0 · 15 December 2026](https://github.com/stefanofante/visualdb/releases/tag/v1.2.5.0)
 
 | Edition | Download | Bytes |
@@ -9,25 +11,24 @@
 | ACUSTICA | [Windows x64 (.exe)](https://github.com/stefanofante/visualdb/releases/download/v1.2.5.0/DBVisual-ACUSTICA-1.2.5.0-Windows-x64-Setup.exe) | 357679711 |
 | ACUSTICA | [macOS ARM64 (.dmg)](https://github.com/stefanofante/visualdb/releases/download/v1.2.5.0/DBVisual-ACUSTICA-1.2.5.0-macOS-arm64.dmg) | 85148201 |
 
-**Standard** starts on Home with a demo database and seven examples. **ACUSTICA**
-opens ten acoustics workbooks backed by individual SQLite databases. Choose
-Windows 10 or 11 x64 or an Apple Silicon Mac. Both editions bundle Python,
-NiceGUI, SQLite, DuckDB and the drivers in `all-drivers`. SQL Server still
-requires a system ODBC driver. SQLCipher requires a separate driver.
-For Linux, [run Standard from source](../README.md#install-from-source-venv) in web mode.
+In 1.2.5.0, Standard and ACUSTICA have separate installers. From 1.2.6.0
+onward, DBVisual includes the ACUSTICA catalogue under **Home → Open demo
+database**. The Windows and macOS packages include Python, NiceGUI, SQLite,
+DuckDB and the drivers in `all-drivers`. SQL Server requires a system ODBC
+driver. SQLCipher requires a separate driver.
+For Linux, [run DBVisual from source](../README.md#install-from-source-venv) in web mode.
 
 ## Download and verify
 
 For the published packages above, run
 `python scripts/download_installers.py --tag v1.2.5.0` with Python 3.11 or later.
-With no options it uses the version in `pyproject.toml`, downloads both platforms
-and all published editions, and writes to `installers/<tag>/`. Use `--edition
-standard` or `--edition acustica` and optionally `--platform windows` or
-`--platform macos` to narrow the selection.
+With no options the script uses the version in `pyproject.toml` and writes
+the packages to `installers/<tag>/`. Choose `--platform windows` or
+`--platform macos` for one platform. Versions 1.2.4.x and 1.2.5.x also support
+`--edition standard` and `--edition acustica` for the separate installers.
 The script stops if a requested package is absent. It verifies size and SHA-256
-before replacing an existing file. To inspect a build name offline,
-`python scripts/download_installers.py --print-name windows` still prints one
-Standard filename. Add `--edition acustica` for ACUSTICA. Build names use
+before replacing an existing file. To inspect a build name offline, use
+`python scripts/download_installers.py --print-name windows`. Build names use
 four version components and an optional `-rc.N` suffix.
 
 ### SHA-256 for v1.2.5.0
@@ -49,27 +50,23 @@ Use **About** in DBVisual to identify the application version.
 To build a candidate without publishing, run **Actions → Desktop candidates**
 on `master`. Leave `candidate_version` empty to build the version in
 `pyproject.toml`. To preview a later version, enter a newer four-part number.
-That override applies only to the disposable runner checkout. The Standard
-build tests the unmodified source first. The freezer checks installed package
-metadata against `pyproject.toml` before bundling either edition.
+That override applies only to the disposable runner checkout. The build tests
+the unmodified source first. The freezer checks installed package metadata
+against `pyproject.toml` before bundling DBVisual.
 
-Both editions are installed on fresh Windows x64 and macOS ARM64 runners.
-A second job for each platform installs 1.2.5.0 before applying the candidate.
-Each job records the size and SHA-256 of both installers, checks installed
-metadata and opens the applications. The job checks that its test database
-survives the upgrade and, on Windows, removal of both applications. Hosted
-runners include development tools. These checks do not establish behaviour
-on a machine without Python or after an operating system reboot.
-
-For local inspection, extract the two Standard and the `acustica-x64` and
-`acustica-arm64` artifacts from the same run.
+Each Windows x64 and macOS ARM64 build produces a single package. One job
+installs it on a fresh runner. Another installs the public 1.2.5.0 packages,
+writes a test database in each profile, then upgrades DBVisual. Both jobs
+record the size and SHA-256, check the installed metadata and open the demo
+catalogue and all ten ACUSTICA workbooks. On Windows they also uninstall
+DBVisual. The upgrade test checks both user profiles for the original data.
+Hosted runners include development tools. These checks do not establish
+behaviour on a machine without Python or after an operating system reboot.
 
 | Target | Artifact | Installation |
 | --- | --- | --- |
-| Standard · Windows 10/11 x64 | `DBVisual-<version>-Windows-x64-Setup.exe` | Double-click the installer. It installs for the current user and creates a Start menu entry. The installer includes Microsoft's offline WebView2 runtime and runs it if needed. |
-| Standard · macOS Apple Silicon | `DBVisual-<version>-macOS-arm64.dmg` | Open the image, drag DBVisual into Applications and open it from there. |
-| ACUSTICA · Windows 10/11 x64 | `DBVisual-ACUSTICA-<version>-Windows-x64-Setup.exe` | Run Setup and choose DBVisual ACUSTICA from Start. |
-| ACUSTICA · macOS Apple Silicon | `DBVisual-ACUSTICA-<version>-macOS-arm64.dmg` | Drag DBVisual ACUSTICA into Applications. |
+| Windows 10/11 x64 | `DBVisual-<version>-Windows-x64-Setup.exe` | Double-click the installer. It installs for the current user and creates a Start menu entry. The installer includes Microsoft's offline WebView2 runtime and runs it if needed. |
+| macOS Apple Silicon | `DBVisual-<version>-macOS-arm64.dmg` | Open the image, drag DBVisual into Applications and open it from there. |
 
 `<version>` is the four-part version of the build. On macOS, `1.2.6.0` maps
 to `CFBundleShortVersionString` `1.2.6` and `CFBundleVersion` `102.6.0`.
@@ -109,7 +106,7 @@ under `dist/`.
 | `scripts/browser_acceptance.py` | Source tests, Windows and macOS, in Chromium | The application run from source in a real browser: grid filters and sorting, date and time pickers, the relationship diagram, live analysis in two windows, exported files compared with the grid, a notebook with its kernel, the sample database and its examples. |
 | `scripts/smoke_desktop.py` | Packaging runners, Chromium on Windows and WebKit on macOS | The frozen executable in web mode: pages, menu, help and the web file picker. |
 | `dist/environment/` | Packaging runners | `requirements-*.txt` lists every bundled Python distribution at its resolved version, and `diagnostics-*.txt` is what the frozen application reports about itself. Both are uploaded as the `environment-*` artifact of the build. |
-| [Check published desktop installers](../.github/workflows/installed.yml) | Manual run on master, Windows x64 and macOS ARM64 | Downloads and verifies the published packages, installs or copies them, launches both editions, exercises the Standard demo and Python notebook, and opens all ten ACUSTICA workbooks. |
+| [Check published desktop installers](../.github/workflows/installed.yml) | Manual run on master, Windows x64 and macOS ARM64 | Downloads and verifies the published packages, installs or copies them, launches DBVisual, exercises the sample database and Python notebook, and opens all ten ACUSTICA workbooks. |
 | Installed-product acceptance | A person, on each installed package | Check the native controls, system Open dialog, keychain and upgrades on the supported systems. |
 
 The same report is available to a user from **About → Diagnostics** and from
@@ -127,14 +124,17 @@ The required PyInstaller hidden imports are maintained in `scripts/build_desktop
   takes it from `package-data`; `scripts/build_desktop.py` adds it to the
   frozen application and stops if it is missing. Rebuild it with
   `python -m dbvisual.demo.build` after changing the example data.
-- The notebook kernel needs no extra file: a packaged application starts
-  itself with `--notebook-kernel`. No Jupyter package is bundled.
+- `editions/acustica/ACUSTICA.sqlite`, the ten source extracts in
+  `workbook-data/`, labels and language catalogues. The room and tonal examples
+  also use the existing SQL snapshots in `dbvisual/demo/assets/workbooks/`.
+- The packaged application starts its own kernel with `--notebook-kernel`.
+  No Jupyter package is bundled.
 
 ## Installed-product acceptance
 
-1. Install both editions on Windows 10 and 11 x64 and an Apple Silicon Mac without
-   system Python. Launch each edition from Start or Applications. Reboot
-   the computer and open both applications again.
+1. Install DBVisual on Windows 10 and 11 x64 and an Apple Silicon Mac without
+   system Python. Launch it from Start or Applications. Reboot the computer
+   and open the application again.
 2. Create a SQLite database, save the connection, restart DBVisual and
    browse its schema. Repeat with a copy of an existing test database.
 3. Save a form and a sheet. Edit a row from both, then save one edit.
@@ -144,12 +144,12 @@ The required PyInstaller hidden imports are maintained in `scripts/build_desktop
    restart DBVisual. Download the file, compare its contents and remove it.
 5. Export a grouped report to HTML and Excel. Open both exports and check
    the subtotals against the report.
-6. Upgrade from 1.2.5.0. In each edition, verify the saved connections,
+6. Upgrade from 1.2.5.0. Verify the saved connections,
    credentials, definitions and attachments in the data folder shown in
    Settings.
 7. In **New connection**, choose **Browse…**. Cancel the file dialog, reopen
    it and select a file. Open **Help** and return to the same page.
-8. Disconnect the network. In Standard, **Home → Open demo database** lists
+8. Disconnect the network. **Home → Open demo database** lists
    seven examples. Select **Room treatment → Open data**. Change a coefficient
    and check that the chart updates before saving. Save, restart DBVisual
    and reopen the example to verify the new value.
@@ -165,16 +165,16 @@ The required PyInstaller hidden imports are maintained in `scripts/build_desktop
     with the build’s `diagnostics-*.txt` file. Check the local ODBC drivers,
     WebView2 on Windows and the system keychain. Save a connection with a
     password. Restart DBVisual and open the schema.
-12. In ACUSTICA, open all ten workbooks. Save a change in one workbook and
-    verify that reopening it retains the new value. Check that the other
-    workbooks and the Standard profile are unchanged.
+12. Choose **Home → Open demo database → ACUSTICA**. Open all ten workbooks.
+    Save a change, reopen the workbook and confirm that the new value persists.
+    Check that the other workbooks and an existing ACUSTICA profile are unchanged.
 
 ## Publish a tagged release
 
 Give the commit the subject `Release vX.Y.Z.W`, substituting
 the actual version. From that commit on `master`, run `git push origin HEAD:release`
-to promote it. After all four native builds and their clean-install and upgrade jobs succeed, the publishing job
-checks the version, release notes and four files from the same run. It creates
+to promote it. After both native builds and all four installation jobs succeed,
+the publishing job checks the version, release notes and two files from the same run. It creates
 the tag at that commit, attaches the packages and compares the published SHA-256
 digests with the binaries. Both installation jobs for a platform must have
 tested those exact bytes. An existing tag or release stops publication.

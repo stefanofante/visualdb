@@ -2947,5 +2947,7 @@
   "auto.help_recovery": "After an interruption, pause the rule and inspect the database and output file. Close the interrupted run without repeating it and test the rule before enabling it again. A file marked as reviewed stays excluded after its entry leaves the run history.",
   "ap.help_join": "If a join field has no uniqueness constraint, check the matching rows locally. A sale that matches two rows can count twice in a sum. If DBVisual finds a repeated key, review the question and both join fields before sending them to the assistant.",
   "examples.contour_notebook": "ISO 226 - Equal-loudness contours",
-  "examples.contour_chart": "Spectrum and equal-loudness contours"
+  "examples.contour_chart": "Spectrum and equal-loudness contours",
+  "examples.acustica": "ACUSTICA · 10 workbooks",
+  "examples.acustica_help": "Open a workbook to edit its inputs and see the results. The source tabs show the original cells and formulas. DBVisual saves changes in your demo folder and leaves earlier ACUSTICA installations untouched."
 }

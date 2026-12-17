@@ -82,14 +82,15 @@
   saved outputs and refresh linked results after an input changes. Completing
   a notebook review closes the dialog and prevents a second submission.
 
-### Desktop editions
+### Desktop application and ACUSTICA demos
 
-- ACUSTICA shows its version in the catalogue. An interrupted or concurrent
-  first launch preserves existing workbook databases. Startup errors use the
-  selected language.
-- Windows setup files and installed applications carry the product and file
-  version. Both macOS bundles identify version 1.2.6
-  and build 102.6.0. **About** shows the full version, 1.2.6.0.
+- Open all ten ACUSTICA workbooks from **Home → Open demo database**.
+  Edit inputs, review the original sheets and formulas, and open a Python
+  notebook from a calculation or source tab. An existing ACUSTICA installation
+  keeps its own data. The room and tonal examples reuse your saved demo edits.
+- Windows setup and the installed application carry the product and file
+  version. The macOS bundle identifies version 1.2.6 and build 102.6.0.
+  **About** shows the full version, 1.2.6.0.
 
 ### Known limits
 

@@ -142,7 +142,7 @@ def forms_page() -> None:
 
 
 @ui.page("/forms/{definition_id}")
-async def form_editor(definition_id: int) -> None:
+async def form_editor(definition_id: int, record: bool = False) -> None:
     """Open a saved form: navigate records, edit, save and delete."""
     state = get_state()
 
@@ -151,9 +151,25 @@ async def form_editor(definition_id: int) -> None:
         if definition is None or definition["kind"] != "form":
             ui.label(tr("forms.form_not_found_642902")).classes("text-red-600")
             return
+        from dbvisual.app.app_settings import data_dir
+        from dbvisual.demo.workbook_samples import definition_book, source_group
+        from editions.acustica.localization import field, label
+
         form_spec = FormSpec.from_json(definition["queryspec_json"])
+        book = definition_book(state.store, definition, data_dir())
+        title = definition["name"]
+        if book and form_spec.mode != "results":
+            if not record and source_group(book, title):
+                from dbvisual.app.pages.demo_workbooks import show_workbook
+
+                await show_workbook(book, form=title)
+                return
+            title = label(title)
+            for config in form_spec.fields:
+                if config.label == config.field.replace("_", " ").capitalize():
+                    config.label = field(config.field)
         if form_spec.mode == "results":
-            editor_title(definition["name"], "/forms", tr("forms.forms_4bec95"))
+            editor_title(title, "/forms", tr("forms.forms_4bec95"))
             ui.button(
                 tr("designer.edit_layout"),
                 icon="dashboard",
@@ -208,7 +224,7 @@ async def form_editor(definition_id: int) -> None:
         fields: dict[str, FormField] = {}
         lookup_errors: set[str] = set()
 
-        editor_title(definition["name"], "/forms", tr("forms.forms_4bec95"))
+        editor_title(title, "/forms", tr("forms.forms_4bec95"))
 
         def dirty():
             return bool(fields) and gather() != st.get("displayed")

@@ -1005,8 +1005,11 @@ async def test_the_tonal_notebook_marks_the_candidate_and_only_it(
     assert "rt_" not in "".join(c.source for c in notebook.cells)
 
 
-@pytest.mark.parametrize("key", ["riverbero", "tonale"])
-def test_demo_workbook_matches_acoustic_edition(key, installed, user_data, tmp_path):
+@pytest.mark.parametrize("key", [
+    "riverbero", "massa", "barriera", "modi", "tonale",
+    "parete-1", "p1", "facciata", "f", "solaio-3",
+])
+def test_demo_workbook_matches_acoustic_source(key, installed, user_data, tmp_path):
     from contextlib import closing
     from dbvisual.demo.workbook_samples import SAMPLES, open_workbook
     from editions.acustica.acustica import GROUPS
@@ -1021,17 +1024,31 @@ def test_demo_workbook_matches_acoustic_edition(key, installed, user_data, tmp_p
         reference,
         HERE / "workbook-data" / (key + ".json.gz"),
     )
-    open_workbook(key, app_state.get_state(), user_data)
+    from dbvisual.demo.workbook_samples import definition_book, source_group
+
+    state = app_state.get_state()
+    _, ids, engine, _ = open_workbook(key, state, user_data)
+    shared = key in ("riverbero", "tonale")
+    path = installed.path if shared else installed.path.parent / "acustica" / (key + ".sqlite")
+    with engine.connect() as conn:
+        actual = conn.exec_driver_sql("PRAGMA database_list").first()[2]
+    assert path.is_file() and path.samefile(actual)
+    for (kind, name), did in ids.items():
+        if kind == "form":
+            definition = state.store.get_definition(did)
+            assert definition_book(state.store, definition, user_data) == book
+            assert source_group(book, name) is not None
+            assert definition_book(state.store, definition, user_data / "different") is None
     with (
         closing(sqlite3.connect(reference)) as src,
-        closing(sqlite3.connect(installed.path)) as demo,
+        closing(sqlite3.connect(path)) as demo,
     ):
         for db in (src, demo):
             register_math(db)
         for name, kind in src.execute(
             "SELECT name,type FROM sqlite_schema WHERE type IN ('view','table')"
         ):
-            actual = key + "_" + name if name.startswith("workbook_") else name
+            actual = key + "_" + name if shared and name.startswith("workbook_") else name
             query = 'SELECT * FROM "{}"'
             assert (
                 demo.execute(query.format(actual)).fetchall()
@@ -1080,3 +1097,43 @@ def test_example_descriptions_and_workbook_titles_follow_the_initial_language(
         assert len(list(tmp_path.rglob("*.ipynb"))) == 1
     finally:
         i18n._language.reset(other)
+
+@pytest.mark.parametrize("first,second", [("parete-1", "p1"), ("facciata", "f")])
+def test_acoustic_models_with_the_same_tables_keep_separate_data(first, second, installed, user_data):
+    from contextlib import closing
+    from dbvisual.demo.workbook_samples import open_workbook
+
+    state = app_state.get_state()
+    legacy = user_data / "DBVisual-ACUSTICA"
+    legacy.mkdir()
+    original = legacy / (first + ".sqlite")
+    original.write_bytes(b"existing installation")
+    _, ids, first_engine, _ = open_workbook(first, state, user_data)
+    _, second_ids, second_engine, _ = open_workbook(second, state, user_data)
+    assert first_engine.url.database != second_engine.url.database
+    assert set(ids.values()).isdisjoint(second_ids.values())
+    with closing(sqlite3.connect(first_engine.url.database, uri=True)) as db:
+        db.execute("CREATE TABLE personal_edit (value INTEGER)")
+        db.execute("INSERT INTO personal_edit VALUES (42)")
+        db.commit()
+    _, reopened, engine, _ = open_workbook(first, state, user_data)
+    assert ids == reopened
+    with closing(sqlite3.connect(engine.url.database, uri=True)) as db:
+        assert db.execute("SELECT value FROM personal_edit").fetchone() == (42,)
+    for path in (installed.path, second_engine.url.database):
+        with closing(sqlite3.connect(path, uri=True)) as db:
+            assert not db.execute("SELECT 1 FROM sqlite_schema WHERE name='personal_edit'").fetchall()
+    assert original.read_bytes() == b"existing installation"
+
+
+def test_acustica_catalog_and_help_are_available_in_every_language():
+    from dbvisual import i18n
+    from dbvisual.app.pages.help import _CONTENT
+    from dbvisual.demo.workbook_samples import SAMPLES
+    from editions.acustica.workbooks import BOOKS
+
+    assert len(SAMPLES) == len(BOOKS) == 10
+    for language in i18n.LANGUAGES:
+        manual = i18n.HelpHTML(_CONTENT).localized_html(language)
+        for key in ("examples.acustica", "examples.acustica_help"):
+            assert i18n.catalog(language)[key] in manual

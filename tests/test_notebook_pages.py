@@ -51,7 +51,7 @@ async def test_the_list_creates_and_deletes_notebooks(user, user_data) -> None:
     _seed(user_data)
     await user.open("/notebooks")
     await user.should_see("No notebooks yet.")
-    await user.should_see("never runs its cells")
+    await user.should_see("DBVisual copies it without running any cells.")
 
     user.find("New notebook").click()
     await user.should_see("Notebook name")

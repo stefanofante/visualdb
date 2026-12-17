@@ -57,6 +57,10 @@ def show_examples(
         ui.label(
             tr("demo_chooser.your_own_copy_of_dbvisual_demo_sqlite_cd9b6b")
         ).classes("text-sm text-gray-600")
+        ui.button(
+            tr("examples.acustica"), icon="graphic_eq",
+            on_click=lambda: go("/demo/acustica"),
+        ).props("outline no-caps data-testid=demo-acustica").classes("w-full")
         for entry in ENTRIES:
             book = {"rt_report": "riverbero", "tn_report": "tonale"}.get(entry.open_key)
             label, colour = _ORIGIN["workbook" if book else entry.origin]

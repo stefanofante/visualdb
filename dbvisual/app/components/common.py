@@ -183,6 +183,10 @@ def definition_list(kind: str, empty_text: str) -> Callable[[], None]:
         with container:
             cid = active_id()
             update_tree()
+        from dbvisual.demo.workbook_samples import SAMPLES, application_name
+        from editions.acustica.localization import label
+
+        demo_names = {application_name(book) for book in SAMPLES.values()}
         apps = {a["id"]: a["name"] for a in state.store.list_applications()}
         items = [d for d in state.store.list_definitions() if d["kind"] == kind
                  and (not cid or binding(d).get("connection_id") == cid)]
@@ -196,7 +200,11 @@ def definition_list(kind: str, empty_text: str) -> Callable[[], None]:
                     ui.row().classes("w-full items-center justify-between"),
                 ):
                     with ui.column().classes("gap-0"):
-                        ui.label(d["name"]).classes("font-semibold")
+                        name = d["name"]
+                        if apps.get(d["app_id"]) in demo_names:
+                            prefix = "Sheet · " if name.startswith("Sheet · ") else ""
+                            name = prefix + str(label(name.removeprefix(prefix)))
+                        ui.label(name).classes("font-semibold")
                         ui.label(apps.get(d["app_id"], "—")).classes(
                             "text-sm text-gray-500"
                         )

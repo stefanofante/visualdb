@@ -13,9 +13,10 @@ local files or a database server. You can trace a chart value back to the rows
 that produced it, run Python in a local notebook and link a saved result to a
 report or dashboard. The desktop app and offline Help are available in six languages.
 
-Standard opens on **Home**. Choose **Open demo database** to explore seven examples
-in a personal copy. ACUSTICA opens a catalogue of ten acoustics workbooks, each
-with its own editable SQLite file. Both editions include Python.
+In 1.2.6.0, **Home → Open demo database** opens seven examples and the
+**ACUSTICA** catalogue. Choose one of its ten workbooks to inspect the source
+tabs, edit inputs, recalculate results or start a Python notebook. DBVisual
+keeps your changes in a personal copy. Both desktop packages include Python.
 
 The application runs locally. Access to external models, MCP clients and shared
 forms is optional. Review [MCP access](#external-assistants-through-mcp)
@@ -26,6 +27,10 @@ before granting a client access to database values.
 ## Install the desktop application
 
 [DBVisual v1.2.5.0 · 15 December 2026](https://github.com/stefanofante/visualdb/releases/tag/v1.2.5.0) · [Checksums and installation details](docs/packaging.md)
+
+The published 1.2.5.0 packages below have separate editions. Starting with
+1.2.6.0, install DBVisual once for your platform. Its demo catalogue includes
+ACUSTICA. An earlier ACUSTICA installation and its data stay in place.
 
 | Edition | Download | Bytes |
 | --- | --- | ---: |
@@ -53,7 +58,9 @@ python scripts/download_installers.py --tag v1.2.5.0 --edition standard
 python scripts/download_installers.py --tag v1.2.5.0 --edition acustica --platform macos
 ```
 
-Omit `--tag` to request the version in `pyproject.toml` once it has been published.
+For 1.2.6.0 and later the default is one installer per platform. Use
+`--platform windows` or `--platform macos` to select one. Omit `--tag` to
+request the version in `pyproject.toml` once it has been published.
 [Package details](docs/packaging.md) cover filenames and `--print-name`.
 
 SQLite and DuckDB work locally. SQL Server requires an installed ODBC driver.
@@ -411,8 +418,8 @@ After a change, run the affected cells in order or restart and execute all
 cells. Results become available when the producing cell succeeds. A published
 table stores up to 50,000 rows. Browse it in groups of 200. An ordinary table
 preview shows the first 200. MCP signals partial delivery within the approved
-limit. In ACUSTICA, open a Python notebook from a saved sheet, report or
-source tab to inspect rows and formulas.
+limit. In the ACUSTICA demos, open a Python notebook from a saved sheet,
+report or source tab to inspect rows and formulas.
 
 To reuse a result, call `dbv.publish("Spectrum", rows, x="nm", y="pct",
 kind="scatter", source=data)` or `dbv.publish_scalar("Mean", value, unit="%",
@@ -641,11 +648,11 @@ checks form design, sample calculations and language changes.
 
 ## Packaging (standalone executable)
 
-The [desktop build instructions](docs/packaging.md) cover both editions on Windows x64
-and macOS ARM64. All four packages include Python.
-Pushes to `master` run source tests for code and workflow changes. To build the
-installers, push the commit to `release` or select `release` when running the
-[Desktop candidates workflow](https://github.com/stefanofante/visualdb/actions/workflows/desktop.yml).
+The [desktop build instructions](docs/packaging.md) cover Windows x64 and
+macOS ARM64. Pushes to `master` run source tests for code and workflow changes.
+To build and test both installers without publishing, run the
+[Desktop candidates workflow](https://github.com/stefanofante/visualdb/actions/workflows/desktop.yml)
+on `master`.
 
 ---
 

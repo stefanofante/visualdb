@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DEMO_ASSETS = ROOT / "dbvisual" / "demo" / "assets"
 
 
-def main(acustica=False) -> None:
-    name = "DBVisual ACUSTICA" if acustica else "DBVisual"
+def main() -> None:
+    name = "DBVisual"
     edition = ROOT / "editions" / "acustica"
     release = project_version()
     if version("dbvisual") != release:
@@ -43,14 +43,9 @@ def main(acustica=False) -> None:
         f"{ROOT / 'dbvisual' / 'locales'}{os.pathsep}{os.path.join('dbvisual', 'locales')}",
     ]
     acoustic_dir = os.path.join("editions", "acustica")
-    for item in ("locales", "labels.json"):
+    for item in ("locales", "labels.json", "ACUSTICA.sqlite", "workbook-data"):
         dest = os.path.join(acoustic_dir, item) if (edition / item).is_dir() else acoustic_dir
         args.extend(["--add-data", f"{edition / item}{os.pathsep}{dest}"])
-    if acustica:
-        args.extend(["--paths", str(ROOT), "--paths", str(edition)])
-        for folder in ("seeds", "workbook-data"):
-            args.extend(["--add-data", f"{edition / folder}{os.pathsep}{os.path.join(acoustic_dir, folder)}"])
-        args.extend(["--add-data", f"{edition / 'prediction_r2.sql'}{os.pathsep}{acoustic_dir}"])
     for dist in ("dbvisual", "nicegui", "duckdb-engine", "keyring"):
         args.extend(["--copy-metadata", dist])
     for pkg in ("sqlglot.dialects", "duckdb_engine", "sqlalchemy.dialects"):
@@ -79,7 +74,7 @@ def main(acustica=False) -> None:
                 "--target-arch",
                 "arm64",
                 "--osx-bundle-identifier",
-                "it.st-line.dbvisual.acustica" if acustica else "it.st-line.dbvisual",
+                "it.st-line.dbvisual",
                 "--hidden-import",
                 "keyring.backends.macOS",
             ]
@@ -96,10 +91,12 @@ def main(acustica=False) -> None:
         revision_file = ROOT / "build" / "build-revision.txt"
         revision_file.write_text(revision, encoding="utf-8")
         args.extend(["--add-data", f"{revision_file}{os.pathsep}dbvisual"])
-    subprocess.run([*args, str((edition if acustica else ROOT) / "main.py")], cwd=ROOT, check=True)
+    subprocess.run([*args, str(ROOT / "main.py")], cwd=ROOT, check=True)
     if sys.platform == "darwin":
         finish_mac(ROOT / "dist" / f"{name}.app", release, name)
 
 
 if __name__ == "__main__":
-    main("--acustica" in sys.argv[1:])
+    if sys.argv[1:]:
+        raise SystemExit("Usage: python scripts/build_desktop.py")
+    main()

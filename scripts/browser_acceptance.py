@@ -1249,6 +1249,17 @@ def check_sample_database_examples_open_and_run(app: App, page, expect) -> None:
         expect(chooser().get_by_text(title, exact=True)).to_be_visible()
     expect(chooser().get_by_text("Synthetic data")).to_have_count(5)
     expect(chooser().get_by_text("From the supplied workbook")).to_have_count(2)
+    chooser().get_by_test_id("demo-acustica").click()
+    catalog = active_document(page, "/demo/acustica")
+    expect(catalog.locator("[data-acustica]")).to_have_count(10)
+    catalog.locator('[data-acustica="massa"]').click()
+    acoustic = active_document(page, "/demo/workbooks/massa")
+    expect(acoustic.locator(".ac-results").first).to_be_visible(timeout=30_000)
+    acoustic.get_by_role("tab").nth(1).click()
+    expect(acoustic.locator(".ac-source-cell")).to_contain_text("=C4*B4")
+    open_page(page, f"{app.url}/connections")
+    _sample_database(page)
+    expect(chooser()).to_be_visible()
 
     # Room treatment: the report opens on its saved analysis, formulas included.
     chooser().get_by_role(

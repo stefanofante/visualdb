@@ -12,7 +12,7 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - name: Validate version, notes and four native packages
+      - name: Validate version, notes and both native packages
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -27,12 +27,7 @@ jobs:
             gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "$name" -D .
             test -s "$name"
           done
-          for pair in 'x64 Windows-x64-Setup.exe' 'arm64 macOS-arm64.dmg'; do
-            read -r arch suffix <<< "$pair"
-            gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "acustica-$arch" -D .
-            test -s "DBVisual-ACUSTICA-$version-$suffix"
-          done
-          test "$(find . -type f | wc -l)" -eq 4
+          test "$(find . -type f | wc -l)" -eq 2
           for platform in windows macos; do
             for mode in clean upgrade; do
               receipt="$platform-$mode"
@@ -62,7 +57,9 @@ jobs:
           release = json.loads((temp / "published.json").read_text())
           assert release["body"].strip() == (temp / "notes.md").read_text().strip()
           published = {a["name"]: a["digest"] for a in release["assets"]}
-          for artifact in (temp / "packages").iterdir():
+          packages = list((temp / "packages").iterdir())
+          assert len(release["assets"]) == 2 and set(published) == {p.name for p in packages}
+          for artifact in packages:
               with artifact.open("rb") as stream:
                   assert published[artifact.name] == "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()
           PY

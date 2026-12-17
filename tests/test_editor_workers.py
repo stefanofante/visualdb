@@ -118,6 +118,6 @@ async def test_editor_saves_use_workers_and_disable_controls(
         for thread, enabled in observations
     )
     await user.should_see(
-        "Master and detail saved." if kind == "master_detail" else "Changes saved.",
+        "Master record and details saved." if kind == "master_detail" else "Changes saved.",
         retries=60,
     )

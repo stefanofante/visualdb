@@ -60,7 +60,9 @@ include = ["dbvisual*", "editions", "editions.acustica"]
 [tool.setuptools.package-data]
 # The sample database of "Open sample database" (see dbvisual/demo).
 "dbvisual.demo" = ["assets/*.sqlite", "assets/reverberation-room.json", "assets/workbooks/*.sql.gz"]
-"editions.acustica" = ["labels.json", "locales/*.json"]
+"editions.acustica" = [
+    "labels.json", "locales/*.json", "ACUSTICA.sqlite", "workbook-data/*.json.gz",
+]
 "dbvisual.locales" = ["*.json", "*.txt"]
 
 [tool.pytest.ini_options]

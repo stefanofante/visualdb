@@ -2947,5 +2947,7 @@
   "auto.help_recovery": "Após uma interrupção, suspenda a regra e verifique a Database e o ficheiro de saída. Feche a execução sem a repetir e teste a regra antes de a reativar. Um ficheiro marcado como verificado continua excluído mesmo depois de sair do histórico.",
   "ap.help_join": "Se o campo de Join não tiver uma restrição de unicidade, verifique as correspondências localmente. Uma venda associada a duas linhas pode ser contabilizada duas vezes. Se o DBVisual detetar uma chave repetida, reveja a pergunta e os dois campos de Join antes de os enviar ao assistente.",
   "examples.contour_notebook": "ISO 226 - Curvas isofónicas",
-  "examples.contour_chart": "Espectro e curvas isofónicas"
+  "examples.contour_chart": "Espectro e curvas isofónicas",
+  "examples.acustica": "ACUSTICA · 10 Workbooks",
+  "examples.acustica_help": "Abra um Workbook para alterar os dados de entrada e ver os resultados. Os Tabs de origem mostram as células e as fórmulas originais. O DBVisual guarda as alterações na pasta de demonstração e mantém intactas as instalações anteriores do ACUSTICA."
 }

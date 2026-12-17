@@ -199,7 +199,13 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
             ).classes("text-red-600")
             return
 
-        editor_title(definition["name"], "/reports", tr("reports.reports_88bc3f"))
+        from dbvisual.app.app_settings import data_dir
+        from dbvisual.demo.workbook_samples import definition_book
+        from editions.acustica.localization import field as acoustic_field, label
+
+        book = definition_book(state.store, definition, data_dir())
+        title = label(definition["name"]) if book else definition["name"]
+        editor_title(title, "/reports", tr("reports.reports_88bc3f"))
         if report.source == "notebook" and report.output:
             from dbvisual.app.publication_ui import report_controls
 
@@ -404,6 +410,7 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
                             *(
                                 {
                                     "field": f,
+                                    **({"headerName": acoustic_field(f)} if book else {}),
                                     "sortable": True,
                                     "filter": True,
                                     "resizable": True,

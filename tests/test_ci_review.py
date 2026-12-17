@@ -36,18 +36,28 @@ def test_publication_requires_native_install_and_upgrade_of_the_same_bytes():
     assert "github.event_name == 'push'" in desktop["publish"]["if"]
     assert "github.ref == 'refs/heads/release'" in desktop["publish"]["if"]
     assert "install" in desktop["publish"]["needs"]
-    assert set(desktop["install"]["needs"]) == {"desktop", "acustica"}
+    assert set(desktop["install"]["needs"]) == {"desktop"}
+    assert set(desktop["publish"]["needs"]) == {"desktop", "install"}
+    assert "acustica" not in desktop
+    assert not (workflows / "acustica.yml").exists()
+    smoke = (ROOT / "scripts/smoke_installed.py").read_text("utf-8")
+    assert "verify_worksheets(page, url, demo)" in smoke
+    assert "from editions.acustica.smoke import verify_worksheets" in smoke
     assert desktop["install"]["with"]["candidate"] is True
     install = yaml.safe_load((workflows / "installed.yml").read_text("utf-8"))["jobs"]["install"]
     assert set(install["strategy"]["matrix"]["mode"]) == {"clean", "upgrade"}
     commands = "\n".join(step.get("run", "") for step in install["steps"])
-    for command in ["smoke_installed.py", "acustica/smoke.py", "desktop_metadata.py --verify",
+    for command in ["smoke_installed.py", "desktop_metadata.py --verify",
                     "check_installers.py previous", "check_installers.py retained",
                     "check_installers.py verify", "check_installers.py record"]:
         assert command in commands
     release = (workflows / "release.yml").read_text("utf-8")
     assert "--clobber" not in release and "gh release edit" not in release
     assert release.index("check_installers.py") < release.index("git push")
+    assert "acustica-" not in commands.lower()
+    assert "acustica-" not in release.lower()
+    assert 'wc -l)" -eq 2' in release
+    assert 'len(release["assets"]) == 2' in release
     assert "gh release create" in release and "--verify-tag" in release
 
 
@@ -59,10 +69,11 @@ def test_native_install_receipt_rejects_replaced_bytes(tmp_path, monkeypatch):
     monkeypatch.setattr(checks, "project_version", lambda: "1.2.6.0")
     for platform in ("windows", "macos"):
         receipt = tmp_path / (platform + ".json")
-        for edition in checks.EDITIONS:
-            binary = tmp_path / checks.installer_name(platform, "1.2.6.0", edition)
-            binary.write_bytes(edition.encode())
+        import json
+        binary = tmp_path / checks.installer_name(platform, "1.2.6.0")
+        binary.write_bytes(b"integrated")
         checks.receipt(platform, tmp_path, receipt, False)
+        assert list(json.loads(receipt.read_text("utf-8"))) == [binary.name]
         checks.receipt(platform, tmp_path, receipt, True)
         binary.write_bytes(b"modified")
         with pytest.raises(ValueError, match="Unverified"):
@@ -78,7 +89,8 @@ def test_windows_setup_uses_fixed_versions_and_the_installer_registration_ids():
         r'#define ProductId "([{][{][A-F0-9-]+[}])"',
         (ROOT / "packaging/windows.iss").read_text("utf-8"),
     )
-    assert len(set(ids)) == 2
+    assert ids == ["{{2B365F56-C829-4FE7-A607-A2A81DA18930}"]
+    assert "BA89DAB7" not in commands
     for app_id in ids:
         assert app_id[1:] in commands
     assert "${appId}_is1" in commands

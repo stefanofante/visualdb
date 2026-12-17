@@ -1,15 +1,9 @@
 #ifndef AppVersion
 #error Define AppVersion with /DAppVersion
 #endif
-#ifdef Acustica
-#define Product "DBVisual ACUSTICA"
-#define SetupName "DBVisual-ACUSTICA"
-#define ProductId "{{BA89DAB7-1498-4A23-9E81-63BD94215050}"
-#else
 #define Product "DBVisual"
 #define SetupName "DBVisual"
 #define ProductId "{{2B365F56-C829-4FE7-A607-A2A81DA18930}"
-#endif
 [Setup]
 AppId={#ProductId}
 AppName={#Product}
@@ -34,11 +28,6 @@ UninstallDisplayIcon={app}\{#Product}.exe
 [Files]
 Source: "..\dist\{#Product}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\build\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; Flags: dontcopy
-
-#ifdef Acustica
-[InstallDelete]
-Type: files; Name: "{userprograms}\DBVisual ACUSTICA.lnk"
-#endif
 
 [Icons]
 Name: "{group}\{#Product}"; Filename: "{app}\{#Product}.exe"

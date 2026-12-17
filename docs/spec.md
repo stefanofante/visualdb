@@ -835,13 +835,13 @@ lock is required by this workflow; Windows/macOS source and desktop jobs retain 
 
 ### Packaging
 
-- Standard and ACUSTICA each ship a Windows x64 installer and a macOS ARM64 disk image.
-  All four filenames include the four-part release version and,
-  for a release candidate, its `-rc.N` suffix. Windows upgrades keep the same
-  application ID and installed executable name. Setup, the installed binary
-  and the application display the same version. Both macOS editions expose
-  the marketing version and build number, their own identifier, executable
-  and icon, and the complete four-part DBVisual version.
+- DBVisual ships one Windows x64 installer and one macOS ARM64 disk image.
+  Both include the ACUSTICA demo catalogue. The two filenames include the
+  four-part release version and, for a release candidate, its `-rc.N` suffix.
+  Windows upgrades keep the DBVisual application ID and installed executable
+  name. Setup, the installed binary and the application display the same
+  version. The macOS bundle exposes its marketing version, build number,
+  identifier, executable, icon and the complete four-part DBVisual version.
 - `docs/packaging.md` documents the PyInstaller build (entrypoint `main.py`) and installed-product
   acceptance checks. The required hidden imports are maintained in `scripts/build_desktop.py`
   (DB drivers, `duckdb`, `keyring`, `cryptography`, `openpyxl` and AI modules).
@@ -872,7 +872,7 @@ The requirements below define target behaviour. Status notes identify delivered
 features and remaining work. Sections 1–10 describe the existing
 application unless marked otherwise. These requirements extend the same desktop
 application, definitions, query compiler, editors, storage and permission checks.
-They apply to Standard and ACUSTICA.
+They apply to DBVisual, including the ACUSTICA demo catalogue.
 
 ### 11.1 Opening and identifying a database
 
@@ -1037,7 +1037,7 @@ deletion. Changes between loading and editor construction cannot silently
 replace another user's work. An external writer ignoring the lock can still
 race the atomic rename. The digest is internal to the current session.
 
-ACUSTICA can bind notebooks to saved inputs, results or the coordinates,
+In the ACUSTICA demos, notebooks can read saved inputs, results or the coordinates,
 values and formulas of a source tab. The Python action on the calculation
 page uses the selected input sheet. On a data tab it uses only that tab.
 New notebooks open with the code ready for review and execution.
@@ -1378,9 +1378,13 @@ fewer rows and retain their original definitions.
 
 The demo opens an index of available examples with direct links to their data,
 sheets, workbooks, forms, formulas, charts, reports and notebooks where present.
-Keep the ten independent ACUSTICA databases and a route back to their catalogue.
-Shared examples have equivalent functionality in both editions. Do not overwrite
-user edits when updating examples. Keep domain calculations out of the generic UI.
+**Home → Open demo database → ACUSTICA** lists all ten workbooks. Each
+calculation links back to the catalogue. The room and tonal examples keep
+their existing tables in `DBVisual_Demo.sqlite` with separate source tabs.
+Store each of the other eight workbooks in its own SQLite file under
+`demo/acustica/`. Create a working copy on first use and preserve edits on
+subsequent visits. Leave any standalone ACUSTICA profile intact. Keep
+domain calculations out of the generic UI.
 
 - In the sales example, group by area and product ID, including two products
   with the same label. Compute revenue and production cost from quantities and
@@ -1430,15 +1434,15 @@ These requirements extend the analysis and editing features in sections 9–11.
 | P1-04 | Local automation | Run reviewed tasks on demand, on a schedule or after a local event. |
 | P1-05 | AI assistance | Build and review related application objects through editable, validated proposals. |
 
-Both editions retain the existing Python, NiceGUI and SQLAlchemy architecture.
+DBVisual retains the existing Python, NiceGUI and SQLAlchemy architecture.
 All eight items belong to DBVisual. Its measure engine is internal to this
 repository. No separate analytics product, shared external engine, product
 bridge or new BI workspace is part of this scope.
 
-Both editions support offline editing, calculation and validation. Only
+DBVisual supports offline editing, calculation and validation. Only
 explicit requests to an AI provider or a remote database require a connection.
 Workbook-specific formulas belong to the application that defines them.
-The following acceptance criteria apply to Standard and ACUSTICA.
+The acceptance criteria include the ACUSTICA workbooks in the demo catalogue.
 
 ### P0-01 Excel import
 
@@ -1549,8 +1553,8 @@ independently recalculated in Excel. Include a deliberately stale cache, an
 unsupported function and a cycle. Verify that none receives a false pass.
 Compare a published notebook output and its source keys after explicit execution.
 
-Use all ten ACUSTICA workbooks as regression cases. Preserve the ten separate
-databases, sheet navigation, editable formulas, cases and notebooks. Check
+Use all ten ACUSTICA workbooks as regression cases. Preserve their independent
+data, sheet navigation, editable formulas, cases and notebooks. Check
 original workbook references where available. Treat missing originals and untested input cases as unverified. Shipped
 extracts alone cannot validate reading an Excel file. Run the same conversion on unrelated data with renamed sheets
 and fields. No file-name dispatch or hard-coded demo answers.
@@ -1734,8 +1738,9 @@ authoring tools. Use the same DBVisual engine and validation in both modes.
   Never overwrite a working database with a packaged seed during upgrade.
 - Limit Runtime actions in service handlers as well as navigation. Enforce
   database privileges independently of the UI. A desktop launch mode cannot
-  secure files against their operating-system owner. Preserve separate Standard
-  and ACUSTICA installation identities, data directories and standalone installers.
+  secure files against their operating-system owner. Preserve the DBVisual
+  installation identity and include all ten ACUSTICA workbooks in each package.
+  Upgrades must leave earlier standalone ACUSTICA installations and data intact.
 
 #### Acceptance for P1-03
 
@@ -1746,7 +1751,8 @@ Save a record, upgrade, restart and verify the data and settings. Reject a
 modified archive and an incompatible schema. Test missing dependencies,
 interrupted installation, a direct request for a disabled Designer operation
 and an imported notebook that must remain idle. Inspect the package for known
-sentinel credentials. Open both editions without cross-profile changes.
+sentinel credentials. Open the ACUSTICA demos and verify that the previous
+standalone profile is unchanged.
 
 ### P1-04 Local automation
 

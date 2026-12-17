@@ -188,6 +188,8 @@ desktop.</li>
 Python code or <strong>Open data</strong> for the source rows.</li>
   <li>To reopen your copy, go to <strong>Applications → DBVisual Demo</strong>.</li>
 </ol>
+<h4>ACUSTICA · 10 workbooks</h4>
+<p>Open a workbook to edit its inputs and see the results. The source tabs show the original cells and formulas. DBVisual saves changes in your demo folder and leaves earlier ACUSTICA installations untouched.</p>
 <table>
   <tr><th>Example</th><th>What it shows</th></tr>
   <tr><td>Measured T20</td><td>Mean reverberation time by third-octave band,

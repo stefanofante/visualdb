@@ -2947,5 +2947,7 @@
   "auto.help_recovery": "Pausieren Sie die Regel nach einer Unterbrechung und prüfen Sie Database und Ausgabedatei. Schließen Sie den Lauf ohne Wiederholung ab und testen Sie die Regel, bevor Sie sie wieder aktivieren. Eine als geprüft markierte Datei bleibt auch dann ausgeschlossen, wenn ihr Eintrag aus dem Verlauf verschwindet.",
   "ap.help_join": "Fehlt für das Verknüpfungsfeld eine Eindeutigkeitsbedingung, prüfen Sie die Treffer lokal. Ein Verkauf mit zwei Treffern kann doppelt in die Summe eingehen. Bei einem mehrfach vorkommenden Schlüssel prüfen Sie die Frage und beide Verknüpfungsfelder, bevor Sie sie an den Assistenten senden.",
   "examples.contour_notebook": "ISO 226 - Kurven gleicher Lautstärke",
-  "examples.contour_chart": "Spektrum und Kurven gleicher Lautstärke"
+  "examples.contour_chart": "Spektrum und Kurven gleicher Lautstärke",
+  "examples.acustica": "ACUSTICA · 10 Workbooks",
+  "examples.acustica_help": "Öffnen Sie ein Workbook, um Eingabewerte zu ändern und die Ergebnisse zu sehen. Die Quell-Tabs zeigen die ursprünglichen Zellen und Formeln. DBVisual speichert Änderungen im Demo-Ordner. Frühere ACUSTICA-Installationen bleiben unverändert."
 }

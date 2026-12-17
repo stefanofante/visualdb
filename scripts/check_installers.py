@@ -12,20 +12,17 @@ from pathlib import Path
 from desktop_metadata import project_version
 from download_installers import installer_name
 
-EDITIONS = {"standard": "DBVisual", "acustica": "DBVisual ACUSTICA"}
+BASELINE_EDITIONS = {"standard": "DBVisual", "acustica": "DBVisual ACUSTICA"}
 
 
 def packages(platform, folder):
-    entries = {}
     version = project_version().replace("rc", "-rc.")
-    for edition in EDITIONS:
-        filename = installer_name(platform, version, edition)
-        with (folder / filename).open("rb") as stream:
-            size = os.fstat(stream.fileno()).st_size
-            if size == 0:
-                raise ValueError(f"{filename} is empty")
-            entries[filename] = [size, hashlib.file_digest(stream, "sha256").hexdigest()]
-    return entries
+    filename = installer_name(platform, version)
+    with (folder / filename).open("rb") as stream:
+        size = os.fstat(stream.fileno()).st_size
+        if size == 0:
+            raise ValueError(f"{filename} is empty")
+        return {filename: [size, hashlib.file_digest(stream, "sha256").hexdigest()]}
 
 
 def receipt(platform, folder, path, check):
@@ -72,7 +69,7 @@ def previous():
         raise RuntimeError("Requires a clean ephemeral runner")
     subprocess.run([sys.executable, "scripts/download_installers.py", "--tag", "v" + version,
                     "--platform", platform], check=True)
-    for edition, name in EDITIONS.items():
+    for edition, name in BASELINE_EDITIONS.items():
         package = Path("installers", "v" + version, installer_name(platform, version, edition)).resolve()
         if platform == "windows":
             subprocess.run([package, "/VERYSILENT", "/NORESTART", "/SUPPRESSMSGBOXES"], check=True)

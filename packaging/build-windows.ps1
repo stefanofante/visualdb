@@ -1,4 +1,5 @@
-param([switch]$Acustica)
+[CmdletBinding()]
+param()
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
@@ -14,6 +15,5 @@ $version = python -c "from importlib.metadata import version; print(version('dbv
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $numericVersion = $version -replace 'rc[0-9]+$', ''
 $flags = @("/DAppVersion=$version", "/DNumericVersion=$numericVersion")
-if ($Acustica) { $flags += "/DAcustica" }
 & $tool @flags "packaging/windows.iss"
 exit $LASTEXITCODE

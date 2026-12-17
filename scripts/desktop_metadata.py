@@ -138,13 +138,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--stage", default="")
     parser.add_argument("--verify", type=Path)
-    parser.add_argument("--acustica", action="store_true")
     args = parser.parse_args()
     stage(args.stage)
     version = project_version()
     print("Project version", version)
     if args.verify:
-        name = "DBVisual ACUSTICA" if args.acustica else "DBVisual"
+        name = "DBVisual"
         exe = args.verify
         if os.name == "nt":
             if exe.name != name + ".exe":

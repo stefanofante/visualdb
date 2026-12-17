@@ -92,13 +92,8 @@ jobs:
           path: dist/${{ env.INSTALLER_NAME }}
           if-no-files-found: error
 
-  acustica:
-    uses: ./.github/workflows/acustica.yml
-    with:
-      candidate_version: ${{ inputs.candidate_version || '' }}
-
   install:
-    needs: [desktop, acustica]
+    needs: [desktop]
     uses: ./.github/workflows/installed.yml
     with:
       candidate: true
@@ -106,7 +101,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/release' && startsWith(github.event.head_commit.message, 'Release v')
-    needs: [desktop, acustica, install]
+    needs: [desktop, install]
     permissions:
       actions: read
       contents: write
