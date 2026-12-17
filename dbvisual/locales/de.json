@@ -2886,7 +2886,7 @@
   "pkg.title": "Anwendung exportieren",
   "pkg.install": "Anwendung installieren",
   "pkg.run": "Anwendung starten",
-  "pkg.help": "Wählen Sie Startseite und Menü und prüfen Sie die Definitionen. Ordnen Sie bei der Installation jeder Quelle eine lokale Verbindung zu. Die Daten bleiben in der Datenbank. Erlauben Sie Änderungen nur bei Bedarf. Starten Sie die separate Laufzeit mit --runtime und der Anwendungsnummer. Prüfen Sie Schlüssel und Spaltentypen vor der Zuordnung. Die Runtime verwendet die beim Export gewählte Sprache.",
+  "pkg.help": "Wählen Sie Startseite und Menü und prüfen Sie die Definitionen. Ordnen Sie bei der Installation jeder Quelle eine lokale Verbindung zu. Die Daten bleiben in der Datenbank. Erlauben Sie Änderungen nur bei Bedarf. Starten Sie die separate Laufzeit mit --runtime und der Anwendungsnummer. Prüfen Sie Schlüssel und Spaltentypen vor der Zuordnung. Die Runtime verwendet die beim Export gewählte Sprache. Beispieldaten sind optional. Prüfen Sie bei einer einzelnen ungefilterten SQLite-Quelle mit Primärschlüsseln und bis zu 200 Zeilen je Tabelle vor der Freigabe alle Felder und Zeilen. Installieren Sie die Daten in einer eigenen Datenbank. Nutzen Sie bei Updates dieselbe Verbindung.",
   "pkg.path": "Paketpfad",
   "pkg.start": "Startseite",
   "pkg.actions": "Datensätze bearbeiten",
@@ -2936,5 +2936,9 @@
   "dash.after": "Aktueller Zeitraum",
   "dash.absent": "Entfallen",
   "dash.new": "Neu",
-  "wc.totals": "Zu summierende Felder"
+  "wc.totals": "Zu summierende Felder",
+  "pkg.include": "SQLite-Beispieldaten zur Prüfung aufnehmen (bis zu 200 Zeilen je Tabelle)",
+  "pkg.create": "Eine separate SQLite-Datenbank aus diesen Zeilen erstellen",
+  "pkg.unsupported": "Prüfen Sie Tabellen, Schlüssel, Zeilenzahl und sensible Felder. Sie können auch nur die Definitionen exportieren.",
+  "pkg.keep": "Zum Entfernen vorhandener Definitionen ist eine separate Installation erforderlich."
 }

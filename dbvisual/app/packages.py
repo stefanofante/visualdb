@@ -64,6 +64,7 @@ def archive(payload):
             }
         },
         "capabilities": payload["actions"],
+        "sample": "sample" in payload,
     }
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as z:
@@ -100,6 +101,7 @@ def inspect_package(raw):
         if (
             payload["id"] != manifest["id"]
             or payload["actions"] != manifest["capabilities"]
+            or manifest.get("sample", False) != ("sample" in payload)
         ):
             raise ValueError("manifest")
         validate(payload)
@@ -113,6 +115,10 @@ def read_package(path):
 
 def validate(p):
     screen(p)
+    if "sample" in p:
+        from dbvisual.app.package_sample import checked
+
+        checked(p)
     if p["icon"] not in {"apps", "inventory_2", "science", "analytics"}:
         raise ValueError("icon")
     if (
@@ -267,6 +273,7 @@ def package(
     allow_edits=False,
     notebooks=(),
     start=None,
+    include_sample=False,
 ):
     from dbvisual.app.components.measures import source_id
     from dbvisual.app.notebook_store import load_notebook
@@ -354,10 +361,15 @@ def package(
     for d in payload["definitions"]:
         row = store.get_definition(d["id"])
         d["source"] = source_id(store, row) if d["kind"] != "master_detail" else ""
+    if include_sample:
+        from dbvisual.app.package_sample import capture
+
+        validate(payload)
+        payload["sample"] = capture(state, payload)
     return inspect_package(archive(payload))
 
 
-def bind_package(state, p, bindings, old=None):
+def bind_package(state, p, bindings, old=None, prepared=None):
     from dbvisual.app.sheet_service import resolve_saved_engine
 
     validate(p)
@@ -375,12 +387,20 @@ def bind_package(state, p, bindings, old=None):
     sources = {}
     rows = {}
     connections = {}
+
+    def get_source(key):
+        if prepared and key == prepared[0]["id"]:
+            return prepared[0]
+        return store.get_connection(key)
+
+    if prepared:
+        connections[prepared[0]["id"]] = prepared[1]
     stamps = {}
     for d in p["definitions"]:
         model = parse_specification(d["kind"], d["body"])
         original = model.connection_id
         model.connection_id = cid = bindings[original]
-        c = store.get_connection(cid)
+        c = get_source(cid)
         if not c:
             raise ValueError("connection")
         stamps[str(cid)] = c["resource_id"]
@@ -412,7 +432,7 @@ def bind_package(state, p, bindings, old=None):
         }
 
     class Reader:
-        get_connection = staticmethod(store.get_connection)
+        get_connection = staticmethod(get_source)
         get_definition = staticmethod(rows.get)
 
     for row in rows.values():
@@ -439,8 +459,34 @@ def bind_package(state, p, bindings, old=None):
 
 
 def install(
-    state, p, bindings, *, name, allow_edits=False, upgrade=None, interrupt=None
+    state,
+    p,
+    bindings,
+    *,
+    name,
+    allow_edits=False,
+    upgrade=None,
+    interrupt=None,
+    use_sample=False,
 ):
+    from contextlib import nullcontext
+
+    from dbvisual.app.package_sample import prepare
+
+    validate(p)
+    if use_sample and (
+        "sample" not in p or upgrade or any(v is not None for v in bindings.values())
+    ):
+        raise ValueError("sample")
+    with prepare(state.store, p) if use_sample else nullcontext(None) as fresh:
+        if fresh:
+            bindings = {p["connections"][0]: fresh[0]["id"]}
+        return _install(
+            state, p, bindings, name, allow_edits, upgrade, interrupt, fresh
+        )
+
+
+def _install(state, p, bindings, name, allow_edits, upgrade, interrupt, fresh):
     store = state.store
     if not name.strip():
         raise ValueError("name")
@@ -449,7 +495,14 @@ def install(
         previous = next(iter(objects.items(store, upgrade, "runtime").values()))
         if previous["package"] != p["id"]:
             raise ValueError("identity")
-    rows, metrics, remap, mids, stamps = bind_package(state, p, bindings, previous)
+    rows, metrics, remap, mids, stamps = bind_package(
+        state, p, bindings, previous, fresh
+    )
+    if previous.get("sample") and (
+        previous["sample"] not in bindings.values()
+        or previous.get("resources") != stamps
+    ):
+        raise ValueError("sample binding")
     config = {
         **previous,
         "package": p["id"],
@@ -468,6 +521,11 @@ def install(
     }
     with store.engine.begin() as conn:
         conn.exec_driver_sql("BEGIN IMMEDIATE")
+        if fresh:
+            from dbvisual.app.package_sample import register
+
+            register(conn, fresh[0])
+            config["sample"] = fresh[0]["id"]
         app_id = (
             upgrade
             or conn.execute(
@@ -476,9 +534,9 @@ def install(
         )
         installed = objects.items(store, app_id, "measure", conn=conn)
         if previous:
-            if set(previous["objects"]) != set(remap) or set(
+            if not set(previous["objects"]) <= set(remap) or not set(
                 previous["metrics"]
-            ) != set(mids):
+            ) <= set(mids):
                 raise ValueError("migration")
             for key, signature in previous.get("originals", {}).items():
                 row = (
@@ -493,7 +551,7 @@ def install(
                 if signature != objects.digest([row["name"], row["queryspec_json"]]):
                     raise ValueError("local")
         for key, row in rows.items():
-            if previous:
+            if previous and key in previous["objects"].values():
                 match = sa.and_(definitions.c.app_id == app_id, definitions.c.id == key)
                 if (
                     conn.execute(
@@ -505,7 +563,7 @@ def install(
             else:
                 conn.execute(definitions.insert().values(**row, app_id=app_id))
         for m in metrics:
-            if previous:
+            if previous and m.id in previous["versions"]:
                 m.revision = installed[m.id]["revision"]
                 if m.revision != previous["versions"][m.id]:
                     raise ValueError("local")

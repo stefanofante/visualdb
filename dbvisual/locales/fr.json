@@ -2886,7 +2886,7 @@
   "pkg.title": "Exporter l’application",
   "pkg.install": "Installer l’application",
   "pkg.run": "Exécuter l’application",
-  "pkg.help": "Choisissez la page initiale et le menu, puis vérifiez les définitions. À l’installation, associez chaque source à une connexion locale. Les données restent dans cette base. Autorisez les modifications si nécessaire. Lancez le Runtime séparé avec --runtime et le numéro de l’application installée. Vérifiez les clés et les types de colonnes avant de lier les connexions. Le Runtime utilise la langue choisie à l’exportation.",
+  "pkg.help": "Choisissez la page initiale et le menu, puis vérifiez les définitions. À l’installation, associez chaque source à une connexion locale. Les données restent dans cette base. Autorisez les modifications si nécessaire. Lancez le Runtime séparé avec --runtime et le numéro de l’application installée. Vérifiez les clés et les types de colonnes avant de lier les connexions. Le Runtime utilise la langue choisie à l’exportation. Les données d’exemple sont facultatives. Pour une seule source SQLite sans filtre avec des clés primaires et au plus 200 lignes par table, vérifiez tous les champs et toutes les lignes avant le partage. Installez les données dans une base distincte. Gardez la même connexion pour les mises à jour.",
   "pkg.path": "Chemin du paquet",
   "pkg.start": "Page de démarrage",
   "pkg.actions": "Autoriser les modifications",
@@ -2936,5 +2936,9 @@
   "dash.after": "Période actuelle",
   "dash.absent": "Absent",
   "dash.new": "Nouveau",
-  "wc.totals": "Champs à additionner"
+  "wc.totals": "Champs à additionner",
+  "pkg.include": "Inclure un échantillon SQLite à vérifier (200 lignes par table au maximum)",
+  "pkg.create": "Créer une base SQLite distincte avec ces lignes",
+  "pkg.unsupported": "Vérifiez les tables, les clés, le nombre de lignes et les champs sensibles. Vous pouvez exporter les définitions seules.",
+  "pkg.keep": "Pour retirer des définitions existantes, installez une copie distincte."
 }

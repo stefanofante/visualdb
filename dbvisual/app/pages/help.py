@@ -836,7 +836,7 @@ webhooks and REST token after confirmation. The database tables remain intact.</
 
 <section id="pkg">
 <h2>Export application</h2>
-<p>Choose the first page and menu, then inspect the definitions before export. Install the package by binding each source to a local connection. Records remain in that database. Editing requires consent on installation. Launch the separate Runtime with --runtime and the installed application number. Check keys and column types before binding. Runtime uses the language selected at export.</p>
+<p>Choose the first page and menu, then inspect the definitions before export. Install the package by binding each source to a local connection. Records remain in that database. Editing requires consent on installation. Launch the separate Runtime with --runtime and the installed application number. Check keys and column types before binding. Runtime uses the language selected at export. Sample data is optional. For one unfiltered SQLite source with primary keys and up to 200 rows per table, inspect all included fields and rows before sharing. Install into a separate database. Use the same connection when upgrading.</p>
 </section>
 
 <section id="auto">

@@ -75,6 +75,66 @@ def test_install_and_upgrade(tmp_path):
         other = store.create_connection(f"schema{i}", "sqlite", database=str(file))
         with pytest.raises(ValueError, match="schema"):
             p.install(state, pkg, {cid: other}, name="Invalid")
+    assert "sample" not in pkg
+    portable = p.package(
+        state, app, name="Portable", menu=[k], include_sample=True, allow_edits=True
+    )
+    assert portable["sample"] == {"sales": [{"id": 1, "title": "local"}]}
+    assert b"sentinel" not in p.encode(portable)
+    bad_sample = deepcopy(portable)
+    bad_sample["sample"]["sales"][0]["title"] = "token=sentinel"
+    with pytest.raises(ValueError):
+        p.archive(bad_sample)
+    bad_sample["sample"]["sales"][0]["title"] = "local"
+    bad_sample["sample"]["sales"][0]["id"] = True
+    with pytest.raises(ValueError):
+        p.archive(bad_sample)
+
+    def cancel():
+        raise RuntimeError("interrupt")
+
+    with pytest.raises(RuntimeError):
+        p.install(state, portable, {}, name="Test", use_sample=True, interrupt=cancel)
+    assert not list(tmp_path.glob("sample-*.sqlite"))
+    assert not any(c["name"].startswith("sample-") for c in store.list_connections())
+    local = p.install(
+        state, portable, {}, name="Offline", use_sample=True, allow_edits=True
+    )
+    local_key = store.list_definitions(local)[0]["id"]
+    saved = p.authorize(store, local, local_key, "edit")[2]
+    import contextlib
+
+    from dbvisual.app.runtime import read as runtime_read
+
+    assert runtime_read(state, local, local_key)[-1].rows[0]["title"] == "local"
+    with contextlib.closing(sqlite3.connect(saved["database"])) as db:
+        db.execute("update sales set title='edited' where id=1")
+        db.commit()
+    with pytest.raises(ValueError):
+        p.install(state, portable, {}, name="Offline", upgrade=local, use_sample=True)
+    with pytest.raises(ValueError):
+        p.install(state, portable, {cid: new}, name="Offline", upgrade=local)
+    p.install(state, portable, {cid: saved["id"]}, name="Offline", upgrade=local)
+    assert runtime_read(state, local, local_key)[-1].rows[0]["title"] == "edited"
+    assert len(list(tmp_path.glob("sample-*.sqlite"))) == 1
+    extra = deepcopy(portable)
+    extra["definitions"].append(
+        {**extra["definitions"][0], "id": k + 1, "name": "More"}
+    )
+    extra["menu"].append(k + 1)
+    p.install(state, extra, {cid: saved["id"]}, name="Offline", upgrade=local)
+    assert len(store.list_definitions(local)) == 2
+    assert runtime_read(state, local, local_key)[-1].rows[0]["title"] == "edited"
+    with pytest.raises(ValueError, match="migration"):
+        p.install(state, portable, {cid: saved["id"]}, name="Offline", upgrade=local)
+    invalid = deepcopy(portable)
+    invalid["sample"]["sales"] *= 201
+    with pytest.raises(ValueError, match="length"):
+        p.archive(invalid)
+    invalid = deepcopy(portable)
+    invalid["sample"]["sales"][0]["other"] = "unrequested field"
+    with pytest.raises(ValueError, match="shape"):
+        p.archive(invalid)
     dest = p.install(state, pkg, {cid: new}, name="Alongside")
     key = store.list_definitions(dest)[0]["id"]
     assert key != k

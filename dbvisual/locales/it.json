@@ -2886,7 +2886,7 @@
   "pkg.title": "Esporta applicazione",
   "pkg.install": "Installa applicazione",
   "pkg.run": "Avvia applicazione",
-  "pkg.help": "Scegli pagina iniziale e menu, poi controlla le definizioni prima di esportarle. Durante l’installazione associa ogni fonte a una connessione locale. I dati restano nel database. Abilita la modifica solo se necessaria. Avvia il Runtime separato con --runtime e il numero dell’applicazione installata. Verifica chiavi e tipi di colonna prima di associare le connessioni. Il Runtime usa la lingua scelta all’esportazione.",
+  "pkg.help": "Scegli pagina iniziale e menu, poi controlla le definizioni prima di esportarle. Durante l’installazione associa ogni fonte a una connessione locale. I dati restano nel database. Abilita la modifica solo se necessaria. Avvia il Runtime separato con --runtime e il numero dell’applicazione installata. Verifica chiavi e tipi di colonna prima di associare le connessioni. Il Runtime usa la lingua scelta all’esportazione. I dati di esempio sono facoltativi. Con una sola fonte SQLite senza filtri, chiavi primarie e fino a 200 righe per tabella, controlla tutti i campi e le righe prima della condivisione. Installa i dati in un database separato. Per gli aggiornamenti usa la stessa connessione.",
   "pkg.path": "Percorso pacchetto",
   "pkg.start": "Pagina iniziale",
   "pkg.actions": "Consenti modifica record",
@@ -2936,5 +2936,9 @@
   "dash.after": "Periodo corrente",
   "dash.absent": "Assente",
   "dash.new": "Nuovo",
-  "wc.totals": "Campi da sommare"
+  "wc.totals": "Campi da sommare",
+  "pkg.include": "Includi dati di esempio SQLite da verificare (massimo 200 righe per tabella)",
+  "pkg.create": "Crea un database SQLite separato con queste righe",
+  "pkg.unsupported": "Controlla tabelle, chiavi, numero di righe e campi sensibili. Puoi esportare le sole definizioni.",
+  "pkg.keep": "Per rimuovere definizioni esistenti serve un’installazione separata."
 }

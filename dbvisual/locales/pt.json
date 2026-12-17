@@ -2886,7 +2886,7 @@
   "pkg.title": "Exportar aplicação",
   "pkg.install": "Instalar aplicação",
   "pkg.run": "Executar aplicação",
-  "pkg.help": "Escolha a página inicial e o menu e reveja as definições. Ao instalar, associe cada fonte a uma ligação local. Os dados permanecem na base. Autorize a edição se necessário. Inicie o Runtime separado com --runtime e o número da aplicação instalada. Verifique as chaves e os tipos das colunas antes de associar as ligações. O Runtime usa o idioma escolhido na exportação.",
+  "pkg.help": "Escolha a página inicial e o menu e reveja as definições. Ao instalar, associe cada fonte a uma ligação local. Os dados permanecem na base. Autorize a edição se necessário. Inicie o Runtime separado com --runtime e o número da aplicação instalada. Verifique as chaves e os tipos das colunas antes de associar as ligações. O Runtime usa o idioma escolhido na exportação. Os dados de exemplo são opcionais. Para uma única fonte SQLite sem filtros com chaves primárias e até 200 linhas por tabela, verifique todos os campos e linhas antes da partilha. Instale os dados numa base separada. Use a mesma ligação nas atualizações.",
   "pkg.path": "Caminho do pacote",
   "pkg.start": "Página inicial",
   "pkg.actions": "Permitir editar registos",
@@ -2936,5 +2936,9 @@
   "dash.after": "Período atual",
   "dash.absent": "Ausente",
   "dash.new": "Novo",
-  "wc.totals": "Campos a somar"
+  "wc.totals": "Campos a somar",
+  "pkg.include": "Incluir dados de exemplo SQLite para revisão (até 200 linhas por tabela)",
+  "pkg.create": "Criar uma base SQLite separada com estas linhas",
+  "pkg.unsupported": "Verifique as tabelas, as chaves, o número de linhas e os campos sensíveis. Pode exportar apenas as definições.",
+  "pkg.keep": "Para remover definições existentes, instale uma cópia separada."
 }

@@ -35,6 +35,17 @@ def preview(data):
     ui.label(
         f"{data['name']} · {len(data['definitions'])} · {data['language']} · {', '.join(data['actions'])}"
     )
+    if "sample" in data:
+        for table, rows in data["sample"].items():
+            with (
+                ui.expansion(f"SQLite · {table} · {len(rows)}", icon="table_view")
+                .classes("w-full")
+                .props("data-testid=package-rows")
+            ):
+                if rows:
+                    ui.table(rows=rows, pagination=6).classes("w-full").props(
+                        "dense flat"
+                    )
     if data["notebooks"]:
         ui.label(t("pkg.idle"))
     ui.code(json.dumps(data, ensure_ascii=False, indent=2), language="json").classes(
@@ -74,6 +85,7 @@ def export(state, app):
             multiple=True,
             value=[],
         ).classes("w-full")
+        sample = ui.checkbox(t("pkg.include")).props("data-testid=package-sample")
         panel = ui.column().classes("w-full")
 
         generation = 0
@@ -98,6 +110,7 @@ def export(state, app):
                     icon=icon.value,
                     allow_edits=edit.value,
                     notebooks=books.value,
+                    include_sample=sample.value,
                 )
                 if ticket != generation or not dialog.value:
                     return
@@ -114,9 +127,12 @@ def export(state, app):
                         safe, "value"
                     )
             except Exception:
-                ui.notify(t("pkg.error"), type="negative")
+                ui.notify(
+                    t("pkg.unsupported" if sample.value else "pkg.error"),
+                    type="negative",
+                )
 
-        for control in (name, menu, books, icon, language, edit, start):
+        for control in (name, menu, books, icon, language, edit, start, sample):
             control.on_value_change(invalidate)
         ui.button(t("pkg.review"), on_click=review).props(
             "no-caps data-testid=package-review"
@@ -165,6 +181,63 @@ def install_button(state, refresh):
                             ).classes("w-full")
                             for cid in data["connections"]
                         }
+                        sample = ui.checkbox(t("pkg.create")).props(
+                            "data-testid=package-offline"
+                        )
+                        sample.set_visibility("sample" in data)
+
+                        delta = ui.column().classes("w-full gap-1")
+
+                        def choose():
+                            delta.clear()
+                            if upgrade.value:
+                                sample.value = False
+                            sample.set_enabled(not bool(upgrade.value))
+                            locked = None
+                            if upgrade.value:
+                                config = next(
+                                    iter(
+                                        objects.items(
+                                            store, upgrade.value, "runtime"
+                                        ).values()
+                                    ),
+                                    {},
+                                )
+                                locked = config.get("sample")
+                                with delta:
+                                    before = config.get("objects", {})
+                                    present = {
+                                        str(d["id"]) for d in data["definitions"]
+                                    }
+                                    for d in data["definitions"]:
+                                        current = (
+                                            store.get_definition(before[str(d["id"])])
+                                            if str(d["id"]) in before
+                                            else None
+                                        )
+                                        ui.label(
+                                            (
+                                                "↻ " + current["name"] + " → "
+                                                if current
+                                                else "+ "
+                                            )
+                                            + d["name"]
+                                        )
+                                    for removed in set(before) - present:
+                                        old = store.get_definition(before[removed])
+                                        ui.label(
+                                            "− "
+                                            + (old["name"] if old else removed)
+                                            + " · "
+                                            + t("pkg.keep")
+                                        ).classes("text-negative")
+                            for slot in slots.values():
+                                if locked or sample.value:
+                                    slot.value = locked
+                                slot.set_enabled(not bool(locked or sample.value))
+
+                        sample.on_value_change(choose)
+                        upgrade.on_value_change(choose)
                         edit = ui.checkbox(t("pkg.actions"))
                         edit.set_visibility("edit" in data["actions"])
 
@@ -179,6 +252,7 @@ def install_button(state, refresh):
                                     name=name.value,
                                     allow_edits=edit.value,
                                     upgrade=upgrade.value,
+                                    use_sample=sample.value,
                                 )
                                 dialog.close()
                                 ui.notify(f"--runtime {aid}")

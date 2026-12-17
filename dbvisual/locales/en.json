@@ -2886,7 +2886,7 @@
   "pkg.title": "Export application",
   "pkg.install": "Install application",
   "pkg.run": "Run application",
-  "pkg.help": "Choose the first page and menu, then inspect the definitions before export. Install the package by binding each source to a local connection. Records remain in that database. Editing requires consent on installation. Launch the separate Runtime with --runtime and the installed application number. Check keys and column types before binding. Runtime uses the language selected at export.",
+  "pkg.help": "Choose the first page and menu, then inspect the definitions before export. Install the package by binding each source to a local connection. Records remain in that database. Editing requires consent on installation. Launch the separate Runtime with --runtime and the installed application number. Check keys and column types before binding. Runtime uses the language selected at export. Sample data is optional. For one unfiltered SQLite source with primary keys and up to 200 rows per table, inspect all included fields and rows before sharing. Install into a separate database. Use the same connection when upgrading.",
   "pkg.path": "Package path",
   "pkg.start": "Start page",
   "pkg.actions": "Allow record editing",
@@ -2936,5 +2936,9 @@
   "dash.after": "Current period",
   "dash.absent": "Absent",
   "dash.new": "New",
-  "wc.totals": "Fields to sum"
+  "wc.totals": "Fields to sum",
+  "pkg.include": "Include SQLite sample rows for review (up to 200 per table)",
+  "pkg.create": "Create a separate SQLite database from these rows",
+  "pkg.unsupported": "Check the selected tables, keys, row counts and sensitive fields. You can export the definitions alone.",
+  "pkg.keep": "Removing existing definitions requires a separate installation."
 }

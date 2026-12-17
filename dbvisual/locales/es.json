@@ -2886,7 +2886,7 @@
   "pkg.title": "Exportar aplicación",
   "pkg.install": "Instalar aplicación",
   "pkg.run": "Ejecutar aplicación",
-  "pkg.help": "Elija la página inicial y el menú y revise las definiciones. Al instalar, asigne cada origen a una conexión local. Los datos permanecen en la base. Autorice la edición si procede. Inicie el Runtime independiente con --runtime y el número de la aplicación instalada. Comprueba las claves y los tipos de columna antes de vincular las conexiones. El Runtime usa el idioma elegido al exportar.",
+  "pkg.help": "Elija la página inicial y el menú y revise las definiciones. Al instalar, asigne cada origen a una conexión local. Los datos permanecen en la base. Autorice la edición si procede. Inicie el Runtime independiente con --runtime y el número de la aplicación instalada. Compruebe las claves y los tipos de columna antes de vincular las conexiones. El Runtime usa el idioma elegido al exportar. Los datos de muestra son opcionales. Para un solo origen SQLite sin filtros con claves primarias y hasta 200 filas por tabla, revise todos los campos y filas antes de compartirlos. Instale los datos en una base independiente. Use la misma conexión al actualizar.",
   "pkg.path": "Ruta del paquete",
   "pkg.start": "Página de inicio",
   "pkg.actions": "Permitir editar registros",
@@ -2936,5 +2936,9 @@
   "dash.after": "Período actual",
   "dash.absent": "Ausente",
   "dash.new": "Nuevo",
-  "wc.totals": "Campos que se suman"
+  "wc.totals": "Campos que se suman",
+  "pkg.include": "Incluir datos de muestra SQLite para revisar (hasta 200 filas por tabla)",
+  "pkg.create": "Crear una base SQLite independiente con estas filas",
+  "pkg.unsupported": "Revise las tablas, las claves, el número de filas y los campos sensibles. Puede exportar solo las definiciones.",
+  "pkg.keep": "Para eliminar definiciones existentes se requiere una instalación independiente."
 }
