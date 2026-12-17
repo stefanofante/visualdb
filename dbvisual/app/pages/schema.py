@@ -213,13 +213,15 @@ def schema_page(connection_id: int = 0, demo: bool = False, action: str = "", ta
 
         def refresh():
             nonlocal revision
-            # Retire the old actions in the same update as the DDL confirmation.
-            # An earlier metadata read must not repopulate them before load runs.
-            revision += 1
-            body.clear()
-            workspace.refresh()
+            if body.is_deleted:
+                return
+            # Clearing the table list can also destroy the dialog that sent this
+            # event. Keep the page as the active slot throughout the refresh.
             with body.parent_slot.parent:
+                revision += 1
+                body.clear()
                 ui.timer(0, load, once=True)
+                workspace.refresh()
 
         def change():
             nonlocal offset

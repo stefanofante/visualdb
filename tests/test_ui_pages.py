@@ -380,3 +380,32 @@ async def test_sheet_formula_from_toolbar_survives_reopen(user, user_data):
     grids = user.find(kind=ui.aggrid).elements
     assert any(g.options.get("rowData") and g.options["rowData"][0].get("annual") == 252
                for g in grids)
+
+
+@pytest.mark.anyio
+async def test_structure_shows_each_successive_ddl_change(
+    user, user_data, monkeypatch
+) -> None:
+    import gc
+    from contextlib import closing
+    from dbvisual.app import workspace
+
+    refresh = workspace.refresh
+
+    def refresh_after_dialog_cleanup():
+        # A closed dialog can be collected as soon as the old table list is cleared.
+        gc.collect()
+        refresh()
+
+    monkeypatch.setattr(workspace, "refresh", refresh_after_dialog_cleanup)
+    ids = _seed(user_data)
+    await user.open(f"/schema?connection_id={ids['connection']}&action=structure")
+    await user.should_see("Create table", retries=100)
+    for name in ("items", "contacts", "deliveries"):
+        user.find(kind=ui.button, content="Create table").click()
+        user.find(kind=ui.input, content="Table name").type(name)
+        user.find(kind=ui.button, content="Review DDL").click()
+        user.find(kind=ui.button, content="Execute").click()
+        await user.should_see(kind=ui.expansion, content=name, retries=60)
+        with closing(sqlite3.connect(user_data / "shop.db")) as db:
+            assert db.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone() == (0,)
