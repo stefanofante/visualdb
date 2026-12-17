@@ -664,8 +664,14 @@ def check_csv_import_with_file_formats_and_a_checked_key(
     assert app.sql("select id, nome from persone order by nome") == [(1, "A"), (1, "B")]
 
     # Export in the Italian format gives back the file's own spelling.
-    page.locator(".q-expansion-item").get_by_text("articoli", exact=True).first.click()
-    page.get_by_role("button", name="Export CSV").first.click()
+    articles = page.locator(".q-expansion-item").filter(
+        has=page.get_by_text("articoli", exact=True)
+    ).last
+    export_csv = articles.get_by_role("button", name="Export CSV", exact=True)
+    if not export_csv.is_visible():
+        articles.get_by_text("articoli", exact=True).first.click()
+    expect(export_csv).to_be_visible()
+    export_csv.click()
     export = page.get_by_role("dialog").filter(has_text="Export articoli")
     _choose(page, export, "Column delimiter", "Semicolon (;)")
     _choose(page, export, "Decimal separator", "Comma (12,50)")
