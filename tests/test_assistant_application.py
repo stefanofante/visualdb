@@ -237,3 +237,27 @@ def test_application_acceptance(tmp_path):
     with pytest.raises(ValueError, match="revision"):
         apply(store, plan, md, name="Stale", accepted=["form"])
     store.engine.dispose()
+
+
+def test_duplicate_review_respects_bindings_and_missing_value_policy(tmp_path):
+    from types import SimpleNamespace
+    from dbvisual.app.ai.applications import findings
+
+    store = MetadataStore(tmp_path / "profile.db")
+    store.create_all()
+    aid = store.get_or_create_application("Sales")
+    try:
+        with store.engine.begin() as conn:
+            for name, field, policy in [
+                ("Revenue", "income", "exclude"), ("Cost", "expense", "exclude"),
+                ("Strict", "expense", "error"), ("Also cost", "expense", "exclude")
+            ]:
+                m = ms.Measure(name=name, source="sales", level="group", missing=policy,
+                               expression="sum(x)", operands={"x": ms.Binding(target=field)})
+                objects.replace(conn, aid, "measure", m.model_dump(mode="json"))
+        duplicates = [text for _, issue, text in findings(SimpleNamespace(store=store), aid)
+                      if issue == "duplicate"]
+        assert len(duplicates) == 1
+        assert "Cost" in duplicates[0] and "Also cost" in duplicates[0]
+    finally:
+        store.engine.dispose()

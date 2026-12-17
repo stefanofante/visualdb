@@ -405,7 +405,12 @@ def findings(state, aid):
     except ValueError as exc:
         yield None, "invalid", str(exc)
     for m in book.values():
-        key = (m.source, m.expression.strip(), m.level, m.aggregation)
+        # Generated measures often share sum(x) but bind x to different columns.
+        definition = m.model_dump(
+            mode="json", exclude={"name", "description", "id", "revision", "digits"}
+        )
+        definition["expression"] = m.expression.strip()
+        key = objects.digest(definition)
         if key in seen:
             yield None, "duplicate", seen[key] + " = " + m.name + " · " + m.expression
         else:
