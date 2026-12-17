@@ -1431,3 +1431,403 @@ Both editions retain the existing Python, NiceGUI and SQLAlchemy architecture.
 All eight items belong to DBVisual. Its measure engine is internal to this
 repository. No separate analytics product, shared external engine, product
 bridge or new BI workspace is part of this scope.
+
+Both editions support offline editing, calculation and validation. Only
+explicit requests to an AI provider or a remote database require a connection.
+Workbook-specific formulas belong to the application that defines them.
+The following acceptance criteria apply to Standard and ACUSTICA.
+
+### P0-01 Excel import
+
+Offer **Import Excel** from Home and Database. The first screen identifies
+the workbook and the target connection. Allow creating a local SQLite or
+DuckDB database. Let the user stop after importing data or continue to
+[workbook conversion](#p0-02-workbook-conversion) with the same mapping.
+
+- Read Excel 97–2003 (`.xls`), `.xlsx` and `.xlsm` locally without requiring Excel.
+  Check the file contents and explain unreadable, encrypted or unsupported
+  files before any write. Never run macros, refresh external data, follow
+  workbook links or execute embedded content. List dependencies that affect
+  results. Bound resource use when opening compressed or malformed input.
+- Inventory worksheets in order, visibility, tables, named ranges, populated
+  regions, merged headers, formulas and charts. Expose hidden content for
+  deliberate selection. Show a sheet preview with original coordinates. Allow
+  multiple regions per sheet, changing header and data boundaries, excluding
+  subtotals and selecting columns. Keep the source file unchanged.
+- Suggest column names, data types, units, primary keys and relationships.
+  Show the evidence for each proposed key and join. Check uniqueness, nulls,
+  duplicate composite keys and orphan references over the full selection
+  using the converted values. Let the user correct or reject suggestions.
+  Keep keyless results browse-only where the existing editor requires a key.
+- Preview raw and displayed values alongside the proposed stored value.
+  Preserve text identifiers, leading zeroes, booleans, dates, times and
+  decimal scale where available. Distinguish an empty cell, empty text,
+  zero, a formula error and an unavailable cached result. Respect both Excel
+  date systems, flag unrepresentable dates and ask about ambiguous text
+  formats. Show precision loss before committing. Never guess lost digits.
+- Show a proposed mapping to new or existing tables, row counts, type
+  conflicts and rejected cells with sheet, address and reason. Offer create,
+  append or update by a verified key. Preview inserts, updates and conflicts.
+  Reuse DDL review and the existing write safeguards. No implicit replacement.
+  Recheck source fingerprint, destination identity and schema before apply.
+- Save a reusable mapping with source layout, conversions, target bindings
+  and conflict policy. Show differences when headers, types or keys change.
+  Repeated updates by key must not duplicate records. Record source revision
+  and sheet, range and row provenance without storing credentials.
+- Process in bounded batches with progress and cancellation. Roll back failed
+  loads. Where DDL commits implicitly, isolate staged work, compensate only
+  objects created by this run and list any residue. Keep recovery information
+  for interrupted operations. Account for all selected rows before completion.
+
+#### Acceptance for P0-01
+
+Import real files of all three formats into fresh SQLite and DuckDB databases.
+Include two data blocks on one sheet, a hidden tab, a merged heading, a text
+code `00123`, zero, a blank, a formula error, both calendars, a duplicate key
+after conversion and an orphan. Verify values by reading the destination
+independently. Check that the input bytes are unchanged and no macro or link
+has run. Repeat an update, change a header, replace the file after preview,
+cancel midway and inject a failing batch. Check row counts, metadata and any
+recovery action after restart. Verify a mapped import on a supported server
+database as well.
+
+### P0-02 Workbook conversion
+
+Offer **Create application from Excel** from the import preview and from a
+saved import. Conversion must work with a previously unseen workbook. Use
+ordinary DBVisual objects that remain editable after closing the wizard.
+
+1. Show source sheets and related sub-sheets in a navigable tree. Identify
+   input cells, parameters, repeating rows, formulas, output tables, charts
+   and dependencies. Let the user correct roles, grouping, units, editable
+   fields, protected outputs and relationships. Preview the resulting
+   database, navigation and application objects before saving.
+2. Keep a worksheet view with coordinates, source values and formula text.
+   Link each mapped item in both directions to its destination. Generate
+   tables, sheets, input forms, master-detail where keys allow, measures,
+   reports, chart series and result forms according to the confirmed map.
+   Include an editable Python notebook for requested calculations with
+   explicit inputs and outputs. A draft cell requires separate review and run.
+3. Translate supported expressions through a restricted parser and
+   [application measures](#p0-03-application-measures). Preserve relative,
+   absolute and mixed references, copied ranges, named ranges and cross-sheet
+   dependencies. Cover arithmetic, comparisons, conditional branches, error
+   handling, rounding, sums, counts, averages, extrema and exact key lookups.
+   Track function support and operand types explicitly. Show cycles, missing
+   targets, unsupported functions, macros and external dependencies at their
+   source cells and mark downstream outputs unresolved. Never execute workbook
+   text as Python or SQL.
+4. Distinguish source formula, last saved value, DBVisual calculation and
+   independent reference value. Display the input revision and comparison
+   status per output. A cached value can be displayed as historical data.
+   It cannot establish recalculation or equivalence. Permit partial conversion
+   only with a reviewed list of omissions and visible unresolved outputs.
+5. Provide **Compare with Excel** for baseline and changed inputs. For each
+   mapped output show address, input case, unit, expected and actual value,
+   difference, tolerance and status. Compare types, text and error states
+   explicitly. For numbers use the [comparison rule](#comparison-rule).
+   Distinguish a mismatch from a missing reference or unsupported conversion.
+   Export the matrix including excluded cells and chart source series.
+6. Save a versioned source-to-object map. On reconversion show source changes,
+   local edits and conflicts at object level. Preserve user data, customized
+   layouts and notebooks. Apply the approved changes only. Recover cleanly if
+   target data and local definitions cannot commit together.
+
+#### Acceptance for P0-02
+
+Convert an unfamiliar multi-sheet workbook from scratch, edit an input
+through its form and verify recalculated cells, totals, charts and reports
+after save and reopen. Test at least two input sets using reference results
+independently recalculated in Excel. Include a deliberately stale cache, an
+unsupported function and a cycle. Verify that none receives a false pass.
+Compare a published notebook output and its source keys after explicit execution.
+
+Use all ten ACUSTICA workbooks as regression cases. Preserve the ten separate
+databases, sheet navigation, editable formulas, cases and notebooks. Check
+original workbook references where available. Treat missing originals and untested input cases as unverified. Shipped
+extracts alone cannot validate reading an Excel file. Run the same conversion on unrelated data with renamed sheets
+and fields. No file-name dispatch or hard-coded demo answers.
+
+### P0-03 Application measures
+
+Provide **Measures** in Applications and a searchable picker in the existing
+editors. A user can create a measure from scratch, a formula or a subtotal,
+inspect sample inputs, preview values and exclusions, see every dependent
+object and reuse the measure without copying its expression. Keep existing
+private formulas functional. Promotion to a shared measure within the
+application is explicit.
+
+- Persist a stable application-scoped ID, revision, name, description, typed
+  operands and source bindings, expression and dependencies, evaluation level,
+  unit, precision, rounding, aggregation and missing-value policy. Track source
+  columns, workbook cells and approved notebook publications where applicable.
+  Bind by identity across renames and localization. Reject missing or ambiguous
+  bindings, incompatible units, invalid aggregate nesting and dependency cycles
+  before saving. Show the failing path. Never join sources by matching labels.
+- Use one Python evaluation contract for row formulas, group measures, overall
+  totals and ratios of aggregates. A row formula runs on each detail row.
+  Aggregate the contributing rows at each level, then evaluate derived measures
+  such as percentages. Recompute the grand total from the underlying scope.
+  Preserve exact integers and decimals through arithmetic where representable.
+  Declare precision for division, retain unrounded values for downstream use
+  and distinguish display rounding from explicit formula rounding.
+- Keep null, invalid, excluded, zero and empty input distinct. Define count of
+  rows separately from count of non-null values. Explain missing or zero
+  denominators and show no percentage. Preserve the existing ratio-of-sums
+  behaviour in section 11.6. Reject accidental duplication from one-to-many
+  joins unless the user declares the intended row level and aggregation.
+- Reuse the same measure ID and revision in sheets, forms, grouped reports,
+  analyses, dashboards, notebook reads and exports. Expose read-only measure
+  evaluation in the notebook on the authorized input revision. A measure
+  referencing a saved publication cannot start Python. Propagate stale inputs
+  through the dependency graph and detect cycles across notebooks and measures.
+- Show effective filters, page or selection, row limit, unsaved edits, group
+  keys, valid and excluded counts and source revision. Bind value, explanation,
+  contributors and export to one result. Label partial data and previews.
+  Allow database aggregation only when the query preserves scope, permissions,
+  arithmetic and null semantics. Keep a local evaluation path with equivalent results.
+- Preview impact before replacing or deleting a referenced measure. Revalidate
+  when saving, invalidate affected consumers and preserve prior definitions on
+  conflict. Existing local expressions and saved views must reopen unchanged
+  after repeated migration. Apply the same validation on every write path.
+
+#### Acceptance for P0-03
+
+Use the April 2026 demo sales before discount. Calculate revenue as quantity
+times unit price, cost as quantity times unit cost, and gross margin as their
+difference. Margin rate is `100 × SUM(margin) / SUM(revenue)`.
+
+| Scope | Revenue (EUR) | Cost (EUR) | Margin (EUR) | Margin rate |
+| --- | ---: | ---: | ---: | ---: |
+| North | 1,000 | 600 | 400 | 40% |
+| South | 0 | 30 | −30 | Undefined |
+| Both | 1,000 | 630 | 370 | 37% |
+| Both with a 10% price discount | 900 | 630 | 270 | 30% |
+
+The zero-revenue sale still contributes its cost to the total. Verify the
+same result and contributing keys in every consumer for the same scope,
+including the notebook, exported file and reopened dashboard. Cross-check
+with independent SQL or decimal arithmetic. Also test duplicate captions,
+nulls, empty groups, values above 2^53, high-precision decimals, a changed
+filter, an edited input, a stale publication, a cycle and a renamed measure.
+Compare local and database execution for every supported optimization.
+
+### P1-01 Operational dashboards
+
+Extend the existing result form designer and blocks in section 11.4. Use
+application measures directly for KPIs, chart series and subtotals. Keep
+the existing thresholds, manual refresh, timer, pause and snapshot behaviour.
+
+- Let a designer link chart selections to other blocks through typed keys and
+  explicit field mappings. Show active filters, their targets, clear and undo.
+  Preserve the selected dashboard view on return from a detail record.
+- Offer previous available period, previous calendar period, same period in
+  the prior year and explicit reference ranges. Identify missing periods and
+  incomplete intervals. Retain the former behaviour for legacy dashboards.
+- Provide **Explain change**. For additive measures show the contribution of
+  each key, including new and absent keys, sorted by absolute impact. Reconcile
+  the sum with the total change. For ratios show both underlying totals and
+  the change in percentage points. Do not present an arithmetic breakdown as
+  proof of causation.
+- Open contributing and excluded records from the displayed revision. Recheck
+  identity and permissions before opening a saved editable form. Retain
+  read-only detail for unkeyed data. Label partial results, independently timed
+  sources and stale values. Ignore late responses from superseded requests.
+
+#### Acceptance for P1-01
+
+For the unmodified demo, March to April gross margin changes from EUR 411 to
+EUR 370. Product IDs 101, 201 and 102 contribute −246, −195 and +400 EUR,
+respectively. Verify the −41 EUR total (−9.98% relative to March), both lamp IDs
+and the zero-revenue sale. Select North, inspect detail, clear filters and export. Verify the
+matching P0-03 values. Test a missing month, a hidden tab, a refresh during
+selection and a partial source. Never combine blocks from different filter
+revisions into a single claimed result.
+
+### P1-02 Comparison and reconciliation
+
+Offer **Compare** for two databases, selected tables or views, saved reports,
+published notebook tables and snapshots with identifiable rows. Allow
+different connections and schemas. Show both source identities, read times,
+filters and completeness. Save a comparison definition separately from data.
+
+- Map columns explicitly, propose primary or composite keys and validate their
+  uniqueness after conversion. Show schema differences in names, types,
+  nullability, keys and relationships. Report ambiguous matches, duplicate
+  keys and null keys separately. When no unique key exists, compare row
+  multiplicities without offering a record update.
+- Show rows only on either side, matched unchanged rows, changes per field,
+  differences within tolerance and unresolved records. Include counts, old
+  and new values and units. Allow filtering, opening either source and exporting
+  differences with the comparison settings. Use bounded reads. Never infer
+  deletions from a truncated, cancelled or incompatible selection.
+
+#### Comparison rule
+
+Use exact typed equality by default. Allow an absolute tolerance in field
+units and a relative tolerance expressed as a fraction per numeric field.
+Show which side is the reference. For reference `r` and observed value `v`,
+accept `abs(v − r) <= max(abs_tol, rel_tol × abs(r))`. Require finite,
+nonnegative tolerances. With zero reference only the absolute tolerance
+applies. Compare unrounded values. Keep missing, error and non-finite states
+separate. Log any explicit conversions of units, time zones or text.
+
+#### Applying changes
+
+Comparison is read-only by default. For a writable keyed destination, let
+the user select individual corrections and direction. Preview the exact
+inserts, updates and deletions. Require separate confirmation of destructive
+changes. Recheck permissions, source revisions, destination values and key
+uniqueness. Use existing validation, optimistic guards and a transaction
+on the selected target. Reject stale or ambiguous plans. A schema difference
+does not authorize DDL. Keep both inputs unchanged when comparison is cancelled.
+
+#### Acceptance for P1-02
+
+Compare SQLite and DuckDB tables in different orders using a composite key.
+Include an added row, a removed row, one changed value, the same caption for
+different keys, nulls and a duplicate. With reference 100 and relative
+tolerance 0.01, accept 101 and reject 101.01. Test zero and negative references.
+Check that a concurrent modification prevents the reviewed write, an injected
+failure rolls back the batch and a successful correction disappears from the
+next comparison. Verify that a partial report cannot trigger deletion.
+
+### P1-03 Application packages and Runtime
+
+Provide **Export application**, **Install application** and **Run application**.
+Keep the existing Designer and add a local Runtime launch mode for a selected
+application. Users can run a distributed application without opening the
+authoring tools. Use the same DBVisual engine and validation in both modes.
+
+- Let the author choose application name, icon, start page, menu, language
+  resources, navigation, visible actions and allowed calculations. Preview
+  Runtime as the recipient. Include forms, master-detail, sheets, reports,
+  dashboards, measures, views, approved assets, notebooks and task definitions
+  with their transitive dependencies. Identify missing objects before export.
+- Write a versioned manifest with stable IDs, compatible versions, declared
+  capabilities, file inventory and integrity checks. Default to definitions
+  and logical connection requirements. Include a local database or sample
+  data only by explicit selection after preview. Exclude credentials, tokens,
+  secret URLs, absolute machine paths, activity logs, drafts and cached results.
+  Never include secrets. Review authored SQL, code,
+  defaults and embedded data for sensitive content.
+- Validate archives, paths, sizes, integrity, compatibility and references
+  before installation. Show a review of content and permissions. Bind external
+  sources to recipient-selected connections. Verify the schema and permissions
+  before use. Opening a package never executes imported code, sends requests
+  to a model or activates a scheduled task. Require separate local authorization
+  for executable notebook actions, external destinations and data writes.
+- Support installing alongside another application, upgrading and recovering
+  the prior version on failure. Separate installed definitions from local
+  records, credentials and user settings. Preview collisions and migrations.
+  Never overwrite a working database with a packaged seed during upgrade.
+- Limit Runtime actions in service handlers as well as navigation. Enforce
+  database privileges independently of the UI. A desktop launch mode cannot
+  secure files against their operating-system owner. Preserve separate Standard
+  and ACUSTICA installation identities, data directories and standalone installers.
+
+#### Acceptance for P1-03
+
+Package an application with a custom menu, input form, dashboard, measure and
+notebook. Install on clean Windows x64 and macOS Apple Silicon profiles with
+no system Python. Exercise both an offline database and a remapped connection.
+Save a record, upgrade, restart and verify the data and settings. Reject a
+modified archive and an incompatible schema. Test missing dependencies,
+interrupted installation, a direct request for a disabled Designer operation
+and an imported notebook that must remain idle. Inspect the package for known
+sentinel credentials. Open both editions without cross-profile changes.
+
+### P1-04 Local automation
+
+Provide a visual **When / If / Then** editor in Applications. Show the source,
+condition, destination, next run, last result and controls to test, run now,
+pause, resume and cancel. Store typed steps against stable object revisions.
+
+- Support manual runs, local schedules, arrival of a complete file in a
+  selected folder and committed changes to records through DBVisual.
+  Distinguish application events from changes made by outside programs.
+  Evaluate conditions with validated fields, measures and thresholds.
+- Support a saved CSV or Excel import, validation, measure or dashboard
+  refresh, read-only comparison, report export and local notification.
+  Reuse existing services. Provide a dry run with affected rows and file
+  destinations before activation. No arbitrary shell commands or implicit
+  Python, DDL, AI calls or external delivery.
+- Make the execution context explicit. Show whether the application must be
+  running. A separately enabled local runner uses the same rules. Specify time
+  zone, missed-run behaviour and handling of repeated or skipped local times.
+  Do not silently install a background service.
+- Enable tasks explicitly per local profile. Bind approved recurring writes
+  to a specific mapping, operation, resource and destination. Changed schemas,
+  source identity, rules or permissions invalidate approval. Pause for review
+  of destructive actions or unapproved changes. Keep imported tasks disabled.
+- Detect incomplete files, duplicate deliveries, overlapping runs and recursive
+  triggers. Persist run identity and checkpoints. Recover without repeating
+  committed effects. Report uncertain outcomes for review before retrying.
+  Keep bounded, redacted history with times, step status, counts and errors.
+
+#### Acceptance for P1-04
+
+Load a file once despite two notifications. Reject a partially copied file,
+then process its completed version. Refresh a margin KPI, export one report
+and raise a threshold alert. Exercise a failed validation, schedule during
+downtime, restart after commit, a self-triggering rule, cancellation and
+revoked access. Verify records and files independently. A failed or rolled-back
+write must not trigger downstream work as if it succeeded.
+
+### P1-05 AI assistance
+
+Extend the existing assistant in section 11.7 with **Build application**,
+**Review application** and contextual refinement in the relevant editors.
+Keep the existing provider choices and a complete manual workflow.
+
+- Build an editable plan from an authorized schema or explicitly selected
+  workbook structure. Propose mappings, tables, relationships, measures,
+  forms, sheets, reports, charts, dashboards, notebook drafts and local rules
+  in dependency order. Ask about ambiguous units, keys, joins or business
+  meaning. Show what cannot be inferred. Support follow-up edits without
+  discarding unrelated manual work.
+- Review existing objects for duplicated rows from joins, inconsistent
+  denominators, mismatched units, duplicate calculations, missing keys,
+  unsupported workbook formulas, stale dependencies and misleading partial
+  totals. Link each finding to its object, expression and reproducible check.
+  Separate verified defects from suggestions. Never invent causal conclusions.
+- Display a per-object diff, dependencies and validation results. Allow accept,
+  edit or reject per item. Revalidate dependants and target revisions after
+  every change. Save only a complete, approved subset. Validate with the
+  same local services used by the manual editors. Apply schema and data
+  changes only through their normal review flows. Keep code unexecuted and
+  tasks disabled after acceptance.
+- Preserve section 11.7 consent, destination preview and session isolation.
+  Do not attach raw workbooks, hidden cells, cached results, secrets, logs or
+  notebook output. Explicit sharing of selected saved rows remains limited to
+  20 rows and 8 KiB per approved send. Treat names, cell contents and formulas
+  as untrusted data. Do not extend MCP permissions or share Runtime data by
+  accepting a proposal. Reject stale replies and preserve drafts on failure.
+
+#### Acceptance for P1-05
+
+Use an authorized real model to build and revise an application on two
+unfamiliar schemas, one commercial and one technical. Include a correction
+to the grouping key, a ratio of sums and a review of a deliberately duplicated
+join. Check generated objects and numeric results independently after save
+and reopen. Verify the outgoing context, provider failure, cancellation,
+a rejected proposal, a changed schema and a malicious instruction inside a
+cell. Verify manual workflows offline. Use actual provider responses to evaluate generated plans and reviews.
+
+### Verification across all eight items
+
+- Preserve existing databases, user-edited definitions, layouts, saved views,
+  notebooks, secrets and connections. Test a clean profile and repeated
+  upgrades from 1.2.5.0. Preserve section 11.9 legacy coverage.
+- Exercise the actual user flow from the existing menus, including empty,
+  loading, invalid, partial, cancelled and successful states. Keep valid drafts
+  on failure. Use bounded workers, progress and cancellation for long reads.
+  Publish results only to the requesting application, resource and revision.
+- Cover English, Italian, French, German, Spanish and Portuguese in controls,
+  errors and offline Help. Check keyboard navigation, focus, light and dark
+  themes, font scaling and 1366 × 768. Exercise native file dialogs and desktop
+  behaviour on Windows x64 and macOS Apple Silicon separately from Chromium.
+- Run an integrated case from workbook import through conversion, shared
+  measure, dashboard, comparison, packaging, installation and a local refresh.
+  Complete it offline. Repeat with an approved AI proposal separately. Change
+  one input and verify the exact affected rows, totals and stale dependencies.
