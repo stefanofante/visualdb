@@ -67,3 +67,23 @@ def test_native_install_receipt_rejects_replaced_bytes(tmp_path, monkeypatch):
         binary.write_bytes(b"modified")
         with pytest.raises(ValueError, match="Unverified"):
             checks.receipt(platform, tmp_path, receipt, True)
+
+
+def test_windows_setup_uses_fixed_versions_and_the_installer_registration_ids():
+    install = yaml.safe_load(
+        (ROOT / ".github/workflows/installed.yml").read_text("utf-8")
+    )["jobs"]["install"]
+    commands = "\n".join(step.get("run", "") for step in install["steps"])
+    ids = re.findall(
+        r'#define ProductId "([{][{][A-F0-9-]+[}])"',
+        (ROOT / "packaging/windows.iss").read_text("utf-8"),
+    )
+    assert len(set(ids)) == 2
+    for app_id in ids:
+        assert app_id[1:] in commands
+    assert "${appId}_is1" in commands
+    assert "Assert-SetupIdentity (Get-Item" in commands
+    for field in ("File", "Product"):
+        assert f"{field}Version.TrimEnd(' ')" in commands
+        for part in ("Major", "Minor", "Build", "Private"):
+            assert f"{field}{part}Part" in commands

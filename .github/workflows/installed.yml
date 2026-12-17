@@ -73,14 +73,28 @@ jobs:
         shell: pwsh
         run: |
           $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
+          function Assert-SetupIdentity($info, $product, $version) {
+            # Inno Setup pads resource strings with spaces. Check the text
+            # and both fixed numeric fields independently.
+            $file = $info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart -join '.'
+            $build = $info.ProductMajorPart, $info.ProductMinorPart, $info.ProductBuildPart, $info.ProductPrivatePart -join '.'
+            $numeric = $version -replace 'rc[0-9]+$', ''
+            if ($info.ProductVersion.TrimEnd(' ') -ne $version -or
+                $info.FileVersion.TrimEnd(' ') -ne $version -or
+                $info.ProductName.TrimEnd(' ') -ne $product -or
+                $file -ne $numeric -or $build -ne $numeric) {
+              throw "Unexpected setup for $product $version (file $file, product $build)"
+            }
+            Write-Output "$product setup version $file verified"
+          }
           $shell = New-Object -ComObject WScript.Shell
           foreach ($edition in 'standard', 'acustica') {
             $name = python scripts/download_installers.py --print-name windows --edition $edition
             $setup = (Get-Item -Path "installers/*/$name").FullName
-            if ((Get-Item $setup).VersionInfo.ProductVersion -ne $version) { throw "Incorrect setup version" }
+            $product = if ($edition -eq "standard") { "DBVisual" } else { "DBVisual ACUSTICA" }
+            Assert-SetupIdentity (Get-Item -LiteralPath $setup).VersionInfo $product $version
             $process = Start-Process -FilePath $setup -Wait -PassThru -WindowStyle Hidden -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
             if ($process.ExitCode) { throw "Installer failed with exit code $($process.ExitCode)" }
-            $product = if ($edition -eq "standard") { "DBVisual" } else { "DBVisual ACUSTICA" }
             $binary = Join-Path $env:LOCALAPPDATA "Programs/$product/$product.exe"
             $info = (Get-Item -LiteralPath $binary).VersionInfo
             if ($info.FileVersion -ne $version -or $info.ProductVersion -ne $version -or $info.ProductName -ne $product) {
@@ -88,8 +102,12 @@ jobs:
             }
             $link = Join-Path ([Environment]::GetFolderPath("Programs")) "$product/$product.lnk"
             if (!(Test-Path -LiteralPath $link) -or $shell.CreateShortcut($link).TargetPath -ne $binary) { throw "Invalid Start shortcut" }
-            $key = Get-ItemProperty "HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/*" | Where-Object { $_.DisplayName -eq $product }
-            if ($key.DisplayVersion -ne $version) { throw "Unexpected installed version" }
+            $appId = if ($edition -eq "standard") { "{2B365F56-C829-4FE7-A607-A2A81DA18930}" } else { "{BA89DAB7-1498-4A23-9E81-63BD94215050}" }
+            $key = Get-ItemProperty -LiteralPath "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\${appId}_is1"
+            $folder = Split-Path -Parent $binary
+            if ($key.DisplayVersion -ne $version -or $key.InstallLocation.TrimEnd('\') -ne $folder) {
+              throw "Unexpected installed version or location for $product ($($key.DisplayVersion))"
+            }
             Write-Output "$product $version verified in setup, executable, registration and Start menu"
           }
           "STANDARD=$env:LOCALAPPDATA\Programs\DBVisual\DBVisual.exe" >> $env:GITHUB_ENV
