@@ -189,10 +189,12 @@ async def demo():
 
     def choose(cid):
         row = get_state().store.get_connection(cid)
-        from dbvisual.demo.workbook_samples import SAMPLES
+        from dbvisual.demo.workbook_samples import SAMPLES, SHARED
 
+        # The other eight workbooks get their own connection on first open.
         for key, book in SAMPLES.items():
-            workspace.register_workbook(cid, book.source, f"/demo/workbooks/{key}")
+            if key in SHARED:
+                workspace.register_workbook(cid, book.source, f"/demo/workbooks/{key}")
         get_state().store.record_open(row)
         opened(cid)
 

@@ -33,6 +33,12 @@ workbooks = {}
 
 
 def register_workbook(cid, title, route):
+    # Reopening a removed connection can assign a new ID to the same workbook.
+    for previous, links in list(workbooks.items()):
+        if previous != cid and route in links:
+            del links[route]
+            if not links:
+                del workbooks[previous]
     workbooks.setdefault(cid, {})[route] = title
 
 

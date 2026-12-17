@@ -39,24 +39,21 @@ def verify_worksheets(window, url, demo):
     routes = ("massa", "modi", "tonale", "parete-1", "p1", "facciata", "f",
               "solaio-3", "riverbero", "barriera")
 
-    def active_page():
-        frame = window.locator("iframe.dbv-frame:visible").first
-        expect(frame).to_be_visible(timeout=30000)
-        return frame.element_handle().content_frame()
+    from browser_acceptance import active_document, open_page
 
     def open_from_catalog(route):
-        window.goto(url + "/demo/acustica")
+        open_page(window, url + "/demo/acustica")
         expect(window.locator("[data-acustica]")).to_have_count(len(routes))
         window.locator(f'[data-acustica="{route}"]').click()
-        window.locator('iframe.dbv-frame[src*="/demo/workbooks/"]:visible').first.wait_for()
-        frame = active_page()
+        frame = active_document(window, f"/demo/workbooks/{route}?")
         expect(frame.locator(".ac-results").first).to_be_visible(timeout=30000)
         return frame
 
-    window.goto(url + "/connections")
+    open_page(window, url + "/connections")
     window.get_by_role("button", name="Open demo database", exact=True).click()
     window.get_by_test_id("demo-acustica").click()
-    catalog = active_page()
+    # Opening the demo also selects its schema. Wait for the requested tab.
+    catalog = active_document(window, "/demo/acustica?")
     expect(catalog.locator("[data-acustica]")).to_have_count(10)
     for route in routes:
         link = catalog.locator(f'[data-acustica="{route}"]')
@@ -88,7 +85,7 @@ def verify_worksheets(window, url, demo):
         # Enter a shipped form through its own ID, as from the Forms menu.
         record_link = page.locator('a[href^="/forms/"][href*="record=true"]')
         form_url = record_link.get_attribute('href').split('?')[0]
-        window.goto(url + form_url)
+        open_page(window, url + form_url)
         page = window
         expect(page.locator('.ac-results').first).to_be_visible(timeout=30000)
         page = open_from_catalog(route)
@@ -134,11 +131,10 @@ def verify_worksheets(window, url, demo):
         else:
             expect(cell).to_have_value(new)
         sheet_link.click()
-        window.locator('iframe.dbv-frame[src*="/sheets/"]:visible').first.wait_for()
-        page = active_page()
+        page = active_document(window, "/sheets/")
         expect(page.locator('.ag-center-cols-container .ag-cell').first).to_be_visible()
         window.get_by_test_id("workspace-home").click()
-        window.locator('iframe.dbv-frame[src*="/connections?"]:visible').first.wait_for()
-        expect(active_page().get_by_role("button", name="Open demo database", exact=True)).to_be_visible()
+        home = active_document(window, "/connections?")
+        expect(home.get_by_role("button", name="Open demo database", exact=True)).to_be_visible()
         print(f"{route}: saved {column}={new}, recalculated {result}, opened Sheet")
     print("All ten integrated ACUSTICA workbooks passed")

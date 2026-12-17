@@ -1137,3 +1137,33 @@ def test_acustica_catalog_and_help_are_available_in_every_language():
         manual = i18n.HelpHTML(_CONTENT).localized_html(language)
         for key in ("examples.acustica", "examples.acustica_help"):
             assert i18n.catalog(language)[key] in manual
+
+
+@pytest.mark.anyio
+async def test_demo_registers_only_its_shared_workbooks_before_opening_a_model(
+    installed, monkeypatch
+):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from dbvisual.app import workspace
+    from dbvisual.app.components import demo_chooser, opening
+
+    async def open_demo(go, choose):
+        choose(installed.connection_id)
+
+    monkeypatch.setattr(demo_chooser, "open_sample_database", open_demo)
+    monkeypatch.setattr(opening, "opened", lambda cid: None)
+    monkeypatch.setattr(opening, "ui", SimpleNamespace(context=SimpleNamespace(client=nullcontext())))
+    monkeypatch.setattr(workspace, "workbooks", {})
+    await opening.demo()
+    assert set(workspace.workbooks[installed.connection_id]) == {
+        "/demo/workbooks/riverbero", "/demo/workbooks/tonale",
+    }
+    route = "/demo/workbooks/massa"
+    assert workspace.describe(route)[0] is None
+    workspace.register_workbook(10, "Mass", route)
+    await opening.demo()
+    assert workspace.describe(route) == (10, "Mass")
+    workspace.register_workbook(11, "Mass", route)
+    assert workspace.describe(route) == (11, "Mass")
+    assert 10 not in workspace.workbooks
