@@ -107,11 +107,13 @@ def run(
             allowed_hosts=["127.0.0.1", "localhost", "[::1]"],
             www_redirect=False,
         )
-    from dbvisual.app.automation import Runner
-    current = app_state.get_state()
-    current.tasks = Runner(current)
-    app.on_startup(current.tasks.start)
-    app.on_shutdown(current.tasks.close)
+    if hasattr(app, "on_startup"):
+        from dbvisual.app.automation import Runner
+
+        current = app_state.get_state()
+        current.tasks = Runner(current)
+        app.on_startup(current.tasks.start)
+        app.on_shutdown(current.tasks.close)
     app.on_shutdown(_flush_webhooks)
     app.on_shutdown(_end_analyses)
     common = {
