@@ -8,8 +8,6 @@ in a single transaction via the core CRUD helpers.
 
 from __future__ import annotations
 
-from dbvisual.i18n import t as tr
-
 from typing import Any
 
 from nicegui import background_tasks, run, ui
@@ -26,8 +24,8 @@ from dbvisual.app.components.common import (
 from dbvisual.app.components.definition_json import edit_definition_json
 from dbvisual.app.components.editor_query import EditorPager
 from dbvisual.app.components.grid import SheetGrid
-from dbvisual.app.components.sheet_formula import edit_sheet_formula
 from dbvisual.app.components.query_picker import QueryPicker
+from dbvisual.app.components.sheet_formula import edit_sheet_formula
 from dbvisual.app.components.views_ui import open_views_dialog
 from dbvisual.app.components.webhooks_ui import open_webhooks_dialog
 from dbvisual.app.editor_changes import save_reviewed
@@ -46,6 +44,7 @@ from dbvisual.app.sheet_service import (
 )
 from dbvisual.app.shell import editor_title, frame, guard_unsaved
 from dbvisual.app.state import get_state
+from dbvisual.i18n import t as tr
 from dbvisual.meta.attachments import AttachmentStore
 
 
@@ -124,7 +123,6 @@ async def sheet_editor(
         temporary = definition_id == 0 and bool(connection_id and table)
         if temporary:
             from dbvisual.app.query_builder import build_queryspec
-
             from dbvisual.core.resources import captions
             connection = state.store.get_connection(connection_id)
             try:
@@ -217,8 +215,13 @@ async def sheet_editor(
                 host.button()
                 if not temporary:
                     from dbvisual.app.components.measures import editor_button
-                    editor_button(definition, lambda: grid._shown_rows(), lambda: view.pk_fields,
-                                  host=host, blocked=stale_identity, preview=has_changes, partial=lambda:True)
+                    editor_button(
+                        definition, lambda: grid._shown_rows(), lambda: view.pk_fields,
+                        host=host, blocked=lambda: pager.busy or not pager.ready or stale_identity(),
+                        preview=has_changes,
+                        partial=lambda: bool(pager.page.index or pager.page.has_next or not view.pk_fields),
+                        context=lambda: f"{pager.status.text} · {tr('editor_query.rows_per_page_af2f9c')} {pager.size}",
+                    )
                 with ui.dropdown_button(tr("grid.more"), icon="more_horiz").props(
                     "flat"
                 ) as more:
@@ -282,8 +285,8 @@ async def sheet_editor(
         with host.layout():
             grid_box = ui.column().classes("w-full")
         with grid_box:
-            from dbvisual.app.publications import scalar_inputs
             from dbvisual.app.publication_changes import Watch
+            from dbvisual.app.publications import scalar_inputs
             watch = Watch((r.notebook_id for r in sheet_spec.bindings.values()), state)
             binding_error = ui.label("").classes("text-negative").props("role=alert")
             binding_error.set_visibility(False)
@@ -313,8 +316,8 @@ async def sheet_editor(
                 attachments=AttachmentStore(),
                 app_id=definition["app_id"],
             )
-        from dbvisual.app.workspace import current
         from dbvisual.app.identity import get_identity as current_identity
+        from dbvisual.app.workspace import current
         if tab:=current():
             tab.assistant_grid=(grid,sheet_spec,current_identity())
             tab.assistant_code=lambda:dict(sheet_spec.formulas)

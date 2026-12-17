@@ -212,8 +212,41 @@ class Result:
         from dataclasses import asdict
 
         return json.dumps(
-            asdict(self), default=str, ensure_ascii=False, allow_nan=False
+            {
+                **asdict(self),
+                "included": self.included,
+                "excluded": tuple((k, s) for k, _, s in self.details if s),
+            },
+            default=str,
+            ensure_ascii=False,
+            allow_nan=False,
         ).encode()
+
+
+def input_fields(catalog, measure):
+    """Trace saved identities to the source fields shown in a measure preview."""
+    todo = [measure]
+    used = set()
+    fields = set()
+    while todo:
+        current = todo.pop()
+        if current.id in used:
+            continue
+        used.add(current.id)
+        for binding in current.operands.values():
+            if binding.kind == "measure":
+                todo.append(catalog[binding.target])
+            else:
+                fields.add(binding.target)
+    return fields
+
+
+def current_revisions(result, catalog):
+    return all(
+        (key == result.measure_id and not rev and key not in catalog)
+        or (key in catalog and catalog[key].revision == rev)
+        for key, rev in result.dependencies
+    )
 
 
 def summarize(op, values):

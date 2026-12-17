@@ -97,6 +97,7 @@ def editor_button(
     blocked=lambda: False,
     preview=lambda: False,
     partial=lambda: False,
+    context=lambda: "",
 ):
     async def show():
         import inspect
@@ -122,8 +123,23 @@ def editor_button(
                 rows = await rows
             if rows is not None and not blocked():
                 scope = str(t("m.scope"))
+                parts = [scope, context()]
                 if host:
-                    scope += f" · {host.source.search if hasattr(host.source, 'search') else host.source.view_state().search}"
+                    state = host.source.view_state()
+                    if getattr(state, "search", None):
+                        parts.append(state.search)
+                    if getattr(state, "column_filters", None):
+                        parts.append(
+                            json.dumps(
+                                state.column_filters, ensure_ascii=False, default=str
+                            )
+                        )
+                    params = getattr(host.source, "params", None)
+                    if isinstance(params, dict) and params:
+                        parts.append(
+                            json.dumps(params, ensure_ascii=False, default=str)
+                        )
+                scope = " · ".join(filter(None, parts))
                 inspector(
                     get_state(),
                     d,
@@ -382,6 +398,8 @@ def inspector(state, d, rows, keys, *, partial=False, preview=False, scope=""):
                     != m.model_dump(exclude={"id"})
                 ):
                     raise ValueError("revision")
+                if not ms.current_revisions(result, catalog(store, d)):
+                    raise ValueError("revision")
                 if action == "save":
                     m = ms.save(store, app_id, m, fields)
                     book[m.id] = m
@@ -393,6 +411,13 @@ def inspector(state, d, rows, keys, *, partial=False, preview=False, scope=""):
                     )
                     fill(m)
                     result, groups = await run.io_bound(readings, m, grouping)
+                    if (
+                        sequence != ticket
+                        or not dialog.value
+                        or not current()
+                        or not ms.current_revisions(result, catalog(store, d))
+                    ):
+                        return
                 with output:
                     with ui.row().classes("items-center w-full"):
                         ui.label(
@@ -416,18 +441,38 @@ def inspector(state, d, rows, keys, *, partial=False, preview=False, scope=""):
                     if scope:
                         ui.label(scope).classes("text-sm")
                     for label, r in groups[:50]:
-                        ui.label(f"{label}  {m.display(r.value)} {m.unit}")
+                        reason = (
+                            t("m.denominator")
+                            if r.reason == "denominator"
+                            else r.reason
+                        )
+                        ui.label(
+                            f"{grouping} · {label}  {m.display(r.value)} {m.unit} {reason}"
+                        )
 
                     def export():
-                        if current():
-                            payload = [
-                                json.loads(result.export()),
-                                *[[k, json.loads(r.export())] for k, r in groups],
-                            ]
-                            ui.download(
-                                json.dumps(payload, ensure_ascii=False).encode(),
-                                "measure.json",
+                        try:
+                            valid = (
+                                sequence == ticket
+                                and current()
+                                and group.value == grouping
+                                and candidate().model_dump(exclude={"id"})
+                                == m.model_dump(exclude={"id"})
+                                and ms.current_revisions(result, catalog(store, d))
                             )
+                        except (ValueError, TypeError, LookupError):
+                            valid = False
+                        if not valid:
+                            ui.notify(t("workspace.stale"), type="negative")
+                            return
+                        payload = [
+                            json.loads(result.export()),
+                            *[[k, json.loads(r.export())] for k, r in groups],
+                        ]
+                        ui.download(
+                            json.dumps(payload, ensure_ascii=False).encode(),
+                            "measure.json",
+                        )
 
                     ui.button(t("m.export"), icon="download", on_click=export).props(
                         "flat dense no-caps"
@@ -438,13 +483,14 @@ def inspector(state, d, rows, keys, *, partial=False, preview=False, scope=""):
                         "value": t("m.value"),
                         "state": t("m.state"),
                     }
+                    inputs = ms.input_fields(book, m)
                     samples = [
                         {
                             "key": " · ".join(map(str, k)) if keys else str(k[0] + 1),
                             "value": m.display(v),
                             "state": reason or "✓",
                             "inputs": " · ".join(
-                                f"{f} = {r.get(f)}" for f in fields if f in m.operands
+                                f"{f} = {r.get(f)}" for f in fields if f in inputs
                             ),
                         }
                         for r, (k, v, reason) in zip(rows[:20], result.details)

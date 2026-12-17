@@ -113,6 +113,33 @@ def test_task_uses_measure(tmp_path):
     assert m.id in all_measures(store, app)
 
 
+def test_contributors_include_transitive_inputs_and_stale_revisions(tmp_path):
+    import json
+
+    from dbvisual.app.measures import current_revisions, input_fields
+
+    store = MetadataStore(tmp_path / "revision.db")
+    aid = store.create_application("Rates")
+    rows = sales()
+    current = [save(store, aid, m, rows[0]) for m in book(rows).values()]
+    catalog = all_measures(store, aid)
+    rate = current[-1]
+    result = evaluate(catalog, rate.id, rows, keys=["sale_id"])
+    data = json.loads(result.export())
+    assert sorted(data["included"]) == [[9], [10]]
+    assert data["excluded"] == []
+    assert input_fields(catalog, rate) == {
+        "quantity",
+        "unit_price_eur",
+        "production_unit_cost_eur",
+    }
+    assert current_revisions(result, catalog)
+    renamed = current[0].model_copy(update={"name": "renamed"})
+    save(store, aid, renamed, rows[0])
+    assert not current_revisions(result, all_measures(store, aid))
+    store.engine.dispose()
+
+
 def test_reopen_and_rename(tmp_path):
     store = MetadataStore(tmp_path / "m.db")
     app = store.create_application("Rates")
