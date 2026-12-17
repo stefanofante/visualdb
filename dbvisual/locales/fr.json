@@ -2931,5 +2931,9 @@
   "wc.sync": "Mettre à jour les champs calculés",
   "wc.before": "Valeur enregistrée",
   "wc.confirm": "Appliquer ces modifications à la base de données",
-  "auto.watch": "Suivre les enregistrements dans"
+  "auto.watch": "Suivre les enregistrements dans",
+  "dash.before": "Période de référence",
+  "dash.after": "Période actuelle",
+  "dash.absent": "Absent",
+  "dash.new": "Nouveau"
 }

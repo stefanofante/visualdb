@@ -466,10 +466,26 @@ class ResultForm:
         reading = result.reading
         with ui.dialog() as dialog, ui.card().classes("w-[860px] max-w-full"):
             ui.label(tr("dash.title")).classes("text-xl")
-            ui.label(f"{result.source_name} · {result.read_at} · {reading.reference} → {reading.value} · Δ {reading.delta}")
+            config = result.element.indicator
+            ui.label(f"{result.source_name} · {result.read_at}").classes("text-xs")
+            ui.label(
+                f"{config.format(reading.reference)} → {config.format(reading.value)}"
+                f" · Δ {config.format(reading.delta)}"
+            )
             if reading.points_delta is not None:
-                ui.label(f"{tr('dash.points')} · {reading.points_delta}")
-            data_table(reading.contributions or reading.bases)
+                ui.label(f"{tr('dash.points')} · {reading.points_delta:+.{config.precision}f}")
+            titles = {
+                "key": tr("m.key"),
+                "previous": tr("dash.before"),
+                "current": tr("dash.after"),
+                "state": tr("wc.status"),
+                "delta": "Δ",
+            }
+            data_table([
+                {str(titles.get(k,k)): tr("dash."+v) if k=="state" and v else v
+                 for k,v in item.items()}
+                for item in (reading.contributions or reading.bases)
+            ])
             ui.button(tr("designer.source_rows"),on_click=lambda:self.show_rows(result)).props("outline")
         dialog.open()
 

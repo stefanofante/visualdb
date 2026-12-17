@@ -10,6 +10,51 @@ from dbvisual.app.indicators import Indicator, measure
 from dbvisual.app.measures import Measure, bind, evaluate
 
 
+@pytest.mark.parametrize(
+    ("expression", "rate"),
+    [
+        ("(sum(done)/sum(total))*100", 45),
+        ("100.0  *  (sum(done)/sum(total))", 45),
+        ("sum(done)*100/sum(total)", 45),
+        ("sum(done)/sum(total)", "0.45"),
+    ],
+)
+def test_direct_ratio_discloses_bases(expression, rate):
+    from decimal import Decimal
+
+    data = [
+        {"date": "2026-03", "done": 3, "total": 10},
+        {"date": "2026-04", "done": 5, "total": 40},
+        {"date": "2026-04", "done": 40, "total": 60},
+    ]
+    metric = Measure(
+        name="Yield",
+        source="sample",
+        level="group",
+        expression=expression,
+        operands=bind(expression, data[0], {}),
+    )
+    book = {metric.id: metric}
+    control = FormElement(
+        id="ratio",
+        kind="summary",
+        field="done",
+        indicator=Indicator(previous=True, comparison="calendar", period="date"),
+    )
+    reading = measure(
+        control,
+        data,
+        catalog=book,
+        metric=metric,
+        evaluator=lambda rows: evaluate(book, metric.id, rows).value,
+    )
+    assert reading.value == Decimal(rate) and reading.points_delta == 15
+    assert [(item["previous"], item["current"]) for item in reading.bases] == [
+        (3, 45),
+        (10, 100),
+    ]
+
+
 def test_contributions_and_ratios():
     with sqlite3.connect(
         Path("dbvisual/demo/assets/DBVisual_Demo.sqlite").resolve().as_uri()

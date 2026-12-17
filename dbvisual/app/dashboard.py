@@ -100,6 +100,63 @@ def breakdown(current, reference, field, compute):
     return sorted(parts, key=lambda p: (-abs(p["delta"]), repr(p["key"])))
 
 
+def ratio_parts(metric):
+    """Split an aggregate ratio, retaining the exact source text of both bases."""
+    if metric.level != "group":
+        return None
+    formula = metric.expression.strip()
+    parse(formula)
+    node = ast.parse(formula, mode="eval").body
+    scale = False
+
+    def factor(t):
+        if isinstance(t, ast.BinOp) and isinstance(t.op, ast.Mult):
+            for value, part in ((t.left, t.right), (t.right, t.left)):
+                if isinstance(value, ast.Constant) and value.value == 100:
+                    return part
+        return None
+
+    outer = factor(node)
+    if outer is not None:
+        node = outer
+        scale = True
+    if not isinstance(node, ast.BinOp) or not isinstance(node.op, ast.Div):
+        return None
+    left = node.left
+    if not scale:
+        part = factor(left)
+        if part is not None:
+            left = part
+            scale = True
+    return (
+        ast.get_source_segment(formula, left),
+        ast.get_source_segment(formula, node.right),
+        scale,
+    )
+
+
+def ratio_bases(metric, catalog, reading, parts):
+    from dbvisual.app.measures import names
+
+    bases = []
+    for expression in parts[:2]:
+        operands = {name: metric.operands[name] for name in names(parse(expression))}
+        temp = metric.model_copy(
+            update={"expression": expression, "operands": operands, "unit": ""}
+        )
+        data = {**catalog, temp.id: temp}
+        tree = parse(expression)
+        label = tree[1][1] if tree[0] == "sum" and tree[1][0] == "name" else expression
+        bases.append(
+            {
+                "key": label,
+                "previous": evaluate(data, temp.id, reading.baseline).value,
+                "current": evaluate(data, temp.id, reading.current).value,
+            }
+        )
+    return bases
+
+
 def explain(
     reading,
     settings,
@@ -116,28 +173,10 @@ def explain(
         return
     if metric:
         tree = parse(metric.expression)
-        if tree[0] == ast.Div:
-            result = []
-            for name, b in metric.operands.items():
-                if b.kind == "measure":
-                    result.append(
-                        {
-                            "key": name,
-                            "previous": evaluate(
-                                catalog, b.target, reading.baseline
-                            ).value,
-                            "current": evaluate(
-                                catalog, b.target, reading.current
-                            ).value,
-                        }
-                    )
-            reading.bases = result
-            reading.points_delta = (
-                reading.delta
-                if metric.unit == "%"
-                or any(x in metric.expression for x in ("100 *", "100*"))
-                else reading.delta * 100
-            )
+        parts = ratio_parts(metric)
+        if parts:
+            reading.bases = ratio_bases(metric, catalog, reading, parts)
+            reading.points_delta = reading.delta if parts[2] else reading.delta * 100
             return
         additive = (metric.level == "row" and metric.aggregation == "sum") or tree[
             0

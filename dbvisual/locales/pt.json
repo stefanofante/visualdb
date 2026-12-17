@@ -2931,5 +2931,9 @@
   "wc.sync": "Atualizar campos calculados",
   "wc.before": "Valor guardado",
   "wc.confirm": "Aplicar estas alterações à base de dados",
-  "auto.watch": "Detetar gravações em"
+  "auto.watch": "Detetar gravações em",
+  "dash.before": "Período de referência",
+  "dash.after": "Período atual",
+  "dash.absent": "Ausente",
+  "dash.new": "Novo"
 }

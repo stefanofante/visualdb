@@ -2931,5 +2931,9 @@
   "wc.sync": "Berechnete Felder aktualisieren",
   "wc.before": "Gespeicherter Wert",
   "wc.confirm": "Diese Änderungen in die Datenbank schreiben",
-  "auto.watch": "Speicherungen verfolgen in"
+  "auto.watch": "Speicherungen verfolgen in",
+  "dash.before": "Vergleichszeitraum",
+  "dash.after": "Aktueller Zeitraum",
+  "dash.absent": "Entfallen",
+  "dash.new": "Neu"
 }

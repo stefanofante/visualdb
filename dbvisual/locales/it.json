@@ -2931,5 +2931,9 @@
   "wc.sync": "Aggiorna campi calcolati",
   "wc.before": "Valore salvato",
   "wc.confirm": "Applica queste modifiche al database",
-  "auto.watch": "Controlla i salvataggi in"
+  "auto.watch": "Controlla i salvataggi in",
+  "dash.before": "Periodo di confronto",
+  "dash.after": "Periodo corrente",
+  "dash.absent": "Assente",
+  "dash.new": "Nuovo"
 }

@@ -2931,5 +2931,9 @@
   "wc.sync": "Update calculated fields",
   "wc.before": "Stored value",
   "wc.confirm": "Apply these changes to the database",
-  "auto.watch": "Watch saves in"
+  "auto.watch": "Watch saves in",
+  "dash.before": "Reference period",
+  "dash.after": "Current period",
+  "dash.absent": "Absent",
+  "dash.new": "New"
 }
