@@ -87,3 +87,28 @@ def test_windows_setup_uses_fixed_versions_and_the_installer_registration_ids():
         assert f"{field}Version.TrimEnd(' ')" in commands
         for part in ("Major", "Minor", "Build", "Private"):
             assert f"{field}{part}Part" in commands
+
+
+def test_installed_shutdown_only_targets_the_launched_tree(monkeypatch, tmp_path):
+    import subprocess
+    from unittest.mock import Mock
+
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    from types import SimpleNamespace
+    import smoke_installed
+
+    command = Mock()
+    monkeypatch.setattr(subprocess, "run", command)
+    monkeypatch.setattr(smoke_installed, "sys", SimpleNamespace(platform="win32"))
+    process = Mock(pid=73, args=[str(tmp_path / "DBVisual.exe")])
+    process.poll.return_value = None
+    smoke_installed.close_desktop(process, 81)
+    assert command.call_count == 1
+    assert command.call_args.kwargs["env"]["DBVISUAL_WINDOW_PID"] == "81"
+    process.wait.side_effect = [subprocess.TimeoutExpired("desktop", 15), 0]
+    smoke_installed.close_desktop(process, 81)
+    command.assert_called_with(["taskkill", "/PID", "73", "/T", "/F"], check=False)
+    command.reset_mock()
+    process.poll.return_value = 0
+    smoke_installed.close_desktop(process, 81)
+    command.assert_not_called()

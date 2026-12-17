@@ -153,7 +153,10 @@ jobs:
             $uninstaller = Join-Path (Split-Path -Parent $binary) "unins000.exe"
             $process = Start-Process -FilePath $uninstaller -Wait -PassThru -WindowStyle Hidden -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
             $link = Join-Path ([Environment]::GetFolderPath("Programs")) "$product/$product.lnk"
-            if ($process.ExitCode -or (Test-Path -LiteralPath $binary) -or (Test-Path -LiteralPath $link)) { throw "Uninstall failed for $product" }
+            $binaryLeft = Test-Path -LiteralPath $binary
+            $linkLeft = Test-Path -LiteralPath $link
+            Write-Output "$product uninstall exit $($process.ExitCode), executable present $binaryLeft, shortcut present $linkLeft"
+            if ($process.ExitCode -or $binaryLeft -or $linkLeft) { throw "Uninstall failed for $product" }
           }
       - name: Check that the previous profile survived
         if: matrix.mode == 'upgrade'

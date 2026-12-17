@@ -397,10 +397,11 @@ def check_formula_workflow(app, page, expect):
     page.set_viewport_size({"width": 1366, "height": 768})
 
 
-def open_example(app, page, label):
-    open_page(page, app.url + "/connections")
-    page.get_by_role("button", name="Open demo database", exact=True).click()
-    chooser = page.get_by_role("dialog").filter(has_text="Sample database")
+def open_example(app, page, label, *, chooser=None):
+    if chooser is None:
+        open_page(page, app.url + "/connections")
+        page.get_by_role("button", name="Open demo database", exact=True).click()
+        chooser = page.get_by_role("dialog").filter(has_text="Sample database")
     chooser.get_by_role("button", name=label, exact=True).click()
     return active_document(
         page, "/notebooks/" if label.startswith("Open notebook") else "/sheets/"
@@ -432,10 +433,16 @@ def set_period(page, start, end):
     page.get_by_role("button", name="Apply filters", exact=True).click()
 
 
-def check_sales(app, page, expect):
-    page = open_example(app, page, "Open analysis: Sales, costs and margins")
+def check_sales(app, page, expect, *, chooser=None):
+    page = open_example(app, page, "Open analysis: Sales, costs and margins", chooser=chooser)
     page.get_by_role("button", name="Show chart data", exact=True).wait_for()
-    page.wait_for_timeout(700)
+    page.wait_for_function(
+        """() => {
+            const e = [...document.querySelectorAll('.nicegui-echart')].at(-1);
+            const c = e && getElement(Number(e.id.slice(1)))?.chart;
+            return Boolean(c?.getOption()?.series?.[0]?.data?.length);
+        }"""
+    )
     data = chart_option(page)["series"][0]["data"]
     assert [(p["name"], p["value"]) for p in data] == [("North", 300), ("South", 200)]
     expect(page.locator(".dbv-analysis")).to_contain_text("100% = 500 EUR")
