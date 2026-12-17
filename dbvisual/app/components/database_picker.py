@@ -1,15 +1,15 @@
 """Select an existing database on the machine running DBVisual."""
 
-from dbvisual.i18n import t as tr
-
-
 from pathlib import Path
 
 from nicegui import app, run, ui
 from platformdirs import user_documents_path
 
+from dbvisual.i18n import t as tr
+
 # pywebview accepts only words and spaces before the extension list.
 _FILTERS = {
+    "excel": "Excel (*.xlsx;*.xlsm;*.xls)",
     "auto": "SQLite DuckDB (*.db;*.sqlite;*.sqlite3;*.db3;*.duckdb;*.ddb;*.s3db;*.db2)",
     "sqlite": "SQLite databases (*.db;*.sqlite;*.sqlite3;*.db3)",
     "sqlcipher": "SQLite databases (*.db;*.sqlite;*.sqlite3;*.db3)",

@@ -8,10 +8,6 @@ separate from the report read-only guard.
 
 from __future__ import annotations
 
-from dbvisual.i18n import join_text
-
-from dbvisual.i18n import t as tr
-
 import atexit
 import shutil
 import tempfile
@@ -21,12 +17,9 @@ from typing import Any
 
 from nicegui import run, ui
 
-from dbvisual.app import catalog, workspace
-from dbvisual.app.components import opening
-from dbvisual.core.resources import captions
-
+from dbvisual.app import catalog, csv_format, workspace
 from dbvisual.app.ai.ui import shortcut
-from dbvisual.app import csv_format
+from dbvisual.app.components import opening
 from dbvisual.app.csv_format import CsvFormat
 from dbvisual.app.schema_service import (
     analyze_csv,
@@ -40,12 +33,13 @@ from dbvisual.app.sheet_service import (
 )
 from dbvisual.app.shell import frame
 from dbvisual.app.state import get_state
-from dbvisual.core.rowstream import Cancelled, CancelToken
 from dbvisual.core.introspect import (
     detect_foreign_keys,
     get_columns,
     list_tables,
 )
+from dbvisual.core.resources import captions
+from dbvisual.core.rowstream import Cancelled, CancelToken
 from dbvisual.core.schema_ddl import (
     ColumnSpec,
     DDLError,
@@ -57,7 +51,8 @@ from dbvisual.core.schema_ddl import (
     execute_ddl,
     logical_types,
 )
-
+from dbvisual.i18n import join_text
+from dbvisual.i18n import t as tr
 
 _exports: Path | None = None
 
@@ -311,6 +306,10 @@ def schema_page(connection_id: int = 0, demo: bool = False, action: str = "", ta
                         if not conn["read_only"]:
                             ui.button(tr("schema.create_table_7d090c"), icon="add", on_click=lambda: operation("create")).props("flat no-caps")
                             ui.button(tr("schema.import_csv_eeec98"), icon="upload_file", on_click=lambda: operation("csv")).props("flat no-caps")
+                            from dbvisual.app.components.excel import (
+                                button as excel_button,
+                            )
+                            excel_button(connection_id, refresh)
                 return
             engine, metadata = result
             tables = list_tables(metadata)
@@ -342,6 +341,8 @@ def schema_page(connection_id: int = 0, demo: bool = False, action: str = "", ta
                                   on_click=lambda: _create_table_dialog(refresh)).props("no-caps")
                         ui.button(tr("schema.import_csv_eeec98"), icon="upload_file",
                                   on_click=lambda: _import_csv_dialog(refresh)).props("outline no-caps")
+                        from dbvisual.app.components.excel import button as excel_button
+                        excel_button(connection_id, refresh)
                 if not tables:
                     ui.label(tr("schema.no_tables_24a979")).classes("text-gray-500")
                 for table in tables:

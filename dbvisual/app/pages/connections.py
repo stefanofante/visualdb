@@ -9,26 +9,19 @@ when the second fails.
 
 from __future__ import annotations
 
-from dbvisual.i18n import join_text
-
-from dbvisual.i18n import t as tr
-
 import json
 import logging
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from datetime import datetime
 from fastapi.responses import RedirectResponse
 from nicegui import app, run, ui
-
-from dbvisual.app import workspace
-from dbvisual.app.components import opening
-from dbvisual.app.open_database import profile_name
-from dbvisual.core.resources import captions, details, endpoint, inspect_file, public_options, verified_file
 from platformdirs import user_documents_path
 from sqlalchemy.exc import SQLAlchemyError
 
+from dbvisual.app import workspace
+from dbvisual.app.components import opening
 from dbvisual.app.components.common import confirm
 from dbvisual.app.components.database_picker import choose_database_file
 from dbvisual.app.connection_profiles import (
@@ -40,6 +33,7 @@ from dbvisual.app.connection_profiles import (
     update_profile,
 )
 from dbvisual.app.database_files import create_database_file, existing_database_path
+from dbvisual.app.open_database import profile_name
 from dbvisual.app.shell import frame
 from dbvisual.app.state import get_state
 from dbvisual.core.connections import (
@@ -48,7 +42,16 @@ from dbvisual.core.connections import (
     build_engine,
     connection_error,
 )
-
+from dbvisual.core.resources import (
+    captions,
+    details,
+    endpoint,
+    inspect_file,
+    public_options,
+    verified_file,
+)
+from dbvisual.i18n import join_text
+from dbvisual.i18n import t as tr
 
 # Dialects offered in the UI (label -> value expected by the core).
 _DIALECTS = {
@@ -541,6 +544,8 @@ def connections_page(new: str = "") -> None:
                       on_click=lambda: _create_database_dialog(refresh)).props("outline no-caps")
             ui.button(tr("workspace.server"), icon="dns",
                       on_click=lambda: _connection_dialog(refresh, server=True)).props("outline no-caps")
+            from dbvisual.app.components.excel import button as excel_button
+            excel_button(refresh=lambda: refresh())
             ui.button(tr("database.open_demo"), icon="science",
                       on_click=opening.demo).props("flat no-caps")
 
