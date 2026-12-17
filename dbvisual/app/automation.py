@@ -33,6 +33,7 @@ class Task(BaseModel):
     zone: str = "UTC"
     catch_up: bool = False
     source: int
+    watch: int | None = None
     mapping: str = ""
     comparison: str = ""
     metric: str = ""
@@ -56,17 +57,24 @@ def schedule(task, now):
     today = here.replace(
         hour=task.hour, minute=task.minute, second=0, microsecond=0, fold=0
     )
+
     # First occurrence on a repeated wall clock. Skip a non-existent time.
-    valid = today.astimezone(timezone.utc).astimezone(zone) == today
+    def valid(instant):
+        return instant.astimezone(timezone.utc).astimezone(zone) == instant
+
     past = here.astimezone(timezone.utc) >= today.astimezone(timezone.utc)
     due = (
-        valid
+        valid(today)
         and past
-        and (task.catch_up or (here.hour, here.minute) == (task.hour, task.minute))
+        and (
+            task.catch_up
+            or (not here.fold and (here.hour, here.minute) == (task.hour, task.minute))
+        )
     )
-    return (today.date().isoformat() if due else ""), today + timedelta(
-        days=int(past or not valid)
-    )
+    following = today + timedelta(days=int(past))
+    while not valid(following):
+        following += timedelta(days=1)
+    return (today.date().isoformat() if due else ""), following
 
 
 def path_stamp(file):
@@ -79,7 +87,7 @@ def stable_book(path, token):
     if (
         path.name.startswith("~$")
         or path.is_symlink()
-        or path.suffix.lower() not in (".xlsx", ".xls", ".xlsm")
+        or path.suffix.lower() not in (".xlsx", ".xls", ".xlsm", ".csv")
     ):
         raise ValueError("file")
     first = path_stamp(path)
@@ -118,6 +126,21 @@ def evidence(state, aid, task):
     if task.metric and task.metric not in book:
         raise ValueError("measure")
     record = objects.items(store, aid, "import")[task.mapping] if task.mapping else None
+    watched = None
+    if task.trigger == "commit":
+        watched = store.get_definition(task.watch or task.source)
+        if (
+            not watched
+            or watched["app_id"] != aid
+            or watched["kind"] not in ("form", "sheet", "master_detail")
+        ):
+            raise ValueError("trigger")
+        watch_model = parse_specification(watched["kind"], watched["queryspec_json"])
+        if (
+            watch_model.connection_id != model.connection_id
+            or getattr(watch_model, "mode", "record") != "record"
+        ):
+            raise ValueError("trigger")
     if task.trigger == "file" and not record:
         raise ValueError("file")
     if record:
@@ -169,6 +192,7 @@ def evidence(state, aid, task):
         [
             values,
             source,
+            watched,
             schema,
             c["resource_id"],
             c.get("read_only"),
@@ -271,6 +295,12 @@ def run_task(state, aid, task, *, dry=True, token=None, event="", after_commit=N
             from dbvisual.core.excel import rectangle
 
             top = rectangle(m.region)[1]
+            if workbook.calendar == 0 and not any(
+                workbook.cell(f"{m.sheet}!{k}{rectangle(m.region)[3]}").status
+                != "blank"
+                for k in m.columns
+            ):
+                raise ValueError("incomplete")
             for letter, name in m.columns.items():
                 if m.headers:
                     # review() verifies original headings independently of target aliases.
@@ -394,7 +424,9 @@ class Runner:
         self.running = None
 
     def committed(self, event):
-        if event.definition_id is not None and not self.running:
+        if event.definition_id is not None and (
+            not self.running or threading.current_thread() is not self.thread
+        ):
             try:
                 self.pending.put_nowait((event.definition_id, uuid4().hex))
             except queue.Full:
@@ -404,7 +436,7 @@ class Runner:
         if task.trigger == "daily":
             return schedule(task, now)[0]
         if task.trigger == "commit":
-            return events.get(task.source)
+            return events.get(task.watch or task.source)
         if task.trigger == "file":
             record = objects.items(self.state.store, aid, "import")[task.mapping]
             path = Path(record["path"])
@@ -472,6 +504,9 @@ class Runner:
         self.thread.start()
 
     def close(self):
+        from dbvisual.core.events import unregister_dispatcher
+
+        unregister_dispatcher(self.committed)
         self.stop.set()
         if self.token:
             self.token.cancel()

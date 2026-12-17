@@ -25,7 +25,9 @@ from dbvisual.meta import objects
 
 def button(cid=None, refresh=lambda: None):
     ui.button(
-        t("x.title"), icon="table_view", on_click=lambda: dialog(cid, refresh)
+        t("x.title") + " · CSV",
+        icon="table_view",
+        on_click=lambda: dialog(cid, refresh),
     ).props("outline no-caps data-testid=excel-import")
 
 
@@ -193,7 +195,7 @@ def dialog(cid, refresh):
                     book=book, path=selected, cid=c["id"], resource=c["resource_id"]
                 )
                 status.set_text(
-                    f"{selected.name} · {book.calendar} · SHA-256 {book.sha256[:14]} · "
+                    f"{selected.name} · {book.calendar or 'CSV UTF-8'} · SHA-256 {book.sha256[:14]} · "
                     + ", ".join(book.warnings[:6])
                 )
                 with content:

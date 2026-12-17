@@ -2807,9 +2807,9 @@
   "x.columns": "Corrispondenza colonne",
   "x.changes": "Il layout del file è cambiato. Controlla di nuovo le colonne.",
   "x.recovery": "Controlla la destinazione prima di riprovare.",
-  "x.help": "Scegli Importa Excel nella Home o in Database. Controlla foglio, intestazione, intervallo e tipi convertiti. Scegli la chiave dopo aver verificato tutte le righe. Verifica SQL e conteggi prima della conferma. Riapri una mappatura salvata per aggiornare per chiave.",
+  "x.help": "Scegli Importa Excel nella Home o in Database. Controlla foglio, intestazione, intervallo e tipi convertiti. Scegli la chiave dopo aver verificato tutte le righe. Verifica SQL e conteggi prima della conferma. Riapri una mappatura salvata per aggiornare per chiave. Per collegare due intervalli, scegli una chiave semplice nella tabella principale e controlla le corrispondenze. Per i CSV UTF-8, indica il tipo di ogni colonna.",
   "wc.title": "Crea applicazione da Excel",
-  "wc.help": "Scegli una chiave per ogni intervallo. Dopo l’importazione apri la mappa per confrontare il database con un calcolo indipendente di Excel. Per ogni caso inserisci un oggetto JSON con gli indirizzi delle celle. I valori salvati sono storici. Riapri l’importazione per ricalcolare dopo una modifica.",
+  "wc.help": "Scegli una chiave per ogni intervallo. Dopo l’importazione apri la mappa per confrontare il database con un calcolo indipendente di Excel. Per ogni caso inserisci un oggetto JSON con gli indirizzi delle celle. I valori salvati sono storici. Riapri l’importazione per ricalcolare dopo una modifica. Confronta i valori salvati con quelli ricalcolati. Conferma le modifiche per aggiornare le tabelle usate da report e grafici.",
   "wc.compare": "Confronta con Excel",
   "wc.reference": "Risultati indipendenti per indirizzo (JSON)",
   "wc.case": "Caso di prova",
@@ -2886,7 +2886,7 @@
   "pkg.title": "Esporta applicazione",
   "pkg.install": "Installa applicazione",
   "pkg.run": "Avvia applicazione",
-  "pkg.help": "Scegli pagina iniziale e menu, poi controlla le definizioni prima di esportarle. Durante l’installazione associa ogni fonte a una connessione locale. I dati restano nel database. Abilita la modifica solo se necessaria. Avvia il Runtime separato con --runtime e il numero dell’applicazione installata.",
+  "pkg.help": "Scegli pagina iniziale e menu, poi controlla le definizioni prima di esportarle. Durante l’installazione associa ogni fonte a una connessione locale. I dati restano nel database. Abilita la modifica solo se necessaria. Avvia il Runtime separato con --runtime e il numero dell’applicazione installata. Verifica chiavi e tipi di colonna prima di associare le connessioni. Il Runtime usa la lingua scelta all’esportazione.",
   "pkg.path": "Percorso pacchetto",
   "pkg.start": "Pagina iniziale",
   "pkg.actions": "Consenti modifica record",
@@ -2896,7 +2896,7 @@
   "pkg.idle": "Il codice dei notebook resta inattivo",
   "pkg.error": "Verifica archivio, dipendenze e connessioni locali.",
   "auto.title": "Automazioni locali",
-  "auto.help": "Con DBVisual aperto, una regola può controllare un file aggiornato, ricalcolare una misura e salvare un nuovo CSV. Prova la regola prima di attivarla. Il CSV esistente resta intatto. Verifica le scritture interrotte prima di creare una nuova regola.",
+  "auto.help": "Con DBVisual aperto, una regola può controllare un file aggiornato, ricalcolare una misura e salvare un nuovo CSV. Prova la regola prima di attivarla. Il CSV esistente resta intatto. Verifica le scritture interrotte prima di creare una nuova regola. Per le modifiche ai record scegli dove li salvi e quale origine leggere dopo il salvataggio. Al cambio d’ora, la pianificazione salta l’orario inesistente e considera la prima occorrenza di quello ripetuto.",
   "auto.when": "Quando",
   "auto.if": "Se",
   "auto.then": "Allora",
@@ -2930,5 +2930,6 @@
   "x.saved_links": "Usa le relazioni selezionate",
   "wc.sync": "Aggiorna campi calcolati",
   "wc.before": "Valore salvato",
-  "wc.confirm": "Applica queste modifiche al database"
+  "wc.confirm": "Applica queste modifiche al database",
+  "auto.watch": "Controlla i salvataggi in"
 }

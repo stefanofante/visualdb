@@ -117,10 +117,42 @@ def inspect_file(path, cancel=None):
     return inspect_bytes(data, Path(path).suffix, cancel)
 
 
+def _csv(data, sha, cancel):
+    """Treat CSV input as literal UTF-8 fields. Types are chosen in the mapping."""
+    import csv
+
+    text = data.decode("utf-8-sig")
+    if not text.strip() or "\x00" in text:
+        raise ValueError("CSV")
+    try:
+        dialect = csv.Sniffer().sniff(text[:16384], delimiters=",;\t")
+    except csv.Error:
+        dialect = csv.excel
+    rows = csv.reader(io.StringIO(text, newline=""), dialect=dialect, strict=True)
+    sheet = Sheet("CSV")
+    width = 0
+    for n, row in enumerate(rows, 1):
+        if cancel:
+            cancel.check()
+        if n == 1:
+            width = len(row)
+        if not width or width > 512 or n * width > MAX_CELLS:
+            raise ValueError("limit")
+        if not row:
+            continue
+        if width != len(row):
+            raise ValueError(f"CSV!{n} · {len(row)}/{width}")
+        for i, v in enumerate(row, 1):
+            sheet.cells[f"{get_column_letter(i)}{n}"] = _cell(v, "")
+    return Workbook(sha, 0, {"CSV": sheet})
+
+
 def inspect_bytes(data, suffix, cancel=None):
     if len(data) > MAX_BYTES:
         raise ValueError("limit")
     sha = hashlib.sha256(data).hexdigest()
+    if suffix.lower() == ".csv":
+        return _csv(data, sha, cancel)
     if suffix.lower() == ".xls" and data.startswith(bytes.fromhex("D0CF11E0A1B11AE1")):
         return _xls(data, sha, cancel)
     if suffix.lower() not in {".xlsx", ".xlsm"} or not data.startswith(b"PK"):

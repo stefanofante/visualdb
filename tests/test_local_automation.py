@@ -18,7 +18,8 @@ from dbvisual.meta import objects
 from dbvisual.meta.store import MetadataStore
 
 
-def test_local_delivery_restart(tmp_path):
+@pytest.mark.parametrize("ext", ["xlsx", "csv"])
+def test_local_delivery_restart(tmp_path, ext):
     store = MetadataStore(tmp_path / "profile.db")
     store.create_all()
     state = SimpleNamespace(store=store, secrets=None)
@@ -46,15 +47,23 @@ def test_local_delivery_restart(tmp_path):
     tab = book.active
     tab.append(["id", "amount"])
     tab.append([1, 35])
-    path = tmp_path / "incoming.xlsx"
-    book.save(path)
+    path = tmp_path / ("incoming." + ext)
+
+    def deliver():
+        if ext == "csv":
+            path.write_text(f"id,amount\n1,{tab['B2'].value}\n", encoding="utf-8-sig")
+        else:
+            book.save(path)
+
+    deliver()
     from dbvisual.app.sheet_service import resolve_saved_engine
 
     engine, _ = resolve_saved_engine(
         store.get_connection(cid), state.secrets, refresh=True
     )
     mapping = a.excel_import.Mapping(
-        sheet=tab.title,
+        sheet=tab.title if ext == "xlsx" else "CSV",
+        types={"id": "bigint", "amount": "bigint"},
         table="ledger",
         key=["id"],
         mode="update",
@@ -108,7 +117,7 @@ def test_local_delivery_restart(tmp_path):
     with pytest.raises(ValueError):
         a.run_task(state, aid, task.model_copy(update={"trigger": "commit"}))
     tab["B2"] = 42
-    book.save(path)
+    deliver()
     os.utime(path, (time.time() - 10,) * 2)
 
     def interrupt():
@@ -121,11 +130,66 @@ def test_local_delivery_restart(tmp_path):
     assert not Path(task.export).exists()
     with sqlite3.connect(db) as con:
         assert con.execute("select amount from ledger").fetchone() == (42,)
+    from dbvisual.app.sheet_service import SheetSpec
+    from dbvisual.core.events import CrudEvent
+
+    sheet = store.create_definition_in(
+        aid, "sheet", "Entry", SheetSpec(connection_id=cid, spec=spec).to_json()
+    )
+    on_save = a.Task(
+        name="change",
+        source=source,
+        metric=metric.id,
+        trigger="commit",
+        watch=sheet,
+        threshold=50,
+    )
+    on_save = a.save(
+        state,
+        aid,
+        on_save,
+        enable=True,
+        approval=a.run_task(state, aid, on_save)["approval"],
+    )
+    runner = a.Runner(state)
+    runner.committed(CrudEvent("updated", "ledger"))
+    assert runner.pending.empty()
+    runner.committed(CrudEvent("updated", "ledger", definition_id=sheet))
+    runner.poll()
+    matches = [r for r in a.history(store, aid).values() if r["task"] == on_save.id]
+    assert len(matches) == 1 and matches[0]["phase"] == "done" and matches[0]["alert"]
+    runner.close()
     paused = a.save(state, aid, task)
     with pytest.raises(ValueError, match="paused"):
         a.run_task(state, aid, paused, dry=False)
     engine.dispose()
     store.engine.dispose()
+
+
+def test_italian_dst():
+    task = a.Task(
+        name="mattina", source=1, trigger="daily", zone="Europe/Rome", hour=2, minute=30
+    )
+
+    def check(m, d, h):
+        return a.schedule(task, datetime(2026, m, d, h, 30, tzinfo=timezone.utc))
+
+    assert check(3, 28, 1)[1].day == 30
+    task.catch_up = True
+    assert not check(3, 29, 1)[0]
+    task.catch_up = False
+    assert check(10, 25, 0)[0] == "2026-10-25"
+    assert not check(10, 25, 1)[0]
+
+
+def test_csv_is_literal_and_bounded():
+    from dbvisual.core.excel import inspect_bytes
+
+    book = inspect_bytes(b'id;value\n00123;"=1+2"\n', ".csv")
+    assert book.cell("CSV!A2").value == "00123"
+    assert book.cell("CSV!B2").value == "=1+2" and not book.cell("CSV!B2").formula
+    with pytest.raises(ValueError):
+        inspect_bytes(b"id,value\n1,2\n3\n", ".csv")
 
 
 def test_missed():

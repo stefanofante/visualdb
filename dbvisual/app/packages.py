@@ -172,6 +172,7 @@ def validate(p):
         task = Task.model_validate(raw)
         if (
             task.source not in entries
+            or (task.watch is not None and task.watch not in entries)
             or task.mapping
             or task.comparison
             or task.enabled
@@ -540,6 +541,7 @@ def install(
                         "id": "",
                         "revision": 0,
                         "source": remap[str(task["source"])],
+                        "watch": remap.get(str(task.get("watch"))),
                         "metric": mids.get(task["metric"], ""),
                         "enabled": False,
                         "approval": "",

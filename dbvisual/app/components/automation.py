@@ -30,6 +30,11 @@ def editor(state, aid):
     if not defs:
         ui.notify(t("m.need"))
         return
+    watchable = {
+        r["id"]: r["name"]
+        for r in store.list_definitions(aid)
+        if r["kind"] in ("form", "sheet", "master_detail")
+    }
     imports = {
         k: Path(r["path"]).name
         for k, r in objects.items(store, aid, "import").items()
@@ -109,6 +114,21 @@ def editor(state, aid):
                         value=task.source if task.source in defs else None,
                         label=t("m.source"),
                     ).classes("w-60")
+                    watch = (
+                        ui.select(
+                            watchable,
+                            value=task.watch
+                            if task.watch in watchable
+                            else task.source
+                            if task.source in watchable
+                            else None,
+                            label=t("auto.watch"),
+                        )
+                        .classes("w-64")
+                        .bind_visibility_from(
+                            trigger, "value", backward=lambda v: v == "commit"
+                        )
+                    )
                     mapping = ui.select(
                         imports,
                         value=task.mapping if task.mapping in imports else None,
@@ -182,6 +202,7 @@ def editor(state, aid):
                     name,
                     trigger,
                     source,
+                    watch,
                     mapping,
                     hour,
                     minute,
@@ -203,6 +224,7 @@ def editor(state, aid):
                         name=name.value.strip(),
                         trigger=trigger.value,
                         source=source.value,
+                        watch=watch.value if trigger.value == "commit" else None,
                         mapping=mapping.value or "",
                         hour=hour.value,
                         minute=minute.value,

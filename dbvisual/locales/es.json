@@ -2807,9 +2807,9 @@
   "x.columns": "Asignación de columnas",
   "x.changes": "El diseño ha cambiado. Revisa las columnas.",
   "x.recovery": "Comprueba el destino antes de reintentar.",
-  "x.help": "Elige Importar Excel en Inicio o Base de datos. Revisa hoja, cabecera, rango y tipos convertidos. Elige la clave tras comprobar todas las filas. Revisa el SQL y el recuento antes de confirmar. Vuelve a abrir la asignación para actualizar por clave.",
+  "x.help": "Elige Importar Excel en Inicio o Base de datos. Revisa hoja, cabecera, rango y tipos convertidos. Elige la clave tras comprobar todas las filas. Revisa el SQL y el recuento antes de confirmar. Vuelve a abrir la asignación para actualizar por clave. Para relacionar dos rangos, elige una clave simple en la tabla principal y comprueba las coincidencias. En los CSV UTF-8 indica el tipo de cada columna.",
   "wc.title": "Crear aplicación desde Excel",
-  "wc.help": "Elija una clave por rango. Tras importar, compare los datos con un cálculo independiente de Excel. Introduzca un objeto JSON con direcciones de celda por caso. Los valores guardados son históricos. Vuelva a abrir la importación para recalcular.",
+  "wc.help": "Elija una clave por rango. Tras importar, compare los datos con un cálculo independiente de Excel. Introduzca un objeto JSON con direcciones de celda por caso. Los valores guardados son históricos. Vuelva a abrir la importación para recalcular. Compara los valores guardados y recalculados. Confirma los cambios para actualizar las tablas de los informes y gráficos.",
   "wc.compare": "Comparar con Excel",
   "wc.reference": "Resultados independientes por dirección (JSON)",
   "wc.case": "Caso de prueba",
@@ -2886,7 +2886,7 @@
   "pkg.title": "Exportar aplicación",
   "pkg.install": "Instalar aplicación",
   "pkg.run": "Ejecutar aplicación",
-  "pkg.help": "Elija la página inicial y el menú y revise las definiciones. Al instalar, asigne cada origen a una conexión local. Los datos permanecen en la base. Autorice la edición si procede. Inicie el Runtime independiente con --runtime y el número de la aplicación instalada.",
+  "pkg.help": "Elija la página inicial y el menú y revise las definiciones. Al instalar, asigne cada origen a una conexión local. Los datos permanecen en la base. Autorice la edición si procede. Inicie el Runtime independiente con --runtime y el número de la aplicación instalada. Comprueba las claves y los tipos de columna antes de vincular las conexiones. El Runtime usa el idioma elegido al exportar.",
   "pkg.path": "Ruta del paquete",
   "pkg.start": "Página de inicio",
   "pkg.actions": "Permitir editar registros",
@@ -2896,7 +2896,7 @@
   "pkg.idle": "El código de los cuadernos queda inactivo",
   "pkg.error": "Revise el archivo, las dependencias y las conexiones locales.",
   "auto.title": "Automatización local",
-  "auto.help": "Con DBVisual abierto, una regla puede comprobar un archivo, actualizar una medida y crear un CSV. Pruebe la regla antes de activarla. Los archivos existentes se conservan. Revise las escrituras interrumpidas.",
+  "auto.help": "Con DBVisual abierto, una regla puede comprobar un archivo, actualizar una medida y crear un CSV. Pruebe la regla antes de activarla. Los archivos existentes se conservan. Revise las escrituras interrumpidas. Para los cambios en registros, elige el editor que guarda los datos y la fuente que se leerá después. El horario diario omite las horas inexistentes y usa la primera de las repetidas.",
   "auto.when": "Cuándo",
   "auto.if": "Si",
   "auto.then": "Entonces",
@@ -2930,5 +2930,6 @@
   "x.saved_links": "Usar las relaciones seleccionadas",
   "wc.sync": "Actualizar campos calculados",
   "wc.before": "Valor guardado",
-  "wc.confirm": "Aplicar estos cambios a la base de datos"
+  "wc.confirm": "Aplicar estos cambios a la base de datos",
+  "auto.watch": "Detectar guardados en"
 }

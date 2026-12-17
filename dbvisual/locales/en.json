@@ -2807,9 +2807,9 @@
   "x.columns": "Column mapping",
   "x.changes": "Workbook layout has changed. Check the columns again.",
   "x.recovery": "Check the destination before retrying.",
-  "x.help": "Choose Import Excel on Home or in Database. Check the worksheet, header row, data range and converted types. Select a key only after checking all rows. Review the SQL and row counts before confirming. Reopen a saved mapping to update by key.",
+  "x.help": "Choose Import Excel on Home or in Database. Check the worksheet, header row, data range and converted types. Select a key only after checking all rows. Review the SQL and row counts before confirming. Reopen a saved mapping to update by key. For related ranges, choose a single parent key and check matches before selecting a relationship. For UTF-8 CSV files, set the column types explicitly.",
   "wc.title": "Create application from Excel",
-  "wc.help": "Choose a key for each range. After import, open the workbook map to compare the database with an independent Excel calculation. Enter a JSON object with cell addresses for each case. Saved values are historical. Reopen the saved import to recalculate after editing a record.",
+  "wc.help": "Choose a key for each range. After import, open the workbook map to compare the database with an independent Excel calculation. Enter a JSON object with cell addresses for each case. Saved values are historical. Reopen the saved import to recalculate after editing a record. Compare the stored and recalculated fields. Confirm the changes to update the tables used by reports and charts.",
   "wc.compare": "Compare with Excel",
   "wc.reference": "Independent results by address (JSON)",
   "wc.case": "Input case",
@@ -2886,7 +2886,7 @@
   "pkg.title": "Export application",
   "pkg.install": "Install application",
   "pkg.run": "Run application",
-  "pkg.help": "Choose the first page and menu, then inspect the definitions before export. Install the package by binding each source to a local connection. Records remain in that database. Editing requires consent on installation. Launch the separate Runtime with --runtime and the installed application number.",
+  "pkg.help": "Choose the first page and menu, then inspect the definitions before export. Install the package by binding each source to a local connection. Records remain in that database. Editing requires consent on installation. Launch the separate Runtime with --runtime and the installed application number. Check keys and column types before binding. Runtime uses the language selected at export.",
   "pkg.path": "Package path",
   "pkg.start": "Start page",
   "pkg.actions": "Allow record editing",
@@ -2896,7 +2896,7 @@
   "pkg.idle": "Notebook code stays inactive",
   "pkg.error": "Check the archive, dependencies and local bindings.",
   "auto.title": "Local automation",
-  "auto.help": "While DBVisual is running, a rule can check an updated file, refresh a measure and save a new CSV. Test the rule before enabling it. An existing export is never overwritten. Check interrupted writes before starting a new rule.",
+  "auto.help": "While DBVisual is running, a rule can check an updated file, refresh a measure and save a new CSV. Test the rule before enabling it. An existing export is never overwritten. Check interrupted writes before starting a new rule. For a record change, choose the editor that saves it and the source to read afterwards. Daily schedules skip a missing local time and use the first occurrence of a repeated time.",
   "auto.when": "When",
   "auto.if": "If",
   "auto.then": "Then",
@@ -2930,5 +2930,6 @@
   "x.saved_links": "Use selected relationships",
   "wc.sync": "Update calculated fields",
   "wc.before": "Stored value",
-  "wc.confirm": "Apply these changes to the database"
+  "wc.confirm": "Apply these changes to the database",
+  "auto.watch": "Watch saves in"
 }

@@ -2807,9 +2807,9 @@
   "x.columns": "Spaltenzuordnung",
   "x.changes": "Die Struktur hat sich geändert. Prüfen Sie die Spalten.",
   "x.recovery": "Prüfen Sie das Ziel vor dem nächsten Versuch.",
-  "x.help": "Wählen Sie Excel importieren auf der Startseite oder in der Datenbank. Prüfen Sie Blatt, Kopfzeile, Datenbereich und Datentypen. Wählen Sie den Schlüssel nach Prüfung aller Zeilen. Prüfen Sie vor der Bestätigung SQL und Zeilenzahl. Öffnen Sie eine gespeicherte Zuordnung für Aktualisierungen nach Schlüssel.",
+  "x.help": "Wählen Sie Excel importieren auf der Startseite oder in der Datenbank. Prüfen Sie Blatt, Kopfzeile, Datenbereich und Datentypen. Wählen Sie den Schlüssel nach Prüfung aller Zeilen. Prüfen Sie vor der Bestätigung SQL und Zeilenzahl. Öffnen Sie eine gespeicherte Zuordnung für Aktualisierungen nach Schlüssel. Wählen Sie für verbundene Bereiche einen einfachen Schlüssel in der übergeordneten Tabelle und prüfen Sie die Treffer. Geben Sie bei UTF-8-CSV-Dateien die Spaltentypen an.",
   "wc.title": "Anwendung aus Excel erstellen",
-  "wc.help": "Wählen Sie für jeden Bereich einen Schlüssel. Vergleichen Sie die Daten nach dem Import mit einer unabhängigen Excel-Berechnung. Geben Sie je Fall ein JSON-Objekt mit Zelladressen ein. Gespeicherte Werte sind historisch. Öffnen Sie den Import zur Neuberechnung erneut.",
+  "wc.help": "Wählen Sie für jeden Bereich einen Schlüssel. Vergleichen Sie die Daten nach dem Import mit einer unabhängigen Excel-Berechnung. Geben Sie je Fall ein JSON-Objekt mit Zelladressen ein. Gespeicherte Werte sind historisch. Öffnen Sie den Import zur Neuberechnung erneut. Vergleichen Sie gespeicherte und neu berechnete Werte. Bestätigen Sie die Änderungen für die Tabellen der Berichte und Diagramme.",
   "wc.compare": "Mit Excel vergleichen",
   "wc.reference": "Unabhängige Ergebnisse je Adresse (JSON)",
   "wc.case": "Testfall",
@@ -2886,7 +2886,7 @@
   "pkg.title": "Anwendung exportieren",
   "pkg.install": "Anwendung installieren",
   "pkg.run": "Anwendung starten",
-  "pkg.help": "Wählen Sie Startseite und Menü und prüfen Sie die Definitionen. Ordnen Sie bei der Installation jeder Quelle eine lokale Verbindung zu. Die Daten bleiben in der Datenbank. Erlauben Sie Änderungen nur bei Bedarf. Starten Sie die separate Laufzeit mit --runtime und der Anwendungsnummer.",
+  "pkg.help": "Wählen Sie Startseite und Menü und prüfen Sie die Definitionen. Ordnen Sie bei der Installation jeder Quelle eine lokale Verbindung zu. Die Daten bleiben in der Datenbank. Erlauben Sie Änderungen nur bei Bedarf. Starten Sie die separate Laufzeit mit --runtime und der Anwendungsnummer. Prüfen Sie Schlüssel und Spaltentypen vor der Zuordnung. Die Runtime verwendet die beim Export gewählte Sprache.",
   "pkg.path": "Paketpfad",
   "pkg.start": "Startseite",
   "pkg.actions": "Datensätze bearbeiten",
@@ -2896,7 +2896,7 @@
   "pkg.idle": "Notebook-Code bleibt inaktiv",
   "pkg.error": "Archiv, Abhängigkeiten und lokale Verbindungen prüfen.",
   "auto.title": "Lokale Automatisierung",
-  "auto.help": "Bei geöffnetem DBVisual kann eine Regel Dateien prüfen, Kennzahlen aktualisieren und eine neue CSV-Datei erstellen. Testen Sie die Regel vor der Aktivierung. Vorhandene Dateien bleiben erhalten. Prüfen Sie unterbrochene Schreibvorgänge.",
+  "auto.help": "Bei geöffnetem DBVisual kann eine Regel Dateien prüfen, Kennzahlen aktualisieren und eine neue CSV-Datei erstellen. Testen Sie die Regel vor der Aktivierung. Vorhandene Dateien bleiben erhalten. Prüfen Sie unterbrochene Schreibvorgänge. Wählen Sie bei Änderungen den speichernden Editor und die anschließend zu lesende Quelle. Bei der Zeitumstellung entfällt ein fehlender Zeitpunkt. Bei doppelten Zeiten gilt das erste Vorkommen.",
   "auto.when": "Wann",
   "auto.if": "Wenn",
   "auto.then": "Dann",
@@ -2930,5 +2930,6 @@
   "x.saved_links": "Ausgewählte Beziehungen verwenden",
   "wc.sync": "Berechnete Felder aktualisieren",
   "wc.before": "Gespeicherter Wert",
-  "wc.confirm": "Diese Änderungen in die Datenbank schreiben"
+  "wc.confirm": "Diese Änderungen in die Datenbank schreiben",
+  "auto.watch": "Speicherungen verfolgen in"
 }

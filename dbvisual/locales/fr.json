@@ -2807,9 +2807,9 @@
   "x.columns": "Correspondance des colonnes",
   "x.changes": "La structure a changé. Vérifiez les colonnes.",
   "x.recovery": "Vérifiez la destination avant de réessayer.",
-  "x.help": "Choisissez Importer Excel dans Accueil ou Base de données. Vérifiez la feuille, l’en-tête, la plage et les types convertis. Choisissez la clé après contrôle de toutes les lignes. Vérifiez le SQL et le nombre de lignes avant de confirmer. Rouvrez la correspondance pour mettre à jour par clé.",
+  "x.help": "Choisissez Importer Excel dans Accueil ou Base de données. Vérifiez la feuille, l’en-tête, la plage et les types convertis. Choisissez la clé après contrôle de toutes les lignes. Vérifiez le SQL et le nombre de lignes avant de confirmer. Rouvrez la correspondance pour mettre à jour par clé. Pour relier deux plages, choisissez une clé simple dans la table parente et vérifiez les correspondances. Pour les fichiers CSV UTF-8, indiquez le type de chaque colonne.",
   "wc.title": "Créer une application à partir d’Excel",
-  "wc.help": "Choisissez une clé par plage. Après l’importation, comparez les données à un calcul Excel indépendant dans la carte du classeur. Saisissez un objet JSON avec les adresses des cellules par cas. Les valeurs enregistrées sont historiques. Rouvrez l’importation pour recalculer.",
+  "wc.help": "Choisissez une clé par plage. Après l’importation, comparez les données à un calcul Excel indépendant dans la carte du classeur. Saisissez un objet JSON avec les adresses des cellules par cas. Les valeurs enregistrées sont historiques. Rouvrez l’importation pour recalculer. Comparez les valeurs enregistrées et recalculées. Confirmez les modifications pour mettre à jour les tables des rapports et graphiques.",
   "wc.compare": "Comparer avec Excel",
   "wc.reference": "Résultats indépendants par adresse (JSON)",
   "wc.case": "Cas de test",
@@ -2886,7 +2886,7 @@
   "pkg.title": "Exporter l’application",
   "pkg.install": "Installer l’application",
   "pkg.run": "Exécuter l’application",
-  "pkg.help": "Choisissez la page initiale et le menu, puis vérifiez les définitions. À l’installation, associez chaque source à une connexion locale. Les données restent dans cette base. Autorisez les modifications si nécessaire. Lancez le Runtime séparé avec --runtime et le numéro de l’application installée.",
+  "pkg.help": "Choisissez la page initiale et le menu, puis vérifiez les définitions. À l’installation, associez chaque source à une connexion locale. Les données restent dans cette base. Autorisez les modifications si nécessaire. Lancez le Runtime séparé avec --runtime et le numéro de l’application installée. Vérifiez les clés et les types de colonnes avant de lier les connexions. Le Runtime utilise la langue choisie à l’exportation.",
   "pkg.path": "Chemin du paquet",
   "pkg.start": "Page de démarrage",
   "pkg.actions": "Autoriser les modifications",
@@ -2896,7 +2896,7 @@
   "pkg.idle": "Le code des notebooks reste inactif",
   "pkg.error": "Vérifiez l’archive, les dépendances et les connexions locales.",
   "auto.title": "Automatisation locale",
-  "auto.help": "Lorsque DBVisual est ouvert, une règle peut vérifier un fichier, recalculer une mesure et créer un CSV. Testez la règle avant de l’activer. Un fichier existant est conservé. Vérifiez toute écriture interrompue avant de créer une autre règle.",
+  "auto.help": "Lorsque DBVisual est ouvert, une règle peut vérifier un fichier, recalculer une mesure et créer un CSV. Testez la règle avant de l’activer. Un fichier existant est conservé. Vérifiez toute écriture interrompue avant de créer une autre règle. Pour les modifications, choisissez l’éditeur qui enregistre les données et la source à lire ensuite. Au changement d’heure, la tâche ignore une heure inexistante et retient la première occurrence d’une heure répétée.",
   "auto.when": "Quand",
   "auto.if": "Si",
   "auto.then": "Alors",
@@ -2930,5 +2930,6 @@
   "x.saved_links": "Utiliser les relations sélectionnées",
   "wc.sync": "Mettre à jour les champs calculés",
   "wc.before": "Valeur enregistrée",
-  "wc.confirm": "Appliquer ces modifications à la base de données"
+  "wc.confirm": "Appliquer ces modifications à la base de données",
+  "auto.watch": "Suivre les enregistrements dans"
 }
