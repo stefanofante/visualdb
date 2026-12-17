@@ -126,6 +126,7 @@ _NAV = """
   <a href="#notebook-results">Reuse a result</a>
   <a href="#masterdetail">Master-detail</a>
   <a href="#applications">Applications</a>
+  <a href="#rc">Compare</a>
   <a href="#dash">Explain change</a>
   <a href="#wc">Create application from Excel</a>
   <a href="#x">Import Excel</a>
@@ -823,6 +824,11 @@ webhooks and REST token after confirmation. The database tables remain intact.</
 <section id="dash">
 <h2>Explain change</h2>
 <p>In a result form, choose a date field and a comparison period for an indicator. Break down the difference by a stable key. Select a chart point to filter linked blocks. Clear or undo the selection before exporting a different view.</p>
+</section>
+
+<section id="rc">
+<h2>Compare</h2>
+<p>Choose the reference and the observed source. Select a unique key or compare row counts without a key. Relative tolerance is a fraction of the absolute reference value. Review the selected corrections and their direction before saving. Deletions require separate confirmation.</p>
 </section>
 
 <section id="definition">

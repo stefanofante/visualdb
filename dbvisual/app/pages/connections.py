@@ -546,6 +546,8 @@ def connections_page(new: str = "") -> None:
                       on_click=lambda: _connection_dialog(refresh, server=True)).props("outline no-caps")
             from dbvisual.app.components.excel import button as excel_button
             excel_button(refresh=lambda: refresh())
+            from dbvisual.app.components.reconciliation import button as compare_button
+            compare_button()
             ui.button(tr("database.open_demo"), icon="science",
                       on_click=opening.demo).props("flat no-caps")
 
