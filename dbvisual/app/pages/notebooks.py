@@ -16,12 +16,8 @@ file is inserted as HTML or as chart options.
 
 from __future__ import annotations
 
-from dbvisual.i18n import join_text
-
-from dbvisual.i18n import t as tr
-
-import re
 import json
+import re
 import time
 from typing import Any
 
@@ -39,19 +35,21 @@ from dbvisual.app.notebook_store import (
     EXTENSION,
     create_notebook,
     delete_notebook,
+    discard_draft,
     import_notebook,
     list_notebooks,
     load_notebook,
-    save_draft,
-    recover_draft,
-    discard_draft,
     notebook_url,
     notebooks_dir,
+    recover_draft,
     rename_notebook,
+    save_draft,
 )
 from dbvisual.app.notebook_write import SHOWN_CHANGES, Proposal
 from dbvisual.app.shell import editor_title, frame, guard_unsaved, navigate
 from dbvisual.app.state import get_state
+from dbvisual.i18n import join_text
+from dbvisual.i18n import t as tr
 from dbvisual.notebook.document import (
     MAX_TABLE_ROWS,
     PUBLISHED_MIME,
@@ -1284,20 +1282,27 @@ class _NotebookPage:
 
     async def write(self, proposal: Proposal) -> None:
         problem = await self.runtime.write(proposal.id)
-        if problem:
-            ui.notify(
-                problem, type="negative", multi_line=True, timeout=0, close_button=True
-            )
-        else:
-            ui.notify(
-                tr(
-                    "notebooks.written_to_proposal_table_proposal_inserts_added_484abb",
-                    proposal_table=proposal.table,
-                    proposal_inserts=proposal.inserts,
-                    proposal_updates=proposal.updates,
-                ),
-                type="positive",
-            )
+        if self.reviews.is_deleted:
+            return
+        # The completion notice and its review card must represent the same state.
+        if self._review_pending:
+            self._review_pending = False
+            self.render_reviews()
+        with self.reviews:
+            if problem:
+                ui.notify(
+                    problem, type="negative", multi_line=True, timeout=0, close_button=True
+                )
+            else:
+                ui.notify(
+                    tr(
+                        "notebooks.written_to_proposal_table_proposal_inserts_added_484abb",
+                        proposal_table=proposal.table,
+                        proposal_inserts=proposal.inserts,
+                        proposal_updates=proposal.updates,
+                    ),
+                    type="positive",
+                )
 
 
 @ui.page("/notebooks/{name}")

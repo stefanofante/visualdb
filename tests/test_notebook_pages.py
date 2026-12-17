@@ -7,7 +7,6 @@ import asyncio
 import json
 
 import pytest
-from nicegui import ui
 
 from dbvisual.app.analysis import session as live
 from dbvisual.app.notebook_runtime import _runtimes, close_all
@@ -208,7 +207,48 @@ async def test_a_proposed_write_is_reviewed_on_the_page(user, user_data) -> None
     user.find("Write to database").click()
     await user.should_see("Written to “department”: 1 added, 1 changed.")
     assert departments() == [(1, "Sales"), (2, "Support"), (3, "Lab")]
-    await user.should_not_see("Review write to “department”")
+    await user.should_not_see("Review write to “department”", retries=1)
+
+
+@pytest.mark.anyio
+async def test_double_submit_and_discard_during_input_lookup(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from dbvisual.app import notebook_runtime as rt
+
+    monkeypatch.setattr(rt, "get_identity", lambda: "user")
+    runtime = rt.NotebookRuntime(None, "Review", Notebook(cells=[Cell()]))
+    first, second = SimpleNamespace(id="first"), SimpleNamespace(id="second")
+    runtime.proposals = [first, second]
+    started, resume = asyncio.Event(), asyncio.Event()
+    calls = []
+
+    async def source():
+        started.set()
+        await resume.wait()
+        return SimpleNamespace(source=SimpleNamespace(engine=None))
+
+    async def write(function, engine, item):
+        assert function == rt.commit
+        calls.append(item.id)
+
+    monkeypatch.setattr(runtime, "_input", source)
+    monkeypatch.setattr(rt, "run", SimpleNamespace(io_bound=write))
+    task = asyncio.create_task(runtime.write("first"))
+    await asyncio.wait_for(started.wait(), timeout=3)
+    assert await runtime.write("first")
+    resume.set()
+    assert await task is None
+    assert calls == ["first"]
+    started.clear()
+    resume.clear()
+    task = asyncio.create_task(runtime.write("second"))
+    await asyncio.wait_for(started.wait(), timeout=3)
+    runtime.discard("second")
+    resume.set()
+    assert await task
+    assert calls == ["first"]
+    assert not runtime.proposals
 
 
 @pytest.mark.anyio

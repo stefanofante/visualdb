@@ -192,6 +192,7 @@ class NotebookRuntime:
         self.dirty = False  # the notebook differs from the saved file
         self.problem = ""  # why the kernel is not available
         self.proposals: list[Proposal] = []
+        self._writing: set[str] = set()
         self.listeners: list[Callable[[str, str | None], None]] = []
         self.closed = False
         self._client: KernelClient | None = None
@@ -1023,17 +1024,24 @@ class NotebookRuntime:
     async def write(self, proposal_id: str) -> str | None:
         """Write a reviewed proposal; return an error text, or ``None`` when saved."""
         proposal = next((p for p in self.proposals if p.id == proposal_id), None)
-        if proposal is None:
+        if proposal is None or proposal_id in self._writing or self.closed:
             return tr("notebook_runtime.951a86887740")
         if get_identity() != self.identity:
             return tr("identity.0f08a55af357")
+        self._writing.add(proposal_id)
         try:
             session = await self._input()
+            if self.closed or not any(p is proposal for p in self.proposals):
+                return tr("notebook_runtime.951a86887740")
+            if get_identity() != self.identity:
+                return tr("identity.0f08a55af357")
             await run.io_bound(commit, session.source.engine, proposal)
         except (LookupError, WriteError) as exc:
             # Whatever the reason, the reviewed values are no longer the basis.
             self.discard(proposal_id)
             return str(exc)
+        finally:
+            self._writing.discard(proposal_id)
         self.discard(proposal_id)
         return None
 
