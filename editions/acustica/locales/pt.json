@@ -270,5 +270,7 @@
   "acustica.stored_value": "Valor registado no ficheiro original",
   "acustica.source_cell": "Selecione uma célula para ver o valor ou a fórmula do Excel.",
   "acustica.chart_choice": "Gráfico",
+  "acustica.already_running": "O DBVisual ACUSTICA já está em execução. Volte à janela aberta.",
+  "acustica.incomplete_migration": "Uma instrução SQL incompleta interrompeu a atualização da base de dados. Nenhuma alteração foi guardada.",
   "acustica.model_references": "- ISO 12354-1:2017 (ruído aéreo entre compartimentos), ISO 12354-2:2017 (ruído de percussão) e ISO 12354-3:2017 (fachadas).\n- NRC, *Guide to Calculating Airborne Sound Transmission in Buildings*, RR-331, 4.ª edição, capítulo 1.\n- *Use of the ISO 12354 Standard for the Prediction of the Sound Insulation of Timber Buildings*, BSA 2019, equações 4 a 6 sobre a transmissão do ruído de percussão.\n- ANIT, *Manuale di progettazione acustica in edilizia*. O modelo utiliza as equações empíricas para as uniões rígidas em T e em cruz.\n- ISO 717-1 e ISO 717-2, avaliação por comparação com as curvas de referência."
 }

@@ -270,5 +270,7 @@
   "acustica.stored_value": "Valore registrato nel prospetto originale",
   "acustica.source_cell": "Seleziona una cella per leggerne il valore o la formula Excel.",
   "acustica.chart_choice": "Grafico",
+  "acustica.already_running": "DBVisual ACUSTICA è già in esecuzione. Passa alla finestra aperta.",
+  "acustica.incomplete_migration": "Aggiornamento del database interrotto per un’istruzione SQL incompleta. Nessuna modifica è stata salvata.",
   "acustica.model_references": "- ISO 12354-1:2017 (trasmissione aerea fra ambienti), ISO 12354-2:2017 (calpestio) e ISO 12354-3:2017 (facciate).\n- NRC, *Guide to Calculating Airborne Sound Transmission in Buildings*, RR-331, 4ª edizione, capitolo 1.\n- *Use of the ISO 12354 Standard for the Prediction of the Sound Insulation of Timber Buildings*, BSA 2019, equazioni 4–6 per la trasmissione del rumore da calpestio.\n- ANIT, *Manuale di progettazione acustica in edilizia*. Il modello usa le relazioni empiriche per i giunti rigidi a T e a croce.\n- ISO 717-1 e ISO 717-2, valutazione mediante confronto con le curve di riferimento."
 }

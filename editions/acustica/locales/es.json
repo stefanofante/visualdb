@@ -270,5 +270,7 @@
   "acustica.stored_value": "Valor registrado en el libro original",
   "acustica.source_cell": "Seleccione una celda para ver su valor o fórmula de Excel.",
   "acustica.chart_choice": "Gráfico",
+  "acustica.already_running": "DBVisual ACUSTICA ya está en ejecución. Cambia a la ventana abierta.",
+  "acustica.incomplete_migration": "Una sentencia SQL incompleta interrumpió la actualización de la base de datos. No se guardaron los cambios.",
   "acustica.model_references": "- ISO 12354-1:2017 (ruido aéreo entre recintos), ISO 12354-2:2017 (ruido de impactos) e ISO 12354-3:2017 (fachadas).\n- NRC, *Guide to Calculating Airborne Sound Transmission in Buildings*, RR-331, 4.ª edición, capítulo 1.\n- *Use of the ISO 12354 Standard for the Prediction of the Sound Insulation of Timber Buildings*, BSA 2019, ecuaciones 4 a 6 sobre la transmisión del ruido de impactos.\n- ANIT, *Manuale di progettazione acustica in edilizia*. El modelo emplea las ecuaciones empíricas para las uniones rígidas en T y en cruz.\n- ISO 717-1 e ISO 717-2, evaluación mediante comparación con las curvas de referencia."
 }

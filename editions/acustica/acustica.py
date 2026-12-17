@@ -175,7 +175,7 @@ def run():
                 user32.ShowWindow(wintypes.HWND(window), 9)  # SW_RESTORE
                 if user32.SetForegroundWindow(wintypes.HWND(window)):
                     return
-        raise RuntimeError("DBVisual ACUSTICA è già in esecuzione. Controllare la finestra nella barra delle applicazioni.")
+        raise RuntimeError(t("acustica.already_running")) from None
     try:
         install_math()
         catalogue = setup(PROFILE)
@@ -257,7 +257,7 @@ def run():
         with closing(socket.socket()) as s:
             s.bind(('127.0.0.1',0))
             port=s.getsockname()[1]
-        import webview  # required for the native window
+        import webview  # noqa: F401 - Load the native backend before opening the window.
         main.run(mode='desktop',port=port)
     finally:
         lock.release()

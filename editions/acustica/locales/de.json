@@ -270,5 +270,7 @@
   "acustica.stored_value": "Gespeicherter Wert aus der Arbeitsmappe",
   "acustica.source_cell": "Zelle auswählen, um Wert oder Excel-Formel anzuzeigen.",
   "acustica.chart_choice": "Diagramm",
+  "acustica.already_running": "DBVisual ACUSTICA läuft bereits. Wechseln Sie zum geöffneten Fenster.",
+  "acustica.incomplete_migration": "Eine unvollständige SQL-Anweisung hat die Datenbankaktualisierung unterbrochen. Es wurden keine Änderungen gespeichert.",
   "acustica.model_references": "- ISO 12354-1:2017 (Luftschall zwischen Räumen), ISO 12354-2:2017 (Trittschall) und ISO 12354-3:2017 (Fassaden).\n- NRC, *Guide to Calculating Airborne Sound Transmission in Buildings*, RR-331, 4. Auflage, Kapitel 1.\n- *Use of the ISO 12354 Standard for the Prediction of the Sound Insulation of Timber Buildings*, BSA 2019, Gleichungen 4–6 zur Trittschallübertragung.\n- ANIT, *Manuale di progettazione acustica in edilizia*. Das Modell verwendet die empirischen Gleichungen für starre T- und Kreuzstöße.\n- ISO 717-1 und ISO 717-2, Bewertung durch Vergleich mit Bezugskurven."
 }

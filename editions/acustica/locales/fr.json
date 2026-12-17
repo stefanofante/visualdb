@@ -270,5 +270,7 @@
   "acustica.stored_value": "Valeur enregistrée dans le classeur",
   "acustica.source_cell": "Sélectionnez une cellule pour voir sa valeur ou sa formule Excel.",
   "acustica.chart_choice": "Graphique",
+  "acustica.already_running": "DBVisual ACUSTICA est déjà en cours d’exécution. Revenez à la fenêtre ouverte.",
+  "acustica.incomplete_migration": "Une instruction SQL incomplète a interrompu la mise à jour de la base de données. Aucune modification n’a été enregistrée.",
   "acustica.model_references": "- ISO 12354-1:2017 (bruits aériens entre locaux), ISO 12354-2:2017 (bruits de choc) et ISO 12354-3:2017 (façades).\n- NRC, *Guide to Calculating Airborne Sound Transmission in Buildings*, RR-331, 4ᵉ édition, chapitre 1.\n- *Use of the ISO 12354 Standard for the Prediction of the Sound Insulation of Timber Buildings*, BSA 2019, équations 4 à 6 sur la transmission des bruits de choc.\n- ANIT, *Manuale di progettazione acustica in edilizia*. Le modèle utilise les équations empiriques pour les jonctions rigides en T et en croix.\n- ISO 717-1 et ISO 717-2, évaluation par comparaison avec les courbes de référence."
 }
