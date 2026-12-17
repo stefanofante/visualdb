@@ -2809,7 +2809,7 @@
   "x.recovery": "Controlla la destinazione prima di riprovare.",
   "x.help": "Scegli Importa Excel nella Home o in Database. Controlla foglio, intestazione, intervallo e tipi convertiti. Scegli la chiave dopo aver verificato tutte le righe. Verifica SQL e conteggi prima della conferma. Riapri una mappatura salvata per aggiornare per chiave. Per collegare due intervalli, scegli una chiave semplice nella tabella principale e controlla le corrispondenze. Per i CSV UTF-8, indica il tipo di ogni colonna.",
   "wc.title": "Crea applicazione da Excel",
-  "wc.help": "Scegli una chiave per ogni intervallo. Dopo l’importazione apri la mappa per confrontare il database con un calcolo indipendente di Excel. Per ogni caso inserisci un oggetto JSON con gli indirizzi delle celle. I valori salvati sono storici. Riapri l’importazione per ricalcolare dopo una modifica. Confronta i valori salvati con quelli ricalcolati. Conferma le modifiche per aggiornare le tabelle usate da report e grafici.",
+  "wc.help": "Scegli una chiave per ogni intervallo. Dopo l’importazione apri la mappa per confrontare il database con un calcolo indipendente di Excel. Per ogni caso inserisci un oggetto JSON con gli indirizzi delle celle. I valori salvati sono storici. Riapri l’importazione per ricalcolare dopo una modifica. Confronta i valori salvati con quelli ricalcolati. Conferma le modifiche per aggiornare le tabelle usate da report e grafici. Scegli i campi da sommare e l’asse orizzontale per ogni tabella. Le serie con unità diverse appaiono in grafici separati. Scegli una misura prima di creare la bozza del notebook.",
   "wc.compare": "Confronta con Excel",
   "wc.reference": "Risultati indipendenti per indirizzo (JSON)",
   "wc.case": "Caso di prova",
@@ -2935,5 +2935,6 @@
   "dash.before": "Periodo di confronto",
   "dash.after": "Periodo corrente",
   "dash.absent": "Assente",
-  "dash.new": "Nuovo"
+  "dash.new": "Nuovo",
+  "wc.totals": "Campi da sommare"
 }

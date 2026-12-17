@@ -821,7 +821,7 @@ webhooks and REST token after confirmation. The database tables remain intact.</
 
 <section id="wc">
 <h2>Create application from Excel</h2>
-<p>Choose a key for each range. After import, open the workbook map to compare the database with an independent Excel calculation. Enter a JSON object with cell addresses for each case. Saved values are historical. Reopen the saved import to recalculate after editing a record. Compare the stored and recalculated fields. Confirm the changes to update the tables used by reports and charts.</p>
+<p>Choose a key for each range. After import, open the workbook map to compare the database with an independent Excel calculation. Enter a JSON object with cell addresses for each case. Saved values are historical. Reopen the saved import to recalculate after editing a record. Compare the stored and recalculated fields. Confirm the changes to update the tables used by reports and charts. Choose the fields to sum and the horizontal axis for each table. Series with different units appear on separate charts. Choose a measure before creating the notebook draft.</p>
 </section>
 
 <section id="dash">

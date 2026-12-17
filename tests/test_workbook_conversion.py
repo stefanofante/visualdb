@@ -91,6 +91,27 @@ def test_update_formula_outputs_guards_source_and_target(tmp_path):
     engine.dispose()
 
 
+def test_numeric_identifiers_are_not_default_totals():
+    m = Mapping(
+        sheet="Data",
+        table="Events",
+        region="A1:E3",
+        columns={
+            "A": "id",
+            "B": "station_key",
+            "C": "parent_id",
+            "D": "amount",
+            "E": "site",
+        },
+        key=["id"],
+        references={"site": ("locations", "site")},
+    )
+    m.types = dict.fromkeys(m.columns.values(), "bigint")
+    fields, defaults = wc.numeric_fields({"maps": [m.model_dump()]})
+    assert defaults == ["Events.amount"]
+    assert len(fields) == 4
+
+
 def test_conversion(tmp_path):
     store = MetadataStore(tmp_path / "data.sqlite")
     store.create_all()
@@ -128,7 +149,26 @@ def test_conversion(tmp_path):
         record = objects.replace(conn, aid, "import", record)
     plan = wc.review(store, aid, engine, book, record)
     assert plan.calculation.get("Overview!B2") == 48
+    custom = wc.review(
+        store, aid, engine, book, record, totals=["Input.price"], axes={"Input": "qty"}
+    )
+    assert list(custom.measures) == ["Input.price"]
+    import json
+
+    chart = json.loads(custom.definitions["Input · Sheet"][1])["analyses"][0]["chart"]
+    assert "qty" in chart["x"].values() and chart["series"][0]["aggregate"] == "sum"
+    with pytest.raises(ValueError):
+        wc.review(store, aid, engine, book, record, totals=["Input.batch"])
+    different_units = {
+        **record,
+        "maps": [dict(record["maps"][0], units={"qty": "pcs", "price": "EUR"})],
+    }
+    grouped = wc.review(store, aid, engine, book, different_units)
+    charts = json.loads(grouped.definitions["Input · Results"][1])["analyses"]
+    assert [a["name"] for a in charts] == ["Input · pcs", "Input · EUR"]
+    assert all(len(a["chart"]["series"]) == 1 for a in charts)
     result = wc.save(store, aid, plan)
+    assert result["totals"] == ["Input.qty", "Input.price"]
     assert len(result["definitions"]) == 4
     assert len(result["measures"]) == 2
     assert result["links"]["Purchases!C2"][:2] == ["Input", "price"]

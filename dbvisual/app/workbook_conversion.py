@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
@@ -100,7 +101,32 @@ def current_inputs(engine, book, record, cancel=None, *, connection=None, output
     return meta, values, links
 
 
-def proposal(store, book, record, meta, protected=(), existing=None):
+def numeric_fields(record):
+    """Propose totals only for non-key numeric fields. The user can correct the list."""
+    fields = {}
+    defaults = []
+    for raw in record["maps"]:
+        m = Mapping.model_validate(raw)
+        for f in m.columns.values():
+            if m.types.get(f) not in ("bigint", "decimal") or f in m.key:
+                continue
+            key = f"{m.table}.{f}"
+            fields[key] = (m.table, f)
+            if f not in m.references and not re.search(
+                r"(?:^|[\W_])(?:id|key|code|pk|fk)$", f, re.I
+            ):
+                defaults.append(key)
+    return fields, defaults
+
+
+def proposal(
+    store, book, record, meta, protected=(), existing=None, totals=None, axes=None
+):
+    available, defaults = numeric_fields(record)
+    if totals is None:
+        totals = defaults
+    if set(totals) - set(available):
+        raise ValueError("fields")
     specs = {}
     sources = {}
     catalog = {}
@@ -125,25 +151,35 @@ def proposal(store, book, record, meta, protected=(), existing=None):
                 or f"{m.table}.{name}" in protected
             ):
                 readonly.add(name)
-        numeric = [
-            f
-            for f in fields
-            if m.types.get(f) in ("bigint", "decimal") and f not in m.key
-        ]
+        numeric = [f for f in fields if f"{m.table}.{f}" in totals]
+        axis = (axes or {}).get(m.table, m.key[0])
+        if axis not in fields:
+            raise ValueError("axis")
         plots = []
         blocks = []
         if numeric:
-            plots = [
-                AnalysisSpec(
-                    name=m.table,
-                    chart=Chart(
-                        x=FieldRef.source(m.key[0]),
-                        series=[Series(y=FieldRef.source(f)) for f in numeric[:8]],
-                    ),
-                )
-            ]
+            by_unit = {}
+            for f in numeric:
+                by_unit.setdefault(m.units.get(f, ""), []).append(f)
+            for unit, names in by_unit.items():
+                for offset in range(0, len(names), 8):
+                    label = f"{m.table} · {unit}" if unit else m.table
+                    if len(names) > 8:
+                        label += f" · {offset // 8 + 1}"
+                    plots.append(
+                        AnalysisSpec(
+                            name=label,
+                            chart=Chart(
+                                x=FieldRef.source(axis),
+                                series=[
+                                    Series(y=FieldRef.source(f), aggregate="sum")
+                                    for f in names[offset : offset + 8]
+                                ],
+                            ),
+                        )
+                    )
             source = objects.digest([c["resource_id"], cid, m.table, False])
-            for i, f in enumerate(numeric[:8]):
+            for i, f in enumerate(numeric):
                 name = (m.table + " · " + f)[:128]
                 unit = m.units.get(f, "")
                 measure = ms.Measure(
@@ -167,11 +203,15 @@ def proposal(store, book, record, meta, protected=(), existing=None):
                         measure_id=measure.id,
                     )
                 )
-            blocks.append(
-                FormElement(
-                    id="chart", kind="chart", analysis_id=plots[0].id, row=len(blocks)
+            for index, plot in enumerate(plots):
+                blocks.append(
+                    FormElement(
+                        id=f"chart{index}" if index else "chart",
+                        kind="chart",
+                        analysis_id=plot.id,
+                        row=len(blocks),
+                    )
                 )
-            )
         blocks.append(FormElement(id="data", kind="table", row=len(blocks)))
         add(m.table + " · Sheet", "sheet", SheetSpec(**args, analyses=plots))
         add(
@@ -240,6 +280,8 @@ class Plan:
     conflicts: dict
     protected: list
     outputs: list
+    totals: list
+    axes: dict
 
 
 @dataclass
@@ -337,18 +379,32 @@ def write_outputs(engine, plan, excluded=(), cancel=None):
 
 
 def review(
-    store, app_id, engine, book, record, *, protected=None, overrides=None, cancel=None
+    store,
+    app_id,
+    engine,
+    book,
+    record,
+    *,
+    protected=None,
+    overrides=None,
+    totals=None,
+    axes=None,
+    cancel=None,
 ):
     previous = find_conversion(store, app_id, record)
     if protected is None:
         protected = previous.get("protected", [])
     if overrides is None:
         overrides = previous.get("overrides", {})
+    if totals is None:
+        totals = previous.get("totals", numeric_fields(record)[1])
+    if axes is None:
+        axes = previous.get("axes", {})
     outputs = []
     meta, inputs, links = current_inputs(engine, book, record, cancel, outputs=outputs)
     calc = Calculation(book, inputs, overrides, cancel)
     specs, measures = proposal(
-        store, book, record, meta, protected, previous.get("measures")
+        store, book, record, meta, protected, previous.get("measures"), totals, axes
     )
     conflicts = {}
     for name, obj in previous.get("definitions", {}).items():
@@ -362,7 +418,17 @@ def review(
         else:
             conflicts[name] = "="
     return Plan(
-        record, previous, calc, links, specs, measures, conflicts, protected, outputs
+        record,
+        previous,
+        calc,
+        links,
+        specs,
+        measures,
+        conflicts,
+        protected,
+        outputs,
+        totals,
+        axes,
     )
 
 
@@ -432,5 +498,7 @@ def save(store, app_id, plan, *, approved=(), partial=False, units=None, exclude
                 "units": units or {},
                 "excluded": list(excluded),
                 "protected": plan.protected,
+                "totals": plan.totals,
+                "axes": plan.axes,
             },
         )

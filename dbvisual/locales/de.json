@@ -2809,7 +2809,7 @@
   "x.recovery": "Prüfen Sie das Ziel vor dem nächsten Versuch.",
   "x.help": "Wählen Sie Excel importieren auf der Startseite oder in der Datenbank. Prüfen Sie Blatt, Kopfzeile, Datenbereich und Datentypen. Wählen Sie den Schlüssel nach Prüfung aller Zeilen. Prüfen Sie vor der Bestätigung SQL und Zeilenzahl. Öffnen Sie eine gespeicherte Zuordnung für Aktualisierungen nach Schlüssel. Wählen Sie für verbundene Bereiche einen einfachen Schlüssel in der übergeordneten Tabelle und prüfen Sie die Treffer. Geben Sie bei UTF-8-CSV-Dateien die Spaltentypen an.",
   "wc.title": "Anwendung aus Excel erstellen",
-  "wc.help": "Wählen Sie für jeden Bereich einen Schlüssel. Vergleichen Sie die Daten nach dem Import mit einer unabhängigen Excel-Berechnung. Geben Sie je Fall ein JSON-Objekt mit Zelladressen ein. Gespeicherte Werte sind historisch. Öffnen Sie den Import zur Neuberechnung erneut. Vergleichen Sie gespeicherte und neu berechnete Werte. Bestätigen Sie die Änderungen für die Tabellen der Berichte und Diagramme.",
+  "wc.help": "Wählen Sie für jeden Bereich einen Schlüssel. Vergleichen Sie die Daten nach dem Import mit einer unabhängigen Excel-Berechnung. Geben Sie je Fall ein JSON-Objekt mit Zelladressen ein. Gespeicherte Werte sind historisch. Öffnen Sie den Import zur Neuberechnung erneut. Vergleichen Sie gespeicherte und neu berechnete Werte. Bestätigen Sie die Änderungen für die Tabellen der Berichte und Diagramme. Wählen Sie für jede Tabelle die zu summierenden Felder und die horizontale Achse. Reihen mit unterschiedlichen Einheiten erscheinen in eigenen Diagrammen. Wählen Sie eine Kennzahl für den Notebook-Entwurf.",
   "wc.compare": "Mit Excel vergleichen",
   "wc.reference": "Unabhängige Ergebnisse je Adresse (JSON)",
   "wc.case": "Testfall",
@@ -2935,5 +2935,6 @@
   "dash.before": "Vergleichszeitraum",
   "dash.after": "Aktueller Zeitraum",
   "dash.absent": "Entfallen",
-  "dash.new": "Neu"
+  "dash.new": "Neu",
+  "wc.totals": "Zu summierende Felder"
 }

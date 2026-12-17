@@ -88,6 +88,39 @@ async def dialog(record, book):
                     label=t("wc.protect"),
                     multiple=True,
                 ).classes("grow")
+            available, defaults = wc.numeric_fields(record)
+            axes = {}
+            with ui.row().classes("w-full"):
+                totals = (
+                    ui.select(
+                        list(available),
+                        value=[
+                            v
+                            for v in previous.get("totals", defaults)
+                            if v in available
+                        ],
+                        multiple=True,
+                        with_input=True,
+                        label=t("wc.totals"),
+                    )
+                    .props("dense use-chips data-testid=workbook-totals")
+                    .classes("w-full")
+                )
+                for mapping in record["maps"]:
+                    options = list(mapping["columns"].values())
+                    table_name = mapping["table"]
+                    initial = previous.get("axes", {}).get(table_name)
+                    axes[table_name] = (
+                        ui.select(
+                            options,
+                            value=initial
+                            if initial in options
+                            else next(iter(mapping["key"]), None),
+                            label=f"{table_name} · X",
+                        )
+                        .props("dense")
+                        .classes("w-56")
+                    )
             with ui.row().classes("w-full"):
                 formulas = (
                     ui.textarea(
@@ -130,6 +163,8 @@ async def dialog(record, book):
 
         for control in (
             protect,
+            totals,
+            *axes.values(),
             formulas,
             units,
             references,
@@ -174,7 +209,7 @@ async def dialog(record, book):
         search.on_value_change(grid)
         sheet.on_value_change(grid)
 
-        def compute(p, f, token):
+        def compute(p, f, totals_now, axes_now, token):
             source = inspect_file(record["path"], token)
             if source.sha256 != book.sha256:
                 raise ValueError(t("wc.stale"))
@@ -190,6 +225,8 @@ async def dialog(record, book):
                 record,
                 protected=p,
                 overrides=f,
+                totals=totals_now,
+                axes=axes_now,
                 cancel=token,
             )
 
@@ -201,6 +238,8 @@ async def dialog(record, book):
             status.set_text(t("wc.recalc"))
             try:
                 p = list(protect.value)
+                totals_now = list(totals.value)
+                axes_now = {k: v.value for k, v in axes.items()}
                 f = fields(formulas.value)
                 case = label.value
                 known = fields(references.value)
@@ -209,7 +248,7 @@ async def dialog(record, book):
                     not isinstance(x, str) for x in [*units_now.values(), *f.values()]
                 ):
                     raise ValueError("JSON")
-                plan = await run.io_bound(compute, p, f, cancel)
+                plan = await run.io_bound(compute, p, f, totals_now, axes_now, cancel)
                 if ticket != serial:
                     return
                 calc = plan.calculation
@@ -271,8 +310,8 @@ async def dialog(record, book):
                         search.value = ""
 
                     ui.tree(nodes, on_select=navigate).props(
-                        "dense default-expand-all data-testid=workbook-tree"
-                    )
+                        "dense data-testid=workbook-tree"
+                    ).expand()
                 status.set_text(
                     f"SHA-256 {book.sha256[:12]} · {t('wc.case')} {case} · {calc.revision[:16]}"
                     + (" · " if book.warnings else "")
@@ -461,7 +500,9 @@ async def dialog(record, book):
                     async def save():
                         submit.disable()
                         try:
-                            latest = await run.io_bound(compute, p, f, cancel)
+                            latest = await run.io_bound(
+                                compute, p, f, totals_now, axes_now, cancel
+                            )
                             if ticket != serial:
                                 return
                             if latest.calculation.revision != calc.revision:
@@ -492,6 +533,23 @@ async def dialog(record, book):
                                                 + str(d["id"]),
                                             )
 
+                                    choices = [
+                                        k
+                                        for k in plan.measures
+                                        if k in result["measures"]
+                                    ]
+                                    metric = (
+                                        ui.select(
+                                            choices,
+                                            value=next(iter(choices), None),
+                                            label=t("m.title"),
+                                            clearable=True,
+                                        )
+                                        .classes("w-60")
+                                        .props("dense data-testid=workbook-metric")
+                                    )
+                                    metric.set_visibility(bool(choices))
+
                                     def draft():
                                         from dbvisual.app.notebook_store import (
                                             create_notebook,
@@ -503,6 +561,10 @@ async def dialog(record, book):
                                             for k in result["definitions"]
                                             if k.endswith(" · Sheet")
                                         )
+                                        if metric.value:
+                                            name = (
+                                                available[metric.value][0] + " · Sheet"
+                                            )
                                         binding = {
                                             "kind": "sheet",
                                             "definition_id": result["definitions"][
@@ -510,10 +572,8 @@ async def dialog(record, book):
                                             ]["id"],
                                         }
                                         code = 'rows = dbv.read("all")\ndbv.publish("Rows", rows, source=rows)'
-                                        if result["measures"]:
-                                            mid = next(
-                                                iter(result["measures"].values())
-                                            )
+                                        if metric.value:
+                                            mid = result["measures"][metric.value]
                                             code += f'\ntotal = dbv.measure("{mid}", "all")\ndbv.publish_scalar("Total", total["value"], source=rows)'
                                         created = create_notebook(
                                             free_name("Excel " + result["id"][:8]),

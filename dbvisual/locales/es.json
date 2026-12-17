@@ -2809,7 +2809,7 @@
   "x.recovery": "Comprueba el destino antes de reintentar.",
   "x.help": "Elige Importar Excel en Inicio o Base de datos. Revisa hoja, cabecera, rango y tipos convertidos. Elige la clave tras comprobar todas las filas. Revisa el SQL y el recuento antes de confirmar. Vuelve a abrir la asignación para actualizar por clave. Para relacionar dos rangos, elige una clave simple en la tabla principal y comprueba las coincidencias. En los CSV UTF-8 indica el tipo de cada columna.",
   "wc.title": "Crear aplicación desde Excel",
-  "wc.help": "Elija una clave por rango. Tras importar, compare los datos con un cálculo independiente de Excel. Introduzca un objeto JSON con direcciones de celda por caso. Los valores guardados son históricos. Vuelva a abrir la importación para recalcular. Compara los valores guardados y recalculados. Confirma los cambios para actualizar las tablas de los informes y gráficos.",
+  "wc.help": "Elija una clave por rango. Tras importar, compare los datos con un cálculo independiente de Excel. Introduzca un objeto JSON con direcciones de celda por caso. Los valores guardados son históricos. Vuelva a abrir la importación para recalcular. Compare los valores guardados y recalculados. Confirme los cambios para actualizar las tablas de los informes y gráficos. Elija los campos que se suman y el eje horizontal de cada tabla. Las series con distintas unidades aparecen en gráficos separados. Elija una medida antes de crear el borrador del cuaderno.",
   "wc.compare": "Comparar con Excel",
   "wc.reference": "Resultados independientes por dirección (JSON)",
   "wc.case": "Caso de prueba",
@@ -2935,5 +2935,6 @@
   "dash.before": "Período de referencia",
   "dash.after": "Período actual",
   "dash.absent": "Ausente",
-  "dash.new": "Nuevo"
+  "dash.new": "Nuevo",
+  "wc.totals": "Campos que se suman"
 }

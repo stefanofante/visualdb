@@ -2809,7 +2809,7 @@
   "x.recovery": "Verifique o destino antes de tentar novamente.",
   "x.help": "Escolha Importar Excel no Início ou na Base de dados. Verifique a folha, o cabeçalho, o intervalo e os tipos convertidos. Escolha a chave depois de verificar todas as linhas. Reveja o SQL e a contagem antes de confirmar. Reabra o mapeamento para atualizar por chave. Para relacionar dois intervalos, escolha uma chave simples na tabela principal e verifique as correspondências. Nos CSV UTF-8, indique o tipo de cada coluna.",
   "wc.title": "Criar aplicação a partir do Excel",
-  "wc.help": "Escolha uma chave por intervalo. Após importar, compare os dados com um cálculo independente do Excel. Introduza um objeto JSON com endereços de célula por caso. Os valores guardados são históricos. Reabra a importação para recalcular. Compare os valores guardados e recalculados. Confirme as alterações para atualizar as tabelas dos relatórios e gráficos.",
+  "wc.help": "Escolha uma chave por intervalo. Após importar, compare os dados com um cálculo independente do Excel. Introduza um objeto JSON com endereços de célula por caso. Os valores guardados são históricos. Reabra a importação para recalcular. Compare os valores guardados e recalculados. Confirme as alterações para atualizar as tabelas dos relatórios e gráficos. Escolha os campos a somar e o eixo horizontal de cada tabela. As séries com unidades diferentes aparecem em gráficos separados. Selecione uma medida antes de criar o rascunho do notebook.",
   "wc.compare": "Comparar com Excel",
   "wc.reference": "Resultados independentes por endereço (JSON)",
   "wc.case": "Caso de teste",
@@ -2935,5 +2935,6 @@
   "dash.before": "Período de referência",
   "dash.after": "Período atual",
   "dash.absent": "Ausente",
-  "dash.new": "Novo"
+  "dash.new": "Novo",
+  "wc.totals": "Campos a somar"
 }

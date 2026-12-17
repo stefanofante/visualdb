@@ -2809,7 +2809,7 @@
   "x.recovery": "Vérifiez la destination avant de réessayer.",
   "x.help": "Choisissez Importer Excel dans Accueil ou Base de données. Vérifiez la feuille, l’en-tête, la plage et les types convertis. Choisissez la clé après contrôle de toutes les lignes. Vérifiez le SQL et le nombre de lignes avant de confirmer. Rouvrez la correspondance pour mettre à jour par clé. Pour relier deux plages, choisissez une clé simple dans la table parente et vérifiez les correspondances. Pour les fichiers CSV UTF-8, indiquez le type de chaque colonne.",
   "wc.title": "Créer une application à partir d’Excel",
-  "wc.help": "Choisissez une clé par plage. Après l’importation, comparez les données à un calcul Excel indépendant dans la carte du classeur. Saisissez un objet JSON avec les adresses des cellules par cas. Les valeurs enregistrées sont historiques. Rouvrez l’importation pour recalculer. Comparez les valeurs enregistrées et recalculées. Confirmez les modifications pour mettre à jour les tables des rapports et graphiques.",
+  "wc.help": "Choisissez une clé par plage. Après l’importation, comparez les données à un calcul Excel indépendant dans la carte du classeur. Saisissez un objet JSON avec les adresses des cellules par cas. Les valeurs enregistrées sont historiques. Rouvrez l’importation pour recalculer. Comparez les valeurs enregistrées et recalculées. Confirmez les modifications pour mettre à jour les tables des rapports et graphiques. Choisissez les champs à additionner et l’axe horizontal de chaque table. Chaque unité a son propre graphique. Sélectionnez une mesure avant de créer le brouillon du notebook.",
   "wc.compare": "Comparer avec Excel",
   "wc.reference": "Résultats indépendants par adresse (JSON)",
   "wc.case": "Cas de test",
@@ -2935,5 +2935,6 @@
   "dash.before": "Période de référence",
   "dash.after": "Période actuelle",
   "dash.absent": "Absent",
-  "dash.new": "Nouveau"
+  "dash.new": "Nouveau",
+  "wc.totals": "Champs à additionner"
 }
