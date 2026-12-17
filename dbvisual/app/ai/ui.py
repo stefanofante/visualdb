@@ -374,6 +374,8 @@ class Assistant:
 
     def task_changed(self, e):
         self.cancel()
+        if self.thread.mapping:
+            self.thread.narrow({})
         self.thread.task = e.value
         self.render()
 
@@ -405,6 +407,15 @@ class Assistant:
         if not initial:
             query = parse_qs(urlsplit(self.tab.url).query)
             initial = [name for name in query.get("table", []) if name in tables]
+        from dbvisual.app.ai.conversation import import_choices
+
+        choices={}
+        if self.thread.task=="application":
+            available=await run.io_bound(lambda:list(import_choices(self.state.store,self.target,metadata)))
+            choices={stamp[1]:(stamp,title,cols) for stamp,title,cols in available}
+        if rev!=self.version:
+            return
+        selected=self.thread.mapping[1] if self.thread.mapping and self.thread.mapping[1] in choices else None
         with ui.dialog() as dialog, ui.card().classes("w-[680px] max-w-full"):
             ui.label(a("scope")).classes("font-semibold")
             picker = (
@@ -418,6 +429,16 @@ class Assistant:
                 .props("use-chips outlined data-testid=ai-tables")
                 .classes("w-full")
             )
+            def choose_mapping(e):
+                fields.clear()
+                cols=choices[e.value][2] if e.value else {}
+                picker.set_options(list(cols) if cols else tables,value=list(cols))
+                update()
+
+            mapping=ui.select({k:entry[1] for k,entry in choices.items()},clearable=True,value=selected,label=t("x.mappings"),on_change=choose_mapping).classes("w-full").props("dense outlined data-testid=ai-import")
+            mapping.set_visibility(bool(choices))
+            if selected:
+                picker.set_options(list(choices[selected][2]),value=initial)
             container = ui.column().classes("w-full gap-2")
             fields = {}
 
@@ -429,7 +450,7 @@ class Assistant:
                         options = [
                             c.name
                             for c in metadata.tables[name].c
-                            if not SENSITIVE.search(c.name)
+                            if not SENSITIVE.search(c.name) and (not mapping.value or c.name in choices[mapping.value][2].get(name,()))
                         ]
                         fields[name] = (
                             ui.select(
@@ -449,7 +470,8 @@ class Assistant:
                 dialog.close()
                 if rev == self.version:
                     self.thread.narrow(
-                        {k: list(v.value) for k, v in fields.items() if v.value}
+                        {k: list(v.value) for k, v in fields.items() if v.value},
+                        choices[mapping.value][0] if mapping.value else None,
                     )
                     self.render()
 
@@ -480,9 +502,9 @@ class Assistant:
         rows = (
             authorized_rows(self.tab, session.scope, engine, meta) if private else None
         )
-        from dbvisual.app.ai.conversation import describe_schema
+        from dbvisual.app.ai.conversation import authorized_schema
 
-        text = session.request(rows, code, describe_schema(meta, session.scope))
+        text = session.request(rows, code, authorized_schema(session,self.state.store,self.target,meta))
         from dbvisual.app.ai.applications import SYSTEM as application_system
         prepared = transport.request(cfg, key, application_system if session.task == "application" else SYSTEM, text)
         return cfg, prepared, schema, len(rows or []), bool(rows or code)
@@ -677,6 +699,9 @@ class Assistant:
             or self.thread.source != schema_signature(meta, self.thread.scope)
         ):
             raise ValueError(a("changed"))
+        if self.thread.mapping:
+            from dbvisual.app.ai.conversation import authorized_schema
+            authorized_schema(self.thread,self.state.store,self.target,meta)
         draft = compile_draft(
             plan, self.target, self.thread.scope, meta, engine.dialect, self.state.store
         )

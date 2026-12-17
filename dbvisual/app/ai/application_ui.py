@@ -25,6 +25,15 @@ def proposal(assistant, raw, plan):
         ui.label(f"{raw.table} · {raw.group[0]} · {raw.alias} = {raw.measure}").classes(
             "font-mono break-all"
         )
+        columns = next(
+            d.data["spec"]["columns"] for d in plan.items if d.key == "sheet"
+        )
+        if raw.columns:
+            added = [c["name"] for c in columns if c["name"] not in raw.columns]
+            if added:
+                ui.label(f"{t('m.key')} · + {', '.join(added)}").props(
+                    "data-testid=ai-required-keys"
+                )
         controls = {}
         for d in plan.items:
             with ui.row().classes("items-center w-full"):

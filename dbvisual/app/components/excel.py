@@ -622,6 +622,11 @@ def dialog(cid, refresh):
                         "sha256": book.sha256,
                         "target": plan.target,
                         "maps": [p.mapping.model_dump(mode="json") for p in plan.loads],
+                        "visible_tables": [
+                            p.mapping.table
+                            for p in plan.loads
+                            if not book.sheets[p.mapping.sheet].hidden
+                        ],
                         "rows": [p.numbers for p in plan.loads],
                         "state": "started",
                     }

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from dbvisual.app.fingerprints import dumps as dumps, fingerprint as fingerprint
 import re
+from dataclasses import dataclass, field
 
 import sqlalchemy as sa
 
 from dbvisual.app.ai.proposals import Proposal
+from dbvisual.app.fingerprints import dumps as dumps
+from dbvisual.app.fingerprints import fingerprint as fingerprint
 from dbvisual.i18n import t
 
 SENSITIVE = re.compile(
@@ -27,6 +28,7 @@ class Thread:
     source: str = ""
     task: str = "report"
     private: bool = False
+    mapping: tuple | None = None
 
     @property
     def plan(self):
@@ -74,10 +76,11 @@ class Thread:
         self.checkpoints.clear()
         self.private = False
 
-    def narrow(self, scope):
-        if scope != self.scope:
+    def narrow(self, scope, mapping=None):
+        if scope != self.scope or mapping!=self.mapping:
             self.scope = scope
             self.reset()
+            self.mapping=mapping
 
 
 def authorized_rows(tab, scope, engine, metadata):
@@ -141,6 +144,51 @@ def authorized_rows(tab, scope, engine, metadata):
     if len(dumps(rows).encode()) > 8192:
         raise error
     return rows
+
+
+def import_choices(store,cid,meta):
+    """Offer only explicitly imported visible tables in the current connection."""
+    from dbvisual.meta import objects
+    for app in store.list_applications():
+        for key,record in objects.items(store,app["id"],"import").items():
+            if record.get("state")!="complete" or record.get("cid")!=cid:
+                continue
+            fields={}
+            for m in record.get("maps",[]):
+                name=m["table"]
+                if name not in record.get("visible_tables",[]) or name not in meta.tables or SENSITIVE.search(name):
+                    continue
+                names=[n for n in m["columns"].values() if n in meta.tables[name].c and not SENSITIVE.search(n)]
+                if names:
+                    fields[name]=names
+            if fields:
+                yield (app["id"],key,record["revision"]), app["name"]+" · "+", ".join(fields)+" · "+record["sha256"][:8], fields
+
+
+def authorized_schema(session,store,cid,meta):
+    schema=describe_schema(meta,session.scope)
+    if not session.mapping or session.task!="application":
+        return schema
+    from dbvisual.meta import objects
+
+    aid,key,rev=session.mapping
+    record=objects.items(store,aid,"import").get(key)
+    if not record or record["cid"]!=cid or record["revision"]!=rev or record["state"]!="complete":
+        raise ValueError("revision")
+    allowed=next((x for k,_,x in import_choices(store,cid,meta) if k==session.mapping),{})
+    if not session.scope or any(not set(names)<=set(allowed.get(table,())) for table,names in session.scope.items()):
+        raise ValueError("scope")
+    for m in record["maps"]:
+        name=m["table"]
+        if name not in schema:
+            continue
+        selected=session.scope[name]
+        schema[name]["workbook"]={
+            "columns":[n for n in m["columns"].values() if n in selected],
+            "key":m["key"] if set(m["key"])<=set(selected) else [],
+            "references":[[n,parent,pk] for n,(parent,pk) in m.get("references",{}).items() if n in selected and pk in session.scope.get(parent,())],
+        }
+    return schema
 
 
 def describe_schema(meta, scope):
