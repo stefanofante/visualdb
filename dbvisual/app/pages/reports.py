@@ -865,6 +865,9 @@ def report_viewer(definition_id: int, analysis: str = "") -> None:
                 tr("reports.load_data_3eecc5"), icon="play_arrow", on_click=load
             ).props("color=primary")
             host.button()
+            from dbvisual.app.components.measures import editor_button
+            editor_button(definition, _shown_rows, lambda: source.key_fields, host=host,
+                          partial=lambda: state_holder["truncated"])
             cancel_btn = ui.button(
                 tr("reports.cancel_loading_784067"), icon="stop", on_click=cancel_load
             ).props("outline color=negative")

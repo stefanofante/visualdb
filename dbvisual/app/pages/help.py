@@ -126,6 +126,7 @@ _NAV = """
   <a href="#notebook-results">Reuse a result</a>
   <a href="#masterdetail">Master-detail</a>
   <a href="#applications">Applications</a>
+  <a href="#measures">Measures</a>
   <a href="#definition">Definition reference</a>
   <a href="#settings">Settings</a>
   <a href="#about">About</a>
@@ -797,6 +798,13 @@ application.</p>
 <p>In <span class="hlp-btn">Applications</span>, open, rename or delete a definition. Use the
 braces icon to edit its JSON. Deleting an application removes its definitions, views,
 webhooks and REST token after confirmation. The database tables remain intact.</p>
+</section>
+
+<section id="measures">
+<h2>Measures</h2>
+<p>In Applications, choose Measures and a saved source. Insert a field, enter the expression and preview the keys before saving. For a percentage, choose Group or total and divide the two sums. A missing or zero denominator leaves the result blank.</p>
+<pre>100 * sum(margin) / sum(revenue)</pre>
+<pre>dbv.measure(measure_id)</pre>
 </section>
 
 <section id="definition">

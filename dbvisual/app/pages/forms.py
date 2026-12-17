@@ -244,6 +244,8 @@ async def form_editor(definition_id: int) -> None:
         )
         with ui.row().classes("gap-2"):
 
+            from dbvisual.app.components.measures import editor_button
+            editor_button(definition, lambda: [gather()], lambda: view.pk_fields, blocked=stale_identity, preview=dirty)
             async def open_layout() -> None:
                 if await pager.allow_navigation():
                     edit_layout(definition, form_spec)

@@ -246,6 +246,15 @@ class Bridge:
         """The fields of the input: name, type, unit, key and calculated flags."""
         return [Field(**item) for item in self._call("fields")]
 
+    def measure(self, measure_id: str, scope: str | None = None) -> dict:
+        """Evaluate a saved measure on the authorized input, without writing records."""
+        if scope not in (None, "all", "page", "selected"):
+            raise ValueError('scope must be "all", "page" or "selected"')
+        result = self._call("measure", id=measure_id, scope=scope)
+        result["value"] = wire.decode(result["value"])
+        result["keys"] = [tuple(wire.decode(x) for x in k) for k in result["keys"]]
+        return result
+
     def read(self, scope: str | None = None) -> Table:
         """The rows of the input as a :class:`Table`.
 

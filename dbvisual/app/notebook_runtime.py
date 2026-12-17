@@ -854,6 +854,32 @@ class NotebookRuntime:
                 return await self._fields()
             if name == "read":
                 return await self._read(current, args.get("scope"))
+            if name == "measure":
+                from dbvisual.app.components.measures import catalog
+                from dbvisual.app.measures import evaluate
+                data = await self._read(current, args.get("scope"))
+                session = await self._input()
+                d = self.app_state.store.get_definition(session.source.definition_id)
+                if not d:
+                    raise LookupError(tr("m.need"))
+                measures = catalog(self.app_state.store, d)
+                measure_id = args["id"]
+                if measure_id not in measures:
+                    raise LookupError(tr("m.msg"))
+                def calculate():
+                    return evaluate(measures, measure_id,
+                                    wire.decode_rows(data["fields"], data["rows"]),
+                                    keys=data["key_fields"], scope=data["scope"],
+                                    source_revision=str(data["revision"]),
+                                    partial=data["truncated"], preview=data["preview"])
+                result = await run.io_bound(calculate)
+                if get_identity() != self.identity or current is not self._current:
+                    raise LookupError(tr("workspace.stale"))
+                return {"value": wire.encode(result.value), "reason": result.reason,
+                        "keys": [[wire.encode(x) for x in k] for k in result.included],
+                        "measure_id": measure_id, "revision": result.revision,
+                        "source_revision": result.source_revision, "scope": result.scope,
+                        "partial": result.partial, "preview": result.preview}
             if name == "publish":
                 return self._publish(current, args)
             if name == "apply":

@@ -215,6 +215,10 @@ async def sheet_editor(
                     ).props("outline no-caps")
                 host = AnalysisHost(definition, None)
                 host.button()
+                if not temporary:
+                    from dbvisual.app.components.measures import editor_button
+                    editor_button(definition, lambda: grid._shown_rows(), lambda: view.pk_fields,
+                                  host=host, blocked=stale_identity, preview=has_changes, partial=lambda:True)
                 with ui.dropdown_button(tr("grid.more"), icon="more_horiz").props(
                     "flat"
                 ) as more:

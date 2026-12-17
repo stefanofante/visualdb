@@ -316,7 +316,28 @@ def load_result_blocks(
         result.expressions = dict(row_formulas)
         if analysis:
             result.expressions.update({f.name: f.expression for f in analysis.formulas})
-        if element.kind == "summary":
+        if element.kind == "summary" and element.measure_id:
+            from dbvisual.app.measures import evaluate, all_measures
+            from dbvisual.app.components.measures import source_id
+            from dbvisual.meta.models import application_objects
+            import sqlalchemy as sa
+            with state.store.engine.connect() as conn:
+                owner = conn.scalar(sa.select(application_objects.c.app_id).where(
+                    application_objects.c.id == element.measure_id))
+            linked = state.store.get_definition(element.source_definition_id) if element.source_definition_id else {
+                "id": None, "app_id": owner, "queryspec_json": model.model_dump_json()
+            }
+            if not linked or not owner or linked["app_id"] != owner:
+                raise ValueError(tr("m.msg"))
+            book = all_measures(state.store, owner, source_id(state.store, linked))
+            if element.measure_id not in book:
+                raise ValueError(tr("m.msg"))
+            metric = book[element.measure_id]
+            calculation = evaluate(book, metric.id, result.rows, keys=keys, partial=loaded.truncated)
+            result.value = calculation.value
+            result.excluded = len(result.rows) - len(calculation.included)
+            result.expressions[metric.name] = metric.expression
+        elif element.kind == "summary":
             if element.field not in revision.fields:
                 raise ValueError(
                     tr(

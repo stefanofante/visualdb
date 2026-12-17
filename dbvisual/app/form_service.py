@@ -98,6 +98,7 @@ class FormElement(BaseModel):
     source_definition_id: int | None = Field(default=None, gt=0)
     analysis_id: str | None = None
     indicator: Indicator | None = None
+    measure_id: str | None = None
     aggregation: Literal["sum", "avg", "count", "min", "max"] = "sum"
     filter_operator: Literal["eq", "ge", "le", "contains"] = "eq"
     filter_type: Literal["string", "date", "number", "choice"] = "string"

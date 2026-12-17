@@ -90,6 +90,17 @@ definitions = Table(
     UniqueConstraint("app_id", "name", name="uq_definition_app_name"),
 )
 
+
+application_objects = Table(
+    "application_objects",
+    metadata,
+    SAColumn("id", String(32), primary_key=True),
+    SAColumn("app_id", ForeignKey("applications.id", ondelete="CASCADE"), nullable=False, index=True),
+    SAColumn("kind", String(40), nullable=False),
+    SAColumn("revision", Integer, nullable=False),
+    SAColumn("body", Text, nullable=False),
+)
+
 webhooks = Table(
     "webhooks",
     metadata,

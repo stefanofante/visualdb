@@ -96,6 +96,9 @@ def applications_page(db: int = 0, app_id: int = 0) -> None:
                             lambda app=app, n=len(definitions): _delete(app, n),
                             "flat color=negative size=sm",
                         )
+                from dbvisual.app.components.measures import applications_button
+                with ui.row().classes("w-full items-center gap-2"):
+                    applications_button(state, app["id"])
                 if not definitions:
                     ui.label(tr("applications.no_definitions_c7dc02")).classes(
                         "text-sm text-gray-500"

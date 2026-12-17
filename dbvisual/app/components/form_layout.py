@@ -533,6 +533,7 @@ class FormDesigner:
             setattr(element, property, value)
             if property == "source_definition_id":
                 element.analysis_id = None
+                element.measure_id = None
             self.record()
             if property in {"source_definition_id", "analysis_id", "filter_type"}:
                 self.render()
@@ -669,6 +670,16 @@ class FormDesigner:
                             )
                     if element.kind == "summary":
                         from dbvisual.app.components.indicator import indicator_dialog
+                        from dbvisual.app.components.measures import catalog
+                        selected = self.state.store.get_definition(element.source_definition_id) if element.source_definition_id else self.definition
+                        if selected and selected.get("app_id") == self.definition.get("app_id"):
+                            available_measures = catalog(self.state.store, selected)
+                            if available_measures or element.measure_id:
+                                options = {k: m.name for k, m in available_measures.items()}
+                                if element.measure_id:
+                                    options.setdefault(element.measure_id, element.measure_id)
+                                ui.select(options, label=tr("m.title"), clearable=True, with_input=True,
+                                          value=element.measure_id, on_change=lambda e: self.update("measure_id", e.value)).classes("w-full")
 
                         ui.button(
                             tr("workspace.indicator"),
