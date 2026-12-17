@@ -2864,6 +2864,7 @@
   "dash.to": "À (AAAA-MM)",
   "dash.points": "Points de pourcentage",
   "dash.key": "Champ de sélection",
+  "rc.factor": "Observé × facteur → référence",
   "rc.title": "Comparer",
   "rc.help": "Choisissez la référence et la source à comparer. Indiquez une clé unique ou comparez les occurrences sans clé. La tolérance relative est une fraction de la valeur absolue de référence. Vérifiez le sens des corrections. Confirmez les suppressions séparément.",
   "rc.left": "Référence",

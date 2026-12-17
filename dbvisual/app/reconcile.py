@@ -6,12 +6,12 @@ import json
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
-from decimal import Decimal
+from decimal import Decimal, Inexact, localcontext
 
 import sqlalchemy as sa
 from pydantic import BaseModel, Field
 
-from dbvisual.app.excel_import import destination
+from dbvisual.app.excel_import import _fits, destination
 from dbvisual.core.comparison import compare, numeric
 from dbvisual.core.crud import Operation, save_master_detail
 from dbvisual.meta.objects import digest
@@ -24,6 +24,25 @@ class Rule(BaseModel):
     absolute: Decimal = Field(default=Decimal(0), ge=0, allow_inf_nan=False)
     relative: Decimal = Field(default=Decimal(0), ge=0, allow_inf_nan=False)
     unit: str = ""
+    # Multiply an observed value by this factor to express it in reference units.
+    factor: Decimal = Field(default=Decimal(1), gt=0, allow_inf_nan=False,
+                            max_digits=38, decimal_places=18)
+
+    def convert(self, value, *, to_reference):
+        if self.factor == 1 or value is None:
+            return value
+        if not numeric(value):
+            raise ValueError("unit")
+        x = Decimal(str(value))
+        if not x.is_finite() or not self.factor.is_finite() or self.factor <= 0:
+            raise ValueError("unit")
+        with localcontext() as ctx:
+            ctx.prec = max(76, len(x.as_tuple().digits) + 80)
+            ctx.traps[Inexact] = True
+            try:
+                return x * self.factor if to_reference else x / self.factor
+            except ArithmeticError as exc:
+                raise ValueError("unit") from exc
 
 
 @dataclass
@@ -114,10 +133,13 @@ def typed(x):
     return type(x).__name__, x
 
 
-def index(rows, names):
+def index(rows, names, conversions=None):
     groups = defaultdict(list)
     for row in rows:
-        key = tuple(typed(row[name]) for name in names)
+        key = tuple(
+            typed(conversions[name].convert(row[name], to_reference=True))
+            if conversions else typed(row[name]) for name in names
+        )
         groups[key].append(row)
     return groups
 
@@ -186,7 +208,7 @@ def reconcile(left, right, rules, cancel=None):
         [left.signature, right.signature, [r.model_dump(mode="json") for r in rules]]
     )
     a = index(left.rows, keys[0] or names[0])
-    b = index(right.rows, keys[1] or names[1])
+    b = index(right.rows, keys[1] or names[1], {r.right: r for r in rules})
     items = []
     for k in sorted(a.keys() | b.keys(), key=repr):
         if cancel:
@@ -215,7 +237,17 @@ def reconcile(left, right, rules, cancel=None):
         else:
             for r in rules:
                 u, v = row[r.left], other[r.right]
-                check = compare(u, v, r.absolute, r.relative)
+                try:
+                    converted = r.convert(v, to_reference=True)
+                    check = compare(u, converted, r.absolute, r.relative)
+                    if r.factor != 1 and u is not None and not numeric(u):
+                        raise ValueError("unit")
+                except ValueError:
+                    diff.status = "unresolved"
+                    diff.changes.append({"field": r.left, "target": r.right,
+                                         "reference": u, "observed": v, "factor": r.factor,
+                                         "unit": r.unit, "status": "unit"})
+                    continue
                 if check.status == "match" and (check.delta is None or not check.delta):
                     continue
                 status = "within" if check.status == "match" else check.status
@@ -225,6 +257,8 @@ def reconcile(left, right, rules, cancel=None):
                         "target": r.right,
                         "reference": u,
                         "observed": v,
+                        "factor": r.factor,
+                        "converted": converted,
                         "difference": check.delta,
                         "limit": check.tolerance,
                         "status": status,
@@ -245,12 +279,29 @@ def operations(result, selection, reverse=False):
     reference, target = (
         (result.right, result.left) if reverse else (result.left, result.right)
     )
-    mapping = {
-        getattr(r, "left" if reverse else "right"): getattr(
-            r, "right" if reverse else "left"
-        )
-        for r in result.rules
-    }
+    mapping = {r.left if reverse else r.right: r for r in result.rules}
+
+    def target_value(row, name):
+        rule = mapping[name]
+        raw = row[rule.right if reverse else rule.left]
+        value = rule.convert(raw, to_reference=reverse)
+        column = target.table.c[name]
+        if value is not None and isinstance(column.type, sa.Integer):
+            if not numeric(value) or int(value) != value:
+                raise ValueError("integer")
+            value = int(value)
+        if isinstance(value, Decimal) and isinstance(column.type, sa.Float):
+            candidate = float(value)
+            if Decimal(str(candidate)) != value:
+                raise ValueError("precision")
+            value = candidate
+        if isinstance(value, Decimal) and not isinstance(column.type, sa.Numeric):
+            raise ValueError("type")
+        if isinstance(column.type, sa.Numeric) and not isinstance(column.type, sa.Float) and numeric(value):
+            value = Decimal(str(value))
+        if not _fits(value, column, target.engine.dialect.name):
+            raise ValueError("capacity")
+        return value
     keys = [getattr(r, "left" if reverse else "right") for r in result.rules if r.key]
     if (
         not target.writable
@@ -276,7 +327,7 @@ def operations(result, selection, reverse=False):
             op = Operation(
                 "insert",
                 target.table,
-                values={name: src[f] for name, f in mapping.items()},
+                values={name: target_value(src, name) for name in mapping},
             )
         else:
             pk = {k: dst[k] for k in keys}
@@ -299,7 +350,7 @@ def operations(result, selection, reverse=False):
                 op = Operation(
                     "update",
                     target.table,
-                    values={k: src[mapping[k]] for k in changes},
+                    values={k: target_value(src, k) for k in changes},
                     pk_values=pk,
                     expected=dst,
                 )
@@ -317,4 +368,24 @@ def apply(
     if not delete and any(o.kind == "delete" for o in ops):
         raise ValueError("delete")
     engine = (fresh.left if reverse else fresh.right).engine
-    return save_master_detail(engine, ops[0], ops[1:], before_commit=before_commit)
+
+    def verify(conn):
+        # Affected row counts cannot detect coercion, a trigger rewriting a value
+        # or a later operation reverting an earlier one. Check before commit.
+        for op in ops:
+            values = op.values or {}
+            key = op.pk_values or {c.name: values[c.name] for c in op.table.primary_key}
+            stmt = sa.select(op.table).where(*(op.table.c[k] == v for k, v in key.items()))
+            actual = conn.execute(stmt).mappings().one_or_none()
+            if op.kind == "delete":
+                if actual is not None:
+                    raise ValueError("revision")
+            elif actual is None or any(
+                compare(value, actual[k]).status != "match"
+                for k, value in {**key, **values}.items()
+            ):
+                raise ValueError("revision")
+
+    return save_master_detail(
+        engine, ops[0], ops[1:], before_commit=before_commit, verify=verify
+    )

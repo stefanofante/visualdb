@@ -345,7 +345,11 @@ async def dialog():
                                     .classes("w-28")
                                     .props("dense")
                                 )
-                                draft.append((field, pick, key, tol, rel, unit))
+                                factor = ui.input(
+                                    t("rc.factor"), value=str(old.get("factor", 1)),
+                                    on_change=invalidate,
+                                ).classes("w-56").props("dense data-testid=compare-factor")
+                                draft.append((field, pick, key, tol, rel, unit, factor))
                     ui.button(
                         t("rc.title"), icon="compare_arrows", on_click=compare
                     ).props("no-caps data-testid=compare-run")
@@ -367,8 +371,9 @@ async def dialog():
                         absolute=a.value,
                         relative=b.value,
                         unit=u.value,
+                        factor=scale.value,
                     )
-                    for f, p, k, a, b, u in draft
+                    for f, p, k, a, b, u, scale in draft
                     if p.value
                 ]
 

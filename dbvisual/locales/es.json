@@ -2864,6 +2864,7 @@
   "dash.to": "Hasta (AAAA-MM)",
   "dash.points": "Puntos porcentuales",
   "dash.key": "Campo de selección",
+  "rc.factor": "Observado × factor → referencia",
   "rc.title": "Comparar",
   "rc.help": "Elija la referencia y el origen que comparar. Indique una clave única o compare las repeticiones sin clave. La tolerancia relativa es una fracción del valor absoluto de referencia. Compruebe el sentido de las correcciones y confirme las eliminaciones por separado.",
   "rc.left": "Referencia",

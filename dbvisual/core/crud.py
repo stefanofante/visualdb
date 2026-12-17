@@ -393,6 +393,7 @@ def save_master_detail(
     *,
     link: Callable[[Any, list[Operation]], None] | None = None,
     before_commit: Callable[[list[Any]], None] | None = None,
+    verify: Callable[[Connection], None] | None = None,
 ) -> list[Any]:
     """Execute the master and detail operations in a single transaction.
 
@@ -415,6 +416,8 @@ def save_master_detail(
             link(master_result, detail_ops)
         for op in detail_ops:
             results.append(_apply(conn, op))
+        if verify:
+            verify(conn)
         if before_commit:
             before_commit(results)
     # Emit events only after the whole transaction commits successfully.

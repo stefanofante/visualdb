@@ -2864,6 +2864,7 @@
   "dash.to": "To (YYYY-MM)",
   "dash.points": "Percentage points",
   "dash.key": "Selection field",
+  "rc.factor": "Observed × factor → reference",
   "rc.title": "Compare",
   "rc.help": "Choose the reference and the observed source. Select a unique key or compare row counts without a key. Relative tolerance is a fraction of the absolute reference value. Review the selected corrections and their direction before saving. Deletions require separate confirmation.",
   "rc.left": "Reference",

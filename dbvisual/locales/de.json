@@ -2864,6 +2864,7 @@
   "dash.to": "Bis (JJJJ-MM)",
   "dash.points": "Prozentpunkte",
   "dash.key": "Auswahlfeld",
+  "rc.factor": "Messwert × Faktor → Referenz",
   "rc.title": "Vergleichen",
   "rc.help": "Wählen Sie Referenz und Vergleichsquelle. Geben Sie einen eindeutigen Schlüssel an oder vergleichen Sie die Häufigkeiten ohne Schlüssel. Die relative Toleranz ist ein Anteil des Referenzbetrags. Prüfen Sie die Richtung der Korrekturen und bestätigen Sie Löschungen gesondert.",
   "rc.left": "Referenz",
