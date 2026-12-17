@@ -2949,5 +2949,6 @@
   "ap.question": "Una riga di origine ha più corrispondenze. Come influisce sulle somme? Come posso verificare e correggere la relazione?",
   "auto.interrupted": "L’ultima esecuzione si è interrotta. Sospendi la regola e controlla il database e il file di destinazione prima di continuare.",
   "auto.checked": "Ho controllato le modifiche salvate e il file di destinazione.",
-  "auto.retire": "Chiudi senza ripetere l’esecuzione"
+  "auto.retire": "Chiudi senza ripetere l’esecuzione",
+  "x.capacity": "Il valore non rientra nei limiti della colonna di destinazione. Controlla il tipo e la dimensione."
 }

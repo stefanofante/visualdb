@@ -8,6 +8,7 @@ from pathlib import Path
 from nicegui import run, ui
 
 from dbvisual.app.excel_import import (
+    DestinationConflict,
     Mapping,
     apply,
     changed_headers,
@@ -59,11 +60,13 @@ def dialog(cid, refresh):
     def invalidate():
         nonlocal generation
         generation += 1
+        cancel.cancel()
         check.clear()
 
     def stop():
-        cancel.cancel()
         invalidate()
+        progress.set_value(0)
+        status.set_text("")
 
     def fail(e):
         text = (
@@ -71,7 +74,10 @@ def dialog(cid, refresh):
             if isinstance(e, (ValueError, KeyError)) and str(e)
             else type(e).__name__
         )
-        status.set_text(f"{t('x.failed')} · {text}")
+        message = (
+            t("x.capacity") if isinstance(e, DestinationConflict) else t("x.failed")
+        )
+        status.set_text(f"{message} · {text}")
 
     with (
         ui.dialog().props("persistent") as dlg,
@@ -154,7 +160,7 @@ def dialog(cid, refresh):
                 "no-caps data-testid=excel-inspect"
             )
             ui.button(t("m.error"), on_click=stop).props("flat no-caps")
-            progress = ui.linear_progress(value=0).classes("w-32")
+            progress = ui.linear_progress(value=0, show_value=False).classes("w-32")
         status = ui.label().props("role=status").classes("text-sm break-all")
         content = ui.column().classes("w-full gap-2")
         check = ui.column().classes("w-full gap-2")
@@ -162,6 +168,8 @@ def dialog(cid, refresh):
         def clear():
             invalidate()
             content.clear()
+            progress.set_value(0)
+            status.set_text("")
             current.pop("book", None)
             if "saved" in current and (
                 current["saved"]["path"] != path.value
@@ -194,10 +202,15 @@ def dialog(cid, refresh):
                 current.update(
                     book=book, path=selected, cid=c["id"], resource=c["resource_id"]
                 )
-                status.set_text(
-                    f"{selected.name} · {book.calendar or 'CSV UTF-8'} · SHA-256 {book.sha256[:14]} · "
-                    + ", ".join(book.warnings[:6])
+                current["info"] = " · ".join(
+                    [
+                        selected.name,
+                        str(book.calendar or "CSV UTF-8"),
+                        f"SHA-256 {book.sha256[:14]}",
+                        *book.warnings[:6],
+                    ]
                 )
+                status.set_text(current["info"])
                 with content:
                     ui.label(
                         " · ".join(
@@ -205,7 +218,12 @@ def dialog(cid, refresh):
                         )[:260]
                     )
                     if book.names:
-                        ui.label(str(book.names)[:280])
+                        ui.label(
+                            " · ".join(
+                                f"{key} → {location}"
+                                for key, location in book.names.items()
+                            )[:280]
+                        )
                     names = {
                         n: n + (" · " + str(t("x.hidden")) if ws.hidden else "")
                         for n, ws in book.sheets.items()
@@ -403,7 +421,7 @@ def dialog(cid, refresh):
                                         value=m.mode,
                                     )
                                     .classes("w-40")
-                                    .props("dense")
+                                    .props("dense data-testid=excel-mode")
                                 )
                                 skip = (
                                     ui.input(
@@ -533,12 +551,14 @@ def dialog(cid, refresh):
                         "no-caps data-testid=excel-review"
                     )
             except Exception as e:
-                fail(e)
+                if ticket == generation:
+                    fail(e)
 
         async def preview():
             nonlocal cancel
             invalidate()
-            cancel = CancelToken()
+            progress.set_value(0)
+            cancel = token = CancelToken()
             ticket = generation
             try:
                 choices = [m() for m in mappings]
@@ -549,11 +569,12 @@ def dialog(cid, refresh):
 
                 def build():
                     engine, _ = resolve_saved_engine(c, state.secrets, refresh=True)
-                    return engine, review(engine, book, choices, cancel)
+                    return engine, review(engine, book, choices, token)
 
                 engine, plan = await run.io_bound(build)
                 if ticket != generation:
                     return
+                status.set_text(current["info"])
                 with check:
                     for part in plan.loads:
                         ui.label(
@@ -589,9 +610,12 @@ def dialog(cid, refresh):
                             ),
                         ).props("no-caps data-testid=excel-confirm")
             except Exception as e:
-                fail(e)
+                if ticket == generation:
+                    fail(e)
 
         async def commit(ticket, engine, plan, confirm, convert):
+            if not confirm.enabled or ticket != generation:
+                return
             confirm.disable()
             try:
                 c = connection()
@@ -607,7 +631,14 @@ def dialog(cid, refresh):
                 app_id = store.get_or_create_application(app_name)
                 total = sum(len(p.rows) for p in plan.loads)
                 count = [0]
-                timer = ui.timer(0.2, lambda: progress.set_value(count[0] / total))
+                timer = ui.timer(
+                    0.2,
+                    lambda: (
+                        progress.set_value(count[0] / total)
+                        if ticket == generation
+                        else None
+                    ),
+                )
                 file = current["path"]
                 token = cancel
 
@@ -673,6 +704,8 @@ def dialog(cid, refresh):
                 if convert:
                     await workbook.dialog(record, current["book"])
             except Exception as e:
-                fail(e)
+                if ticket == generation:
+                    progress.set_value(0)
+                    fail(e)
 
     dlg.open()

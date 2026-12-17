@@ -13,6 +13,80 @@ from dbvisual.core.excel import inspect_bytes
 from dbvisual.core.rowstream import Cancelled, CancelToken
 
 
+@pytest.mark.parametrize("db", ["sqlite", "duckdb"])
+def test_destination_limits_are_checked_before_writes(tmp_path, db):
+    from dbvisual.app.excel_import import DestinationConflict
+    from dbvisual.core.excel import Cell
+
+    if db == "duckdb":
+        pytest.importorskip("duckdb_engine")
+    engine = sa.create_engine(db + ":///" + (tmp_path / "limits.db").as_posix())
+    try:
+        with engine.begin() as conn:
+            conn.exec_driver_sql(
+                "CREATE TABLE stock (id BIGINT PRIMARY KEY, amount DECIMAL(4,1), "
+                "sku VARCHAR(4), required DECIMAL(4,2) NOT NULL DEFAULT 0)"
+            )
+        w = makefile()
+        m = Mapping(
+            sheet="Lots",
+            region="A2:D5",
+            table="stock",
+            mode="update",
+            columns={"A": "id", "B": "amount"},
+            key=["id"],
+        )
+        with pytest.raises(DestinationConflict, match=r"Lots!B4 → stock.amount"):
+            review(engine, w, [m])
+        m.columns["B"] = "required"
+        with pytest.raises(DestinationConflict, match=r"Lots!B5 .* NOT NULL"):
+            review(engine, w, [m])
+        if db == "sqlite":  # DuckDB normalizes VARCHAR(n) to unconstrained VARCHAR.
+            m.columns = {"A": "id", "C": "sku"}
+            with pytest.raises(DestinationConflict, match=r"Lots!C3 → stock.sku"):
+                review(engine, w, [m])
+        m.columns = {"A": "id", "B": "amount"}
+        for n in ("1000.0", "-1000.0", "-0.01"):
+            w.sheets["Lots"].cells["B4"] = Cell(Decimal(n), status="value")
+            with pytest.raises(DestinationConflict, match="Lots!B4"):
+                review(engine, w, [m])
+        with engine.connect() as conn:
+            assert conn.exec_driver_sql("SELECT count(*) FROM stock").scalar() == 0
+        w.sheets["Lots"].cells["B4"] = Cell(Decimal("-999.900"), status="value")
+        assert apply(engine, w, review(engine, w, [m])) == 3
+        with engine.connect() as conn:
+            amount = conn.exec_driver_sql(
+                "SELECT amount FROM stock WHERE id=2"
+            ).scalar()
+            assert Decimal(str(amount)) == Decimal("-999.9")
+    finally:
+        engine.dispose()
+
+
+def test_explicit_decimals_keep_their_type_when_a_later_file_contains_text():
+    from dbvisual.app.excel_import import DestinationConflict
+    from dbvisual.core.excel import Cell
+
+    w = makefile()
+    m = Mapping(
+        sheet="Lots",
+        region="A2:D5",
+        table="stock",
+        errors="null",
+        columns={"A": "id", "B": "amount"},
+        types={"amount": "decimal"},
+    )
+    w.sheets["Lots"].cells["B5"] = Cell("bad", status="value")
+    plan = prepare(w, m, "sqlite")
+    assert plan.issues == ["Lots!B5 · decimal"]
+    assert plan.mapping.types["amount"] == "decimal"
+    assert [r["amount"] for r in plan.rows] == [Decimal(0), Decimal("10.25"), None]
+    w.sheets["Lots"].cells["B5"] = Cell(Decimal("10000000000000001.25"), status="value")
+    with pytest.raises(DestinationConflict, match="amount"):
+        prepare(w, m, "sqlite")
+    assert prepare(w, m, "duckdb").rows[-1]["amount"] == Decimal("10000000000000001.25")
+
+
 def test_renamed_columns_keep_source_headers_and_detect_changes():
     from dbvisual.app.excel_import import changed_headers
 
@@ -183,6 +257,18 @@ def test_full_mapping(tmp_path, db):
         assert changed.loads[0].updates == 1
         apply(engine, w, changed)
         assert review(engine, w, [m]).loads[0].unchanged == 3
+
+        from dbvisual.core.excel import Cell
+
+        w.sheets["Lots"].cells["B4"] = Cell(Decimal("109.73"), status="value")
+        larger = review(engine, w, [m])
+        assert larger.loads[0].updates == 1
+        apply(engine, w, larger)
+        with engine.connect() as c:
+            value = c.exec_driver_sql(
+                f"SELECT value FROM {name} WHERE code='00124'"
+            ).scalar()
+        assert Decimal(str(value)) == Decimal("109.73")
     finally:
         if created:
             with engine.begin() as c:

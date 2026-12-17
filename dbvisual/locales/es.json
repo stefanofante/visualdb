@@ -2949,5 +2949,6 @@
   "ap.question": "Una fila de origen tiene varias coincidencias. ¿Cómo afecta a las sumas? ¿Cómo compruebo y corrijo la unión?",
   "auto.interrupted": "La última ejecución se interrumpió. Pause la regla y revise la base y el archivo de salida antes de continuar.",
   "auto.checked": "He revisado los cambios guardados y el archivo de salida.",
-  "auto.retire": "Cerrar sin repetir la ejecución"
+  "auto.retire": "Cerrar sin repetir la ejecución",
+  "x.capacity": "El valor no cabe en la columna de destino. Comprueba el tipo y el tamaño."
 }

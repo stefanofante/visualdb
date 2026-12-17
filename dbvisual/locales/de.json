@@ -2949,5 +2949,6 @@
   "ap.question": "Eine Quellzeile hat mehrere Treffer. Wie wirkt sich das auf Summen aus? Wie kann ich den Join prüfen und korrigieren?",
   "auto.interrupted": "Der letzte Lauf wurde unterbrochen. Pausieren Sie die Regel und prüfen Sie die Datenbank und die Ausgabedatei.",
   "auto.checked": "Ich habe die gespeicherten Änderungen und die Ausgabedatei geprüft.",
-  "auto.retire": "Ohne Wiederholung abschließen"
+  "auto.retire": "Ohne Wiederholung abschließen",
+  "x.capacity": "Der Wert passt nicht in die Zielspalte. Prüfen Sie Typ und Größe."
 }

@@ -2949,5 +2949,6 @@
   "ap.question": "Uma linha de origem tem várias correspondências. Como afeta as somas? Como posso verificar e corrigir a junção?",
   "auto.interrupted": "A última execução foi interrompida. Suspenda a regra e verifique a base e o ficheiro de saída antes de continuar.",
   "auto.checked": "Verifiquei as alterações guardadas e o ficheiro de saída.",
-  "auto.retire": "Fechar sem repetir a execução"
+  "auto.retire": "Fechar sem repetir a execução",
+  "x.capacity": "O valor não cabe na coluna de destino. Verifique o tipo e o tamanho."
 }

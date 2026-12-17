@@ -2949,5 +2949,6 @@
   "ap.question": "Une ligne source a plusieurs correspondances. Quel est l’effet sur les sommes ? Comment vérifier et corriger la jointure ?",
   "auto.interrupted": "L’exécution s’est interrompue. Suspendez la règle et vérifiez la base et le fichier de sortie avant de continuer.",
   "auto.checked": "J’ai vérifié les modifications enregistrées et le fichier de sortie.",
-  "auto.retire": "Clore sans relancer"
+  "auto.retire": "Clore sans relancer",
+  "x.capacity": "La colonne de destination ne peut pas contenir cette valeur. Vérifiez le type et la taille."
 }

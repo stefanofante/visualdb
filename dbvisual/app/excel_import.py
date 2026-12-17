@@ -141,11 +141,27 @@ def prepare(book, mapping, dialect, cancel=None):
             cancel.check()
         cells = [sheet.cells.get(letter + str(r), Cell()) for r in numbers]
         values = [c.value if c.status in {"value", "empty"} else None for c in cells]
-        try:
-            kind, width, scale = suggest(values, dialect, m.types.get(name, ""))
-        except (ValueError, ArithmeticError):
-            kind, width, scale = "text", None, None
-            issues.append(name + " · type")
+        requested = m.types.get(name, "")
+        if requested == "decimal":
+            # Invalid values are reported at their coordinates in the row pass.
+            # Never change an existing decimal binding to text after a bad cell.
+            valid = []
+            for v in values:
+                try:
+                    valid.append(convert(v, requested))
+                except (ValueError, ArithmeticError):
+                    continue
+            kind, width, scale = suggest(valid, dialect, requested)
+            if kind != requested:
+                raise DestinationConflict(
+                    f"{m.sheet}!{letter}{top} → {m.table}.{name} (decimal)"
+                )
+        else:
+            try:
+                kind, width, scale = suggest(values, dialect, requested)
+            except (ValueError, ArithmeticError):
+                kind, width, scale = "text", None, None
+                issues.append(name + " · type")
         m.types[name] = kind
         unit = re.search(r"\[([^\]]+)\]$", name)
         if unit:
@@ -183,6 +199,10 @@ def prepare(book, mapping, dialect, cancel=None):
         ):
             candidates.append(name)
         key = name in m.key
+        if kind == "decimal" and m.mode == "create":
+            # The first delivery is only a sample of the integer part. Keep
+            # the observed scale, allowing later totals to grow by a digit.
+            width = max(width, 15 if dialect == "sqlite" else 18)
         if (
             key
             and kind == "text"
@@ -376,6 +396,50 @@ def _table(conn, load):
     return sa.Table(m.table, sa.MetaData(), *cols, quote=True)
 
 
+class DestinationConflict(ValueError):
+    """A converted value cannot be stored exactly in the selected column."""
+
+
+def _fits(value, target, dialect):
+    if value is None:
+        return target.nullable
+    typ = target.type
+    if isinstance(value, str):
+        limit = getattr(typ, "length", None)
+        return limit is None or limit < 0 or len(value) <= limit
+    if isinstance(value, Decimal):
+        if isinstance(typ, sa.Float):
+            return False
+        # The target scale can be negative. Inspect digits without rounding
+        # in the process-wide Decimal context (some keys exceed 28 digits).
+        precision, scale = typ.precision, typ.scale
+        if not value:
+            return True
+        if scale is None:
+            if precision is None:
+                return True
+            scale = 0
+        if precision is not None and value.adjusted() >= precision - scale:
+            return False
+        _, digits, exponent = value.as_tuple()
+        excess = -scale - exponent
+        return excess <= 0 or not any(digits[-excess:])
+    if type(value) is int and dialect != "sqlite":
+        bits = {"TINYINT": 8, "MEDIUMINT": 24}.get(type(typ).__name__)
+        if not bits:
+            bits = (
+                64
+                if isinstance(typ, sa.BigInteger)
+                else 16
+                if isinstance(typ, sa.SmallInteger)
+                else 32
+            )
+        if getattr(typ, "unsigned", False):
+            return 0 <= value < 2**bits
+        return -(2 ** (bits - 1)) <= value < 2 ** (bits - 1)
+    return True
+
+
 def _inspect(conn, load, cancel):
     m = load.mapping
     if not sa.inspect(conn).has_table(m.table):
@@ -393,6 +457,7 @@ def _inspect(conn, load, cancel):
     pk = [c.name for c in table.primary_key]
     if m.mode == "update" and set(pk) != set(m.key):
         raise ValueError("key")
+    letters = {name: key for key, name in m.columns.items()}
     for col in load.columns:
         if col.name not in table.c:
             raise ValueError(col.name)
@@ -410,6 +475,15 @@ def _inspect(conn, load, cancel):
             col.type == "decimal" and "DECIMAL" in str(target.type)
         ):
             raise ValueError(col.name)
+        for i, row in enumerate(load.rows):
+            if cancel and i % 200 == 0:
+                cancel.check()
+            if not _fits(row[col.name], target, conn.dialect.name):
+                address = f"{m.sheet}!{letters[col.name]}{load.numbers[i]}"
+                condition = " NOT NULL" if row[col.name] is None else ""
+                raise DestinationConflict(
+                    f"{address} → {m.table}.{col.name} ({target.type}{condition})"
+                )
     before = {}
     if m.key:
         keys = [tuple(r[k] for k in m.key) for r in load.rows]

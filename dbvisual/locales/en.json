@@ -2949,5 +2949,6 @@
   "ap.question": "A source row matches several rows. How can this affect sums? How can I check and correct the join?",
   "auto.interrupted": "The last run stopped. Pause the rule and check the database and output file before continuing.",
   "auto.checked": "I checked the saved changes and the output file.",
-  "auto.retire": "Close without repeating this run"
+  "auto.retire": "Close without repeating this run",
+  "x.capacity": "The value does not fit the destination column. Check the type and size."
 }
