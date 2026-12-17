@@ -6,6 +6,9 @@ runs on the user's machine. No cloud, no remote account, no multi-tenancy.
 
 ---
 
+[Section 12](#12-dbvisual-desktop-priorities) lists the P0 and P1 requirements
+for Excel, application measures and desktop workflows.
+
 ## 1. Goals
 
 - Software installable and **run locally** on a single machine (Windows / Linux / macOS).
@@ -21,8 +24,8 @@ runs on the user's machine. No cloud, no remote account, no multi-tenancy.
   click. Chart, context, detail and shared exports use the same displayed revision.
 - A local Python notebook can operate on scoped database records and publish
   analytical results. Its worked example screens for tonal components. The
-  room-treatment example uses SQLite data, Sheet
-  formulas and a Report and is accessible through the graphical editor.
+  [room-treatment case](../dbvisual/demo/assets/reverberation-room.json) uses
+  SQLite data, Sheet formulas and a Report in the graphical editor.
 
 ## 2. Non-goals (explicit)
 
@@ -1408,3 +1411,23 @@ DBVisual supports DuckDB 1.5.3 through the end of the 1.x series. Encrypted
 databases must support offline reads, writes and transactions with external
 file access disabled. Opening a database never downloads a cryptography
 extension.
+
+## 12. DBVisual desktop priorities
+
+These requirements extend the analysis and editing features in sections 9–11.
+
+| ID | Area | Required outcome |
+| --- | --- | --- |
+| P0-01 | Excel import | Select, type, validate and load workbook data with traceable source coordinates. |
+| P0-02 | Workbook conversion | Generate an editable application and check its calculations against the workbook. |
+| P0-03 | Application measures | Define a calculation once and reuse it across DBVisual with consistent scope and precision. |
+| P1-01 | Operational dashboards | Link filters, compare periods, explain changes and open contributing records. |
+| P1-02 | Comparison and reconciliation | Compare schemas and data by typed key, review differences and apply selected corrections. |
+| P1-03 | Application packages and Runtime | Distribute a self-contained application or bind it to an existing database on another machine. |
+| P1-04 | Local automation | Run reviewed tasks on demand, on a schedule or after a local event. |
+| P1-05 | AI assistance | Build and review related application objects through editable, validated proposals. |
+
+Both editions retain the existing Python, NiceGUI and SQLAlchemy architecture.
+All eight items belong to DBVisual. Its measure engine is internal to this
+repository. No separate analytics product, shared external engine, product
+bridge or new BI workspace is part of this scope.
