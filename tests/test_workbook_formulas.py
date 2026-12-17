@@ -145,3 +145,20 @@ def test_cross_sheet_cycles_stay_unresolved():
     b = Sheet("Summary", cells={"B1": Cell(1, "=Data!A1"), "C1": Cell(0, "=IFERROR(B1,0)")})
     calc = Calculation(Workbook("cycle", 1900, {"Data": a, "Summary": b}))
     assert all(isinstance(calc.get(k), Blocked) for k in calc.formulas)
+
+
+def test_qualified_local_name_uses_the_defining_hidden_sheet():
+    inputs = Sheet("Parts", cells={
+        "A1": Cell(3), "B1": Cell(999, "='Hidden rates'!Price*A1"),
+        "C1": Cell(999, "=Price*A1"), "D1": Cell(0, "='Missing'!Price"),
+    })
+    rates = Sheet("Hidden rates", hidden=True, cells={"A1": Cell(12)})
+    book = Workbook("rates", 1900, {s.name: s for s in (inputs, rates)}, names={
+        "Hidden rates!Price": "UnitCost", "Hidden rates!UnitCost": "$A$1",
+        "Parts!Price": "Parts!A1", "Price": "Parts!A1",
+    })
+    calc = Calculation(book)
+    assert calc.get("Parts!B1") == 36 and calc.get("Parts!C1") == 9
+    assert calc.dependencies["Parts!B1"] == {"Parts!A1", "Hidden rates!A1"}
+    assert isinstance(calc.get("Parts!D1"), Blocked)
+    assert Calculation(book, {"Hidden rates!A1": 8}).get("Parts!B1") == 24

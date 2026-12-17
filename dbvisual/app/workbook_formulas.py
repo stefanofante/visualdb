@@ -95,7 +95,14 @@ def number(v):
     raise Unsupported("type")
 
 
-def parse(book, sheet, formula, dependencies, quota):
+def _reference_index(book):
+    return (
+        {k.casefold(): k for k in book.sheets},
+        {k.casefold(): v for k, v in book.names.items()},
+    )
+
+
+def parse(book, sheet, formula, dependencies, quota, index=None):
     if len(formula) > 8192:
         raise Unsupported("size")
     tokens = iter(t for t in Tokenizer(formula).items if t.type != "WHITE-SPACE")
@@ -109,22 +116,26 @@ def parse(book, sheet, formula, dependencies, quota):
         token = next(tokens, None)
         return t
 
-    def reference(name, depth=0):
+    tabs, names = index if index is not None else _reference_index(book)
+
+    def reference(name, depth=0, context=sheet):
         if depth > 16:
             raise Unsupported("cycle")
         if "[" in name or "]" in name:
             raise Unsupported("external")
-        names = book.names
-        for key in (sheet + "!" + name, name):
-            target = next(
-                (v for k, v in names.items() if k.casefold() == key.casefold()), None
-            )
-            if target:
-                return reference(target.lstrip("="), depth + 1)
         title, sep, addr = name.rpartition("!")
-        tab = title.strip("'").replace("''", "'") if sep else sheet
-        tab = next((k for k in book.sheets if k.casefold() == tab.casefold()), None)
-        if not tab or not re.fullmatch(
+        title = title.strip("'").replace("''", "'") if sep else context
+        tab = tabs.get(title.casefold())
+        if not tab:
+            raise Unsupported("reference " + name)
+        target = names.get((tab + "!" + addr).casefold())
+        if not target and not sep:
+            target = names.get(addr.casefold())
+        if target:
+            # A local name may point at another local name or an unqualified
+            # address. Resolve both in the defining sheet, even when hidden.
+            return reference(target.lstrip("="), depth + 1, tab)
+        if not re.fullmatch(
             r"\$?[A-Za-z]{1,3}\$?[1-9]\d{0,6}(:\$?[A-Za-z]{1,3}\$?[1-9]\d{0,6})?", addr
         ):
             raise Unsupported("reference " + name)
@@ -417,6 +428,7 @@ class Calculation:
         self.dependencies = {}
         self.trees = {}
         quota = [1500000]
+        index = _reference_index(book)
         self.active = set()
         for addr, formula in self.formulas.items():
             if cancel:
@@ -424,7 +436,7 @@ class Calculation:
             deps = self.dependencies[addr] = set()
             try:
                 self.trees[addr] = parse(
-                    book, addr.rsplit("!", 1)[0], formula, deps, quota
+                    book, addr.rsplit("!", 1)[0], formula, deps, quota, index
                 )
             except Exception as e:
                 self.values[addr] = Blocked(str(e)[:160] or "syntax")
@@ -500,11 +512,12 @@ class Calculation:
         expected = expected or {}
         series = set()
         budget = [250000]
+        index = _reference_index(self.book)
         for ws in self.book.sheets.values():
             for refs in ws.charts:
                 for ref in refs:
                     try:
-                        parse(self.book, ws.name, "=" + ref.lstrip("="), series, budget)
+                        parse(self.book, ws.name, "=" + ref.lstrip("="), series, budget, index)
                     except Exception:
                         series.add(ref)
         for key in dict.fromkeys([*self.formulas, *sorted(series), *expected]):

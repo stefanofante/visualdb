@@ -471,7 +471,14 @@ def _xls(data, sha, cancel):
             raise ValueError("sheets")
         for n in book.name_obj_list:
             try:
-                result.names[n.name] = n.result.text
+                if n.scope == -1:
+                    key = n.name
+                elif 0 <= n.scope < book.nsheets:
+                    key = book.sheet_names()[n.scope] + "!" + n.name
+                else:
+                    result.warnings.append(n.name)
+                    continue
+                result.names[key] = n.result.text
             except AttributeError:
                 result.warnings.append(n.name)
         return result
