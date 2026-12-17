@@ -214,6 +214,13 @@ def measured_series(book, metric, analysis, revision):
     from dbvisual.app.analysis.dataset import build_revision
     from dbvisual.app.analysis.model import FieldRef, Series
 
+    # Check the whole displayed revision before partitioning. A join can put
+    # copies of one source key in different categories, each unique in isolation.
+    identified = [k for k in revision.keys if k is not None]
+    if identified and (
+        len(identified) != len(revision.rows) or len(set(identified)) != len(identified)
+    ):
+        raise ValueError("grain")
     a = analysis.model_copy(deep=True)
     if not a.chart.x:
         raise ValueError("x")

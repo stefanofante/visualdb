@@ -243,3 +243,22 @@ def test_truncated_period_cannot_claim_a_change():
     assert partial.reference is partial.delta is partial.percent is None
     complete = measure(element, rows)
     assert complete.delta == -41 and round(float(complete.percent), 2) == -9.98
+
+
+def test_joined_row_cannot_contribute_twice_through_distinct_chart_categories():
+    from dbvisual.app.analysis.dataset import build_revision
+    from dbvisual.app.analysis.model import AnalysisSpec, Chart, FieldRef
+    from dbvisual.app.dashboard import measured_series
+
+    rows = [{"id": 7, "area": zone, "amount": 100} for zone in ("A", "B")]
+    chart = AnalysisSpec(chart=Chart(x=FieldRef.source("area")))
+    m = Measure(source="orders", name="Margin", expression="amount",
+                operands=bind("amount", rows[0], {}))
+
+    def plot(keys):
+        data = build_revision(rows, list(rows[0]), key_fields=keys)
+        return measured_series({m.id: m}, m, chart, data)
+
+    with pytest.raises(ValueError, match="grain"):
+        plot(["id"])
+    assert plot(["id", "area"])[2] == [[0], [1]]
