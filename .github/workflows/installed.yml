@@ -28,10 +28,12 @@ jobs:
         with:
           python-version: '3.12'
           architecture: ${{ matrix.arch }}
+      - name: Install test dependencies
+        run: python -m pip install playwright platformdirs filelock
       - name: Fetch and verify both published editions
-        run: |
-          python -m pip install playwright platformdirs filelock
-          python scripts/download_installers.py --platform ${{ matrix.platform }}
+        env:
+          DBVISUAL_GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/download_installers.py --platform ${{ matrix.platform }}
       - name: Install for the current Windows user
         if: runner.os == 'Windows'
         shell: pwsh

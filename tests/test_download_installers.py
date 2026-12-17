@@ -32,6 +32,7 @@ def metadata(name):
 @pytest.fixture
 def checkout(monkeypatch, tmp_path):
     (tmp_path / "pyproject.toml").write_text('[project]\nversion = "1.2.5.0"\n')
+    monkeypatch.delenv("DBVISUAL_GITHUB_TOKEN", raising=False)
     monkeypatch.setattr(dl, "ROOT", tmp_path)
     return tmp_path
 
@@ -141,6 +142,23 @@ def test_failed_download_preserves_existing_file_and_cleans_up(tmp_path, monkeyp
     monkeypatch.setattr(dl, "urlopen", lambda *a, **k: io.BytesIO(b"file"))
     dl.download_asset(metadata("file"), destination)
     assert destination.read_bytes() == b"file"
+
+
+def test_ci_token_only_goes_to_github_metadata(checkout, monkeypatch):
+    monkeypatch.setenv("DBVISUAL_GITHUB_TOKEN", "test-token")
+    name = NAMES[0]
+
+    def fetch(request, timeout):
+        if isinstance(request, dl.Request):
+            assert request.host == "api.github.com"
+            assert request.unredirected_hdrs == {"Authorization": "Bearer test-token"}
+            assert "Authorization" not in request.headers
+            return io.BytesIO(json.dumps({"assets": [metadata(name)]}).encode())
+        assert request == metadata(name)["browser_download_url"]
+        return io.BytesIO(name.encode())
+
+    monkeypatch.setattr(dl, "urlopen", fetch)
+    dl.main(["--platform", "windows", "--edition", "standard"])
 
 
 def test_unpublished_tag(checkout, monkeypatch):

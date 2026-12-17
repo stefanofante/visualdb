@@ -3,12 +3,13 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import tempfile
 import tomllib
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = "stefanofante/visualdb"
@@ -113,8 +114,12 @@ def main(argv: list[str] | None = None) -> None:
         return
     tag = "v" + version
     api = f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{tag}"
+    request: str | Request = api
+    if token := os.getenv("DBVISUAL_GITHUB_TOKEN"):
+        request = Request(api)
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
     try:
-        with urlopen(api, timeout=30) as response:
+        with urlopen(request, timeout=30) as response:
             release = json.load(response)
     except HTTPError as error:
         if error.code == 404:
