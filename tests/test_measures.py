@@ -11,7 +11,8 @@ def sales():
     from pathlib import Path
 
     with sqlite3.connect(
-        Path("dbvisual/demo/assets/DBVisual_Demo.sqlite").resolve().as_uri() + "?mode=ro",
+        Path("dbvisual/demo/assets/DBVisual_Demo.sqlite").resolve().as_uri()
+        + "?mode=ro",
         uri=True,
     ) as db:
         db.row_factory = sqlite3.Row
@@ -96,6 +97,20 @@ def test_precision_states_and_guard():
 def test_restricted(bad):
     with pytest.raises(ValueError):
         bind(bad, ["x"], {})
+
+
+def test_task_uses_measure(tmp_path):
+    from dbvisual.meta import objects
+
+    store = MetadataStore(tmp_path / "task.db")
+    app = store.create_application("Rates")
+    rows = sales()
+    m = save(store, app, next(iter(book(rows).values())), rows[0])
+    with store.engine.begin() as conn:
+        objects.replace(conn, app, "task", dict(name="Check", metric=m.id))
+    with pytest.raises(ValueError, match="dependency"):
+        save(store, app, m, rows[0], remove=True)
+    assert m.id in all_measures(store, app)
 
 
 def test_reopen_and_rename(tmp_path):

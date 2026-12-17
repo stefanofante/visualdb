@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from contextvars import ContextVar
 from datetime import datetime, timezone
-import json
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict
 from dbvisual.app.fingerprints import fingerprint
 from dbvisual.app.identity import get_identity
 from dbvisual.app.notebook_store import list_notebooks, load_notebook
-from dbvisual.core.rowstream import Rows, CancelToken
+from dbvisual.core.rowstream import CancelToken, Rows
 from dbvisual.i18n import t
 from dbvisual.notebook.document import PUBLISHED_MIME
 from dbvisual.notebook.execution import valid
@@ -136,10 +136,44 @@ def locate(ref, base=None):
     check(False, "missing")
 
 
+def measures_current(state, book, inputs):
+    revisions=[item["measures"] for item in inputs if "measures" in item]
+    if not revisions:
+        return True
+    from dbvisual.app.components.measures import catalog
+
+    try:
+        binding=identity(state,book)
+        if not binding:
+            return False
+        measures=catalog(state.store,binding[1])
+        return all(isinstance(item,dict) and all(k in measures and measures[k].revision==v for k,v in item.items()) for item in revisions)
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
+def table_outputs(state):
+    """Return inert references. Resolve each selected table only after review."""
+    for info in list_notebooks():
+        try:
+            book = load_notebook(info.name)
+            binding = identity(state,book)
+            if not binding:
+                continue
+            for cell in book.cells:
+                for output in cell.outputs:
+                    payload = output.get("data",{}).get(PUBLISHED_MIME)
+                    if payload and not payload.get("scalar"):
+                        ref=reference(book,cell,payload)
+                        yield info.name+" · "+payload["name"], binding[0]["id"], ref
+        except (ValueError,KeyError,OSError,TypeError):
+            continue
+
+
 def resolve(ref, cid, limit=None, cancel=None, state=None, base=None):
-    from dbvisual.app.state import get_state
-    from dbvisual.app.notebook_runtime import open_saved_source
     from dbvisual.app.analysis.dataset import build_revision
+    from dbvisual.app.notebook_runtime import open_saved_source
+    from dbvisual.app.state import get_state
 
     state = state or get_state()
     check(ref.output_id not in _active.get() and len(_active.get()) < 12, "cycle")
@@ -161,6 +195,8 @@ def resolve(ref, cid, limit=None, cancel=None, state=None, base=None):
         check(reference(book, cell, payload) == ref, "type")
         check(payload["total"] == len(payload["rows"]), "partial")
         inputs = meta.get("inputs", [])
+        check(measures_current(state,book,inputs))
+        inputs=[item for item in inputs if "measures" not in item]
         if inputs:
             source = open_saved_source(state, book.source)
             snapshot = source.load(cancel or CancelToken())

@@ -290,6 +290,8 @@ def inspector(state, d, rows, keys, *, partial=False, preview=False, scope=""):
                 control.value = getattr(m, attr, default)
             used = [book[k].name for k in ms.dependents(book, m.id)] if m else []
             if m:
+                for key in ms.dependents(book, m.id) | {m.id}:
+                    used.extend(ms.consumers(store, app_id, key))
                 used.extend(
                     x["name"]
                     for x in store.list_definitions(app_id)

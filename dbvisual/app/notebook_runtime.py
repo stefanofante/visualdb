@@ -36,9 +36,6 @@ Threads
 
 from __future__ import annotations
 
-from dbvisual.i18n import join_text, source_text
-from dbvisual.i18n import t as tr
-
 import asyncio
 import logging
 import secrets
@@ -62,17 +59,19 @@ from dbvisual.app.report_service import ReportSpec
 from dbvisual.app.rls import open_identity
 from dbvisual.app.sheet_service import SheetSpec, resolve_saved_engine
 from dbvisual.app.state import AppState
+from dbvisual.i18n import join_text, source_text
+from dbvisual.i18n import t as tr
 from dbvisual.notebook import wire
-from dbvisual.notebook.execution import declared_parents, digest, symbols, valid
 from dbvisual.notebook.client import KernelClient, KernelError
 from dbvisual.notebook.document import (
     MAX_STORED_ROWS,
-    NotebookError,
     PUBLISHED_MIME,
     Cell,
     Notebook,
+    NotebookError,
     append_output,
 )
+from dbvisual.notebook.execution import declared_parents, digest, symbols, valid
 
 logger = logging.getLogger("dbvisual.notebook")
 
@@ -382,6 +381,14 @@ class NotebookRuntime:
             return True
         if record.get("state") == "running":
             return cell_id != self.running_cell or digest(cell.source) != record["code"]
+        from dbvisual.app.publications import measures_current
+
+        requirements = list(self._inputs.get(cell_id,{}).values())
+        for output in cell.outputs:
+            payload = output.get("data",{}).get(PUBLISHED_MIME,{})
+            requirements.extend(payload.get("publication",{}).get("inputs",[]))
+        if not measures_current(self.app_state, self.notebook, requirements):
+            return True
         return self._changed_rows(cell_id) or (
             record.get("state") == "ok" and not valid(self.notebook, cell)
         )
@@ -875,6 +882,12 @@ class NotebookRuntime:
                 result = await run.io_bound(calculate)
                 if get_identity() != self.identity or current is not self._current:
                     raise LookupError(tr("workspace.stale"))
+                latest = catalog(self.app_state.store,d)
+                if any(k not in latest or latest[k].revision != v for k,v in result.dependencies):
+                    raise LookupError(tr("workspace.stale"))
+                self._inputs[current.cell_id]["measure/"+measure_id+"/"+str(result.revision)] = {
+                    "measures": dict(result.dependencies)
+                }
                 return {"value": wire.encode(result.value), "reason": result.reason,
                         "keys": [[wire.encode(x) for x in k] for k in result.included],
                         "measure_id": measure_id, "revision": result.revision,

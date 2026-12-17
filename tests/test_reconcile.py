@@ -5,6 +5,27 @@ from dbvisual.app import reconcile as rc
 from dbvisual.core.comparison import compare
 
 
+def test_select_snapshot_block(tmp_path):
+    import json
+
+    from dbvisual.app.components.reconciliation import read_source
+    from dbvisual.core.rowstream import CancelToken
+
+    path = tmp_path / "view.json"
+    blocks = [
+        dict(columns=["n"], rows=[{"n": n}], filters={}, partial=n == 2) for n in (1, 2)
+    ]
+    path.write_text(json.dumps({"blocks": blocks}))
+    old = read_source(None, ["snapshot", str(path)], CancelToken())
+    assert old.rows == [{"n": 1}]
+    config = ["snapshot", {"path": str(path), "block": 2}]
+    source = read_source(None, config, CancelToken())
+    assert source.rows == [{"n": 2}] and source.partial
+    config[1]["block"] = 0
+    with pytest.raises(ValueError):
+        read_source(None, config, CancelToken())
+
+
 def test_sqlite_duckdb(tmp_path):
     a = sa.create_engine("sqlite:///" + str(tmp_path / "a.sqlite"))
     b = sa.create_engine("duckdb:///" + str(tmp_path / "b.duckdb"))

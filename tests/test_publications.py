@@ -5,15 +5,48 @@ import sqlite3
 import pytest
 
 from dbvisual.app.definitions import validated_json
+from dbvisual.app.notebook_store import load_notebook, rename_notebook, save_notebook
 from dbvisual.app.publication_ui import dashboard, linked_report
 from dbvisual.app.publications import reference, resolve, scalar_inputs
-from dbvisual.app.notebook_store import load_notebook, rename_notebook, save_notebook
 from dbvisual.app.report_service import ReportSpec, load_report
 from dbvisual.app.sheet_service import resolve_saved_engine
 from dbvisual.app.state import get_state
 from dbvisual.notebook.document import PUBLISHED_MIME
 from tests.test_demo import installed, user_data  # noqa: F401
-from tests.test_notebook_app import _runtime, _run, _texts, anyio_backend, app_loop  # noqa: F401
+from tests.test_notebook_app import _run, _runtime, _texts, anyio_backend, app_loop  # noqa: F401
+
+
+@pytest.mark.anyio
+async def test_shared_measure_revision_invalidates_all_publications(installed,app_loop):  # noqa: F811
+    from dbvisual.app import measures as ms
+    from dbvisual.app.components.measures import source_id
+    from dbvisual.app.components.reconciliation import read_source
+    from dbvisual.app.publications import table_outputs
+    from dbvisual.core.rowstream import CancelToken
+
+    state=get_state()
+    did=installed.definitions["op_sheet"]
+    d=state.store.get_definition(did)
+    m=ms.Measure(source=source_id(state.store,d),name="Count",expression="rows()",level="group",operands={})
+    m=ms.save(state.store,d["app_id"],m,["wavelength_nm"])
+    runtime=_runtime(
+        {"kind":"sheet","definition_id":did},
+        f'rows=dbv.read("all")\ntotal=dbv.measure("{m.id}","all")\ndbv.publish("Totals",[{{"n":total["value"]}}],source=rows)\n',
+    )
+    await _run(runtime)
+    assert "Error" not in _texts(runtime.notebook.cells[0]), _texts(runtime.notebook.cells[0])
+    runtime.save()
+    label,cid,ref=next(t for t in table_outputs(state) if t[0].endswith(" · Totals"))
+    config=["publication/"+ref.output_id,dict(label=label,cid=cid,ref=ref.model_dump(mode="json"))]
+    table=read_source(state,config,CancelToken())
+    with sqlite3.connect(installed.path) as con:
+        expected=con.execute("SELECT COUNT(*) FROM op_spectrum").fetchone()[0]
+    assert int(table.rows[0]["n"])==expected and not table.writable
+    assert not runtime.is_stale(runtime.notebook.cells[0].id)
+    ms.save(state.store,d["app_id"],m.model_copy(update={"expression":"rows()+1"}),["wavelength_nm"])
+    assert runtime.is_stale(runtime.notebook.cells[0].id)
+    with pytest.raises(ValueError):
+        read_source(state,config,CancelToken())
 
 
 @pytest.mark.anyio
@@ -85,13 +118,13 @@ dbv.publish_scalar("Mean",sum(p["percent"] for p in points)/len(points),unit="%"
 
 
 def test_only_successful_saves_notify_linked_editors(tmp_path):
-    from dbvisual.app.publication_changes import Watch
     from dbvisual.app.notebook_store import delete_notebook
+    from dbvisual.app.publication_changes import Watch
     from dbvisual.notebook.document import Cell, Notebook, NotebookError
 
     book = Notebook(cells=[Cell(source="1")])
     save_notebook("Measure", book, tmp_path)
-    from dbvisual.app.notebook_store import saved_version, save_checked
+    from dbvisual.app.notebook_store import save_checked, saved_version
     old = load_notebook("Measure", tmp_path)
     version = saved_version("Measure", tmp_path)
     watcher = Watch([book.id], base=tmp_path)
@@ -108,7 +141,7 @@ def test_only_successful_saves_notify_linked_editors(tmp_path):
 
 
 def test_only_first_writer_can_save_a_given_disk_version(tmp_path):
-    from dbvisual.app.notebook_store import create_notebook, saved_version, save_checked
+    from dbvisual.app.notebook_store import create_notebook, save_checked, saved_version
     from dbvisual.notebook.document import NotebookError
 
     name = create_notebook("Optics", dir_override=tmp_path)
@@ -126,6 +159,7 @@ def test_only_first_writer_can_save_a_given_disk_version(tmp_path):
 def test_watch_links_and_external_replacement_without_evaluating_code(tmp_path):
     import json
     from types import SimpleNamespace
+
     from dbvisual.app.publication_changes import Watch
     from dbvisual.notebook.document import Cell, Notebook, to_ipynb
 

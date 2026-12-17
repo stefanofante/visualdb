@@ -396,6 +396,18 @@ def dependents(catalog, id):
     return result - {id}
 
 
+def consumers(store, app_id, measure_id, *, conn=None):
+    """Include saved tasks and generated objects alongside the native editors."""
+    for kind in ("task", "workbook", "runtime"):
+        for record in objects.items(store, app_id, kind, conn=conn).values():
+            if (
+                record.get("metric") == measure_id
+                or measure_id in record.get("measures", {}).values()
+                or measure_id in record.get("metrics", {}).values()
+            ):
+                yield record.get("name") or f"{kind} · {record['id'][:10]}"
+
+
 def save(store, app_id, m, fields, *, remove=False):
     with store.engine.begin() as conn:
         conn.exec_driver_sql("BEGIN IMMEDIATE")
@@ -415,7 +427,9 @@ def save(store, app_id, m, fields, *, remove=False):
                 )
                 .limit(1)
             )
-            if conn.scalar(refs) is not None:
+            if conn.scalar(refs) is not None or any(
+                consumers(store, app_id, m.id, conn=conn)
+            ):
                 raise ValueError("dependency")
             book.pop(m.id)
         else:

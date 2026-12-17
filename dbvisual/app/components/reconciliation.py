@@ -24,17 +24,20 @@ def button():
 def read_source(state, config, token):
     key, table = config
     if key == "snapshot":
-        path = Path(table)
+        number = int(table.get("block", 1)) if isinstance(table, dict) else 1
+        path = Path(table["path"] if isinstance(table, dict) else table)
         if path.stat().st_size > 16000000:
             raise ValueError("size")
         with path.open("rb") as stream:
             data = json.loads(stream.read(16000001))
         if data.get("stale"):
             raise ValueError("revision")
-        block = data["blocks"][0]
+        if not 1 <= number <= len(data["blocks"]):
+            raise ValueError("block")
+        block = data["blocks"][number - 1]
         rows = block["rows"]
         return rc.Source(
-            path.name,
+            f"{path.name} · #{number} · {block.get('source', '')} · {objects.digest([str(path.resolve()), data.get('refreshed')])}",
             dict.fromkeys(block["columns"]),
             [],
             rows[:25000],
@@ -42,6 +45,20 @@ def read_source(state, config, token):
             filters=block["filters"],
         )
     kind, key = key.split("/")
+    if kind == "publication":
+        from dbvisual.app.publications import OutputRef, resolve
+
+        ref = OutputRef.model_validate(table["ref"])
+        if ref.output_id != key or ref.kind != "table":
+            raise ValueError("revision")
+        data = resolve(ref, table["cid"], limit=25000, cancel=token, state=state)
+        return rc.Source(
+            f"Notebook · {table['label']} · {key}",
+            ref.fields,
+            [],
+            list(data.rows),
+            data.truncated,
+        )
     if kind == "report":
         from dbvisual.app.notebook_runtime import open_saved_source
 
@@ -54,6 +71,8 @@ def read_source(state, config, token):
             list(data.rows[:25000]),
             data.truncated or len(data.rows) > 25000,
         )
+    if kind != "db":
+        raise ValueError("source")
     c = state.store.get_connection(int(key))
     engine, meta = resolve_saved_engine(c, state.secrets, refresh=True)
     return rc.read(
@@ -75,6 +94,17 @@ async def dialog():
             for d in store.list_definitions()
             if d["kind"] == "report"
         }
+    )
+    from dbvisual.app.publications import table_outputs
+
+    publications = {
+        "publication/" + ref.output_id: dict(
+            label=label, cid=cid, ref=ref.model_dump(mode="json")
+        )
+        for label, cid, ref in await run.io_bound(lambda: list(table_outputs(state)))
+    }
+    sources.update(
+        {key: "Notebook · " + obj["label"] for key, obj in publications.items()}
     )
     sources["snapshot"] = t("rc.snapshot")
     saved = {
@@ -118,13 +148,26 @@ async def dialog():
                 async def recall(e):
                     record = saved[e.value]
                     app.value = record["app"]
-                    for (src, table, path), (s, name) in zip(
+                    for (src, table, path, number), (s, name) in zip(
                         inputs, record["sources"], strict=True
                     ):
                         if s not in sources:
                             problem()
                             return
                         src.value = s
+                        if s == "snapshot":
+                            path.value = (
+                                name.get("path") if isinstance(name, dict) else name
+                            )
+                            number.value = (
+                                name.get("block", 1) if isinstance(name, dict) else 1
+                            )
+                        if (
+                            s.startswith("publication/")
+                            and publications[s]["ref"] != name["ref"]
+                        ):
+                            problem()
+                            return
                         if s.startswith("db/"):
                             await tables(s, table, name)
                     await load(record)
@@ -155,9 +198,10 @@ async def dialog():
 
         async def changed(e, index):
             clear()
-            src, table, path = inputs[index]
+            src, table, path, number = inputs[index]
             table.set_visibility(src.value.startswith("db/"))
             path.set_visibility(src.value == "snapshot")
+            number.set_visibility(src.value == "snapshot")
             table.set_options([], value=None)
             await tables(e.value, table)
 
@@ -188,7 +232,20 @@ async def dialog():
                         .classes("w-full")
                     )
                     path.set_visibility(False)
-                    inputs.append((src, table, path))
+                    number = (
+                        ui.number(
+                            label="#",
+                            value=1,
+                            min=1,
+                            step=1,
+                            precision=0,
+                            on_change=clear,
+                        )
+                        .props("dense outlined")
+                        .classes("w-24")
+                    )
+                    number.set_visibility(False)
+                    inputs.append((src, table, path, number))
             ui.button(t("rc.map"), on_click=lambda: load()).props(
                 "no-caps data-testid=compare-map"
             )
@@ -199,8 +256,13 @@ async def dialog():
 
         def configs():
             return [
-                [src.value, path.value if src.value == "snapshot" else table.value]
-                for src, table, path in inputs
+                [
+                    src.value,
+                    {"path": path.value, "block": number.value}
+                    if src.value == "snapshot"
+                    else publications.get(src.value, table.value),
+                ]
+                for src, table, path, number in inputs
             ]
 
         async def load(saved=None):
@@ -461,7 +523,7 @@ async def dialog():
                 problem()
 
     dlg.open()
-    for src, table, path in inputs:
+    for src, table, path, number in inputs:
         table.set_visibility(src.value.startswith("db/"))
         path.set_visibility(src.value == "snapshot")
         await tables(src.value, table)
