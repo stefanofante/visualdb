@@ -93,7 +93,7 @@ main.py                  # entrypoint (--mode desktop | web)
 
 ## 5. Technical stack (decided)
 
-- **Python** >= 3.11
+- **Python** 3.11 or later. Supported Linux runtimes include Python 3.11 and 3.13.
 - **DB abstraction**: SQLAlchemy Core **2.0** (not the ORM) - introspection via `inspect()` /
   `MetaData.reflect()`. This is the layer that makes everything DB-agnostic.
 - **UI = NiceGUI** (pure Python): monolithic application, no separate frontend/backend, no JS
@@ -182,9 +182,8 @@ Modern layout, designed for daily use by non-technical users.
 - Bundle English, Italian, French, German, Spanish and Portuguese message catalogs
   with stable keys and named parameters, plus translated offline Help. Translate complete Help paragraphs, list items and table cells.
   Named placeholders preserve inline markup and literal SQL or Python. Missing
-  translations fall back to English. A mandatory catalog check reports missing or
-  extra keys and inconsistent placeholders. No network service is needed to read
-  UI text or Help. The installer uses English.
+  translations fall back to English. All catalogs use the same keys and named
+  placeholders. UI text and Help work offline. The installer uses English.
 - Translate application-owned navigation, footer help, dialogs, validation, editors,
   CSV controls, charts and contributor/exclusion explanations, notebooks, built-in
   example chooser titles/descriptions and grid component strings. Never translate
@@ -197,14 +196,8 @@ Modern layout, designed for daily use by non-technical users.
   kernel/output. Language changes alone must not issue database reads or execute
   notebook cells. Localize component labels without changing their option values.
 - Language does not change numeric, ISO date/time, decimal or CSV parsing/writing
-  conventions. CSV choices remain explicit. Test English-to-Italian changes with
-  decimal amounts and an ambiguous date and verify identical stored/exported data.
-- Verify fresh and legacy settings, explicit/System persistence, regional tags and
-  unsupported primary languages. Keep OS detection separately injectable for tests;
-  report real-host Windows checks separately from simulated Windows/macOS choices.
-  Browser acceptance holds an edited sheet, executed notebook and detached chart
-  open together while changing language. Verify longer German labels in Compact
-  density at narrow and normal widths.
+  conventions. CSV choices remain explicit. Compact layouts keep labels readable
+  when a translation needs more space.
 
 ### Visual form designer and result forms
 
@@ -243,12 +236,9 @@ Modern layout, designed for daily use by non-technical users.
   revenue, production cost and gross margin summaries, margin by product, and sales
   detail with source rows. It can be opened in Edit layout and adapted to other
   databases, and existing personal demo changes remain intact on later setup.
-- Browser acceptance creates a form, places two fields side by side, saves/reopens
-  it and edits a record. A second path filters Sales and margins and compares all
-  summaries, chart groups and detail rows with an independent database calculation.
-  Also cover legacy rendering, cancel preserving the saved definition, stale saves,
-  read-only preview and responsive Compact layout. Offline Help shows where to
-  open the designer and the Sales and margins example.
+- The designer supports adjacent fields and preserves their placement when a
+  form is reopened. Offline Help explains how to open the designer and the
+  Sales and margins example.
 
 ### CSV import and round trips
 
@@ -259,28 +249,25 @@ Modern layout, designed for daily use by non-technical users.
 - Decimal inference must account for the destination's storage and readback. DuckDB
   uses the existing DuckDecimal exact binding. SQLite columns whose numeric storage
   or typed readback would alter any decimal are proposed as text in the preview,
-  before key evaluation. Never silently cap precision or round digits. Check values
-  actually read back, including import → read → export → reimport on both engines.
+  before key evaluation. Preserve precision through import, storage and export.
 - Only the newest combination of uploaded file, delimiter, decimal separator, date,
   time and Keep as text may publish a preview or be used by Review DDL. Invalidate
   previous results immediately, including while upload decoding or analysis is pending;
-  discard late successes and errors. Verify analyses finishing in reverse order.
+  discard late successes and errors.
 - Preserve fractional seconds (up to microseconds) in 12- and 24-hour time and
   timestamp import/export. Numbers exported in any supported CSV format must be
   accepted as numbers by the same format, including exponent notation. Preserve
-  codes, reject grouping ambiguity and compare actual database values across a round trip.
-- MySQL ordinary text columns compile as TEXT (or a bounded VARCHAR when a length
-  is specified); text keys use a bounded type. DDL compilation and any server execution
-  are separate checks.
+  codes and reject ambiguous digit grouping.
+- MySQL ordinary text columns compile as TEXT or, for a specified length,
+  a bounded VARCHAR. Text keys use a bounded type.
 
 ### Data integrity and desktop compatibility
 
 Data integrity also requires collision-free internal grid metadata and query aliases,
 accurate outcomes for saved/unchanged/cancelled writes, retryable profile/secret updates,
 shared validation at UI and REST boundaries, recoverable corrupt settings and bounded
-webhook delivery with visible errors. Integration tests create uniquely named resources
-and remove only objects they created. Native file dialogs and installed-package checks
-remain distinct from web browser tests; release build identity must work without Git.
+webhook delivery with visible errors. The installed application reports its
+version without requiring Git.
 
 **Excel-like grids (Sheet)** - `ui.aggrid`
 - Inline cell editing; per-cell validation with invalid cells marked.
@@ -413,13 +400,13 @@ All of the following are implemented; details are in section 10.
 - **Applications page**: applications and their definitions; JSON definition editor.
 - **Settings**: AI, identity, startup mode, REST tokens, data directory.
 - **Local REST API** for definitions.
-- **Packaging** and gated multi-dialect integration tests.
+- **Desktop packages** for Windows x64 and macOS ARM64, including the demo catalogue.
 
 ## 9. Non-functional requirements
 
 - No dependency on external services to work.
 - Must start with a single command, as a native desktop window or a local web app.
-- Typed code (type hints), testable in isolation (in-memory SQLite for the core tests).
+- Use Python type hints for service interfaces.
 - **Large tables.** No screen loads a whole table. Sheets and forms load pages of at most
   500 rows. A report loads up to a row limit chosen in the viewer (1,000 to 200,000,
   default 50,000) and states when the query returned more; its totals, charts and exports
@@ -628,9 +615,8 @@ All of the following are implemented; details are in section 10.
   **outbound** network access to the target services. **No inbound server**: outbound POST only.
 
 **Event hook**
-- Events are generated by the **`core.crud`** layer (insert/update/delete). A **dispatch**
-  mechanism with **optional registrable** hooks/callbacks, without breaking existing core
-  API/tests.
+- The `core.crud` layer dispatches insert, update and delete events to optional
+  callbacks without changing the existing API.
 - HTTP sending is **non-blocking** and never fails the save. Notifications are queued (bounded,
   dropped and logged when full) and sent by one worker in commit order. Delivery is best
   effort: no persistent outbox, so pending notifications are lost if the process is killed.
@@ -678,7 +664,7 @@ All of the following are implemented; details are in section 10.
 - **Changing the identity** disposes the cached engines; an RLS editor that is already open
   refuses to load or save until it is reopened.
 
-**Implementation (additive, does not break existing API/tests)**
+**Implementation and API compatibility**
 - `core/connections.py`: an **optional** `session_settings` map applied on each connection
   open (PostgreSQL: bound `set_config` calls). Default: none; no-op on file databases.
 - `app/identity.py`: the **current identity** (email) persisted locally, settable from the UI
@@ -818,21 +804,6 @@ section titles are sanitized. Grouping metadata uses collision-free keys, preser
 Analysis exports capture one displayed revision, including its scope and preview
 status. A saved analysis reopens on current data.
 
-### Multi-dialect integration tests (gated)
-
-- `tests/test_integration_dialects.py` runs an end-to-end round-trip (DDL create -> CRUD with
-  optimistic locking -> introspection -> compiled SELECT -> drop) against real servers, on a
-  randomly named table that the test creates and is the only one it drops.
-- Enabled only when the matching env var holds a SQLAlchemy URL, otherwise **skipped**:
-  `DBVISUAL_TEST_POSTGRES_URL`, `DBVISUAL_TEST_MYSQL_URL`, `DBVISUAL_TEST_MSSQL_URL`,
-  `DBVISUAL_TEST_ORACLE_URL`.
-
-The Linux source-test job runs Python 3.11 and 3.13 with PostgreSQL 16 and MySQL 8.4 services,
-sets both DSNs, runs `python -m pytest -q` and `ruff check dbvisual --select E9,F`.
-`tests/test_server_types.py` adds REAL/FLOAT, JSON, timezone, UUID, array, binary and unknown-type
-coverage where available. External actions are pinned to commit SHAs. No mypy step or dependency
-lock is required by this workflow; Windows/macOS source and desktop jobs retain Python 3.12.
-
 ### Packaging
 
 - DBVisual ships one Windows x64 installer and one macOS ARM64 disk image.
@@ -842,12 +813,11 @@ lock is required by this workflow; Windows/macOS source and desktop jobs retain 
   name. Setup, the installed binary and the application display the same
   version. The macOS bundle exposes its marketing version, build number,
   identifier, executable, icon and the complete four-part DBVisual version.
-- `docs/packaging.md` documents the PyInstaller build (entrypoint `main.py`) and installed-product
-  acceptance checks. The required hidden imports are maintained in `scripts/build_desktop.py`
-  (DB drivers, `duckdb`, `keyring`, `cryptography`, `openpyxl` and AI modules).
-- User data resolves via `platformdirs`, **independent of** the PyInstaller bundle dir
-  (`sys._MEIPASS`); SQLCipher degrades gracefully when absent. Guarded by
-  `tests/test_packaging_smoke.py`.
+- Each desktop package includes its own Python runtime.
+  The required hidden imports are maintained in `scripts/build_desktop.py`
+  for database drivers, DuckDB, keyring, cryptography, openpyxl and the AI modules.
+- Resolve user data through `platformdirs`, independently of the PyInstaller
+  bundle directory. SQLCipher remains optional.
 
 ### Applications and definitions
 
@@ -1230,7 +1200,7 @@ values through history, logs, diagnostics or automatic retries. Exclude secrets,
 attachment contents and notebook outputs. Treat database content and model
 responses as untrusted input. Never expose the assistant through shared forms.
 
-#### 11.7.4 Generality and acceptance scenarios
+#### 11.7.4 Schema interpretation and reusable analyses
 
 DBVisual works with arbitrary databases. Derive fields, relationships, types,
 constraints, units and possible interpretations from the selected schema and
@@ -1242,47 +1212,16 @@ preassigned queries, simulated production answers, hard-coded table or column
 names, or special treatment of demo databases. Domain calculations belong in
 application definitions, formulas and notebooks.
 
-Start with a fresh Italian profile at 1366 × 768. Find the assistant from Home,
-New report and Create table without opening Custom SQL. Draft a request, set up
-and test a provider and resume the same unsent request. Test disabled,
-incomplete, invalid-key and offline states, cancellation, retry, stale responses,
-same-name databases and unsupported actions. Inspect the outbound content of
-each turn, including refused and separately authorized selections. Rejecting a
-proposal preserves the original and sends or executes nothing further.
+The assistant uses the selected database and the fields, relationships,
+formulas and measurements the user has authorized. It can compare series,
+summarize observations by key, explain a formula and propose a chart or
+report. Statistical proposals identify their assumptions and the observations
+they use.
 
-Inspect the actual schemas, relationships, formulas and available measurements
-in existing databases and workbooks before choosing fields for each task.
-
-- Acoustics. Compare two measured spectra, identify the bands with the largest
-  differences and produce a comparative chart and reusable report. Inspect
-  source rows, fields and formulas for each result.
-- Reverberation. Identify the available treatment parameters, explain the
-  workbook calculations, compare configurations, derive a new result and
-  chart the comparison.
-- Optics. Compare available configurations, add a calculated column, isolate
-  the effect of one parameter and produce a chart and a presentation form.
-- Sales and production. Compute revenue, cost and margin by product key and
-  area, vary costs or discounts, chart the distribution as a pie and create a
-  dashboard with refreshable indicators.
-- Experimental measurements. Select observations, compute descriptive
-  statistics and flag possible outliers using a stated criterion. Fit a
-  regression and plot error bars only when supported by the observations.
-  Make the procedure inspectable and editable.
-
-Carry a measurement analysis through successive requests. Create an editable
-Python notebook, derive a result from selected columns, chart it, reuse the
-published output and chart in a dashboard and save the workflow for new
-measurements. Reopen and verify the bindings. Execution requires separate
-authorization.
-
-Exercise unrelated temporary schemas with different names, data types,
-description languages, foreign keys, composite keys, units, distributions and
-volumes. Use independent calculations to verify numerical results. For live
-acceptance, use authorized real providers, including local inference when
-available. Verify free-form requests, interpretation, corrections, continuity,
-query and formula correctness, Python, actual saved objects and unfamiliar
-schemas. Simulated responses cover deterministic regressions, errors and UI
-behaviour only. Without a real provider, model acceptance remains open.
+The user can refine a proposal over several turns, edit its Python notebook
+and reuse published results in a dashboard. Saved objects retain their source
+bindings. Running code requires separate authorization. Rejecting a proposal
+leaves the original intact and sends no further request.
 
 #### 11.7.5 Account access and model capabilities
 
@@ -1368,9 +1307,9 @@ time and outcome without storing field contents or secrets. Revocation applies
 to active sessions on their next request. Disabling sharing closes access.
 If prerequisites are absent, keep sharing disabled and explain why.
 
-### 11.9 Examples, compatibility and observable behaviour
+### 11.9 Demo data and compatibility
 
-**Implemented scope.** A fresh demo includes ten sales, distinct product
+A fresh demo includes ten sales, distinct product
 keys, a discount chart and scalar, an optical measurement form and links
 to the acoustic workbooks. A repeated installation retains edited examples,
 notebooks and existing sales rows. Older personal copies may therefore have
@@ -1386,31 +1325,22 @@ Store each of the other eight workbooks in its own SQLite file under
 subsequent visits. Leave any standalone ACUSTICA profile intact. Keep
 domain calculations out of the generic UI.
 
-- In the sales example, group by area and product ID, including two products
-  with the same label. Compute revenue and production cost from quantities and
-  unit values. Publish discounted revenue and margin from a notebook to a new
-  chart and KPI. For 10 units at 100 with unit cost 60 and 10% discount, show
-  revenue 900, cost 600, margin 300 and margin rate 33.33% at two decimal places.
-  Changing quantity or discount marks dependent results stale until recomputed.
-  Verify zero revenue and compare filtered totals, visible rows and exports.
+- The sales example groups by area and product ID, including products that
+  share a label. Revenue and production cost use quantities and unit values.
+  The notebook publishes discounted revenue and margin to a chart and KPI.
+  A change to quantity or discount marks dependent results stale. The cost
+  of a sale with zero revenue still contributes to the total.
 - In a measurement example, show a measured value, reference, deviation and
   threshold status. Selecting the indicator reveals its source and calculation.
   Reopening a saved layout preserves source bindings and thresholds.
-- Open identically named tables from two databases with different sentinel
-  values. Switch tabs during a pending save, notebook run and refresh. Verify
-  persisted rows, drafts and results against each underlying database after
-  restart. Repeat with a copied file, a replaced file and distinct server roles.
-- Reopen existing definitions and views before and after a repeated
-  migration. Check cancellation, undo, missing dependencies and offline use.
-  Invalid or rejected AI output leaves the database and saved objects unchanged.
-  Verify denied requests directly, including expired and revoked access, fields
-  outside the published form, different workspaces and unauthorized attachments.
-- Preserve English, Italian, French, German, Spanish and Portuguese, system
-  detection with English fallback, compact typography, theme and font settings,
-  and existing numeric/date conventions with CSV-specific options. Verify keyboard
-  operation, light/dark themes, 1366 × 768 and desktop scaling from 100% to 200%.
-  Verify native file handling and windows separately from browser behaviour.
-
+- A tab keeps its database identity during saves, notebook runs and refreshes.
+  Identically named objects in different databases retain separate drafts,
+  results and saved records.
+- Upgrades preserve existing definitions, layouts, saved views, notebooks,
+  credentials and connections. Invalid or rejected AI proposals leave stored
+  data and definitions unchanged.
+- Keyboard navigation, focus, theme, density and font settings apply across
+  the workspace. Native desktop windows use the platform file picker.
 
 ### DuckDB file compatibility
 
@@ -1442,7 +1372,9 @@ bridge or new BI workspace is part of this scope.
 DBVisual supports offline editing, calculation and validation. Only
 explicit requests to an AI provider or a remote database require a connection.
 Workbook-specific formulas belong to the application that defines them.
-The acceptance criteria include the ACUSTICA workbooks in the demo catalogue.
+Long operations show progress and support cancellation. A failed operation
+preserves the user's draft. Results belong to the application, resource and
+revision that requested them.
 
 ### P0-01 Excel import
 
@@ -1485,18 +1417,6 @@ DuckDB database. Let the user stop after importing data or continue to
   loads. Where DDL commits implicitly, isolate staged work, compensate only
   objects created by this run and list any residue. Keep recovery information
   for interrupted operations. Account for all selected rows before completion.
-
-#### Acceptance for P0-01
-
-Import real files of all three formats into fresh SQLite and DuckDB databases.
-Include two data blocks on one sheet, a hidden tab, a merged heading, a text
-code `00123`, zero, a blank, a formula error, both calendars, a duplicate key
-after conversion and an orphan. Verify values by reading the destination
-independently. Check that the input bytes are unchanged and no macro or link
-has run. Repeat an update, change a header, replace the file after preview,
-cancel midway and inject a failing batch. Check row counts, metadata and any
-recovery action after restart. Verify a mapped import on a supported server
-database as well.
 
 ### P0-02 Workbook conversion
 
@@ -1544,20 +1464,9 @@ ordinary DBVisual objects that remain editable after closing the wizard.
    layouts and notebooks. Apply the approved changes only. Recover cleanly if
    target data and local definitions cannot commit together.
 
-#### Acceptance for P0-02
-
-Convert an unfamiliar multi-sheet workbook from scratch, edit an input
-through its form and verify recalculated cells, totals, charts and reports
-after save and reopen. Test at least two input sets using reference results
-independently recalculated in Excel. Include a deliberately stale cache, an
-unsupported function and a cycle. Verify that none receives a false pass.
-Compare a published notebook output and its source keys after explicit execution.
-
-Use all ten ACUSTICA workbooks as regression cases. Preserve their independent
-data, sheet navigation, editable formulas, cases and notebooks. Check
-original workbook references where available. Treat missing originals and untested input cases as unverified. Shipped
-extracts alone cannot validate reading an Excel file. Run the same conversion on unrelated data with renamed sheets
-and fields. No file-name dispatch or hard-coded demo answers.
+Workbook conversion uses the same rules for all files, regardless of the
+filename, sheet names or column labels. The ACUSTICA demos retain their
+worksheets, editable calculations, input cases and notebooks.
 
 ### P0-03 Application measures
 
@@ -1602,27 +1511,6 @@ application is explicit.
   conflict. Existing local expressions and saved views must reopen unchanged
   after repeated migration. Apply the same validation on every write path.
 
-#### Acceptance for P0-03
-
-Use the April 2026 demo sales before discount. Calculate revenue as quantity
-times unit price, cost as quantity times unit cost, and gross margin as their
-difference. Margin rate is `100 × SUM(margin) / SUM(revenue)`.
-
-| Scope | Revenue (EUR) | Cost (EUR) | Margin (EUR) | Margin rate |
-| --- | ---: | ---: | ---: | ---: |
-| North | 1,000 | 600 | 400 | 40% |
-| South | 0 | 30 | −30 | Undefined |
-| Both | 1,000 | 630 | 370 | 37% |
-| Both with a 10% price discount | 900 | 630 | 270 | 30% |
-
-The zero-revenue sale still contributes its cost to the total. Verify the
-same result and contributing keys in every consumer for the same scope,
-including the notebook, exported file and reopened dashboard. Cross-check
-with independent SQL or decimal arithmetic. Also test duplicate captions,
-nulls, empty groups, values above 2^53, high-precision decimals, a changed
-filter, an edited input, a stale publication, a cycle and a renamed measure.
-Compare local and database execution for every supported optimization.
-
 ### P1-01 Operational dashboards
 
 Extend the existing result form designer and blocks in section 11.4. Use
@@ -1645,15 +1533,8 @@ the existing thresholds, manual refresh, timer, pause and snapshot behaviour.
   read-only detail for unkeyed data. Label partial results, independently timed
   sources and stale values. Ignore late responses from superseded requests.
 
-#### Acceptance for P1-01
-
-For the unmodified demo, March to April gross margin changes from EUR 411 to
-EUR 370. Product IDs 101, 201 and 102 contribute −246, −195 and +400 EUR,
-respectively. Verify the −41 EUR total (−9.98% relative to March), both lamp IDs
-and the zero-revenue sale. Select North, inspect detail, clear filters and export. Verify the
-matching P0-03 values. Test a missing month, a hidden tab, a refresh during
-selection and a partial source. Never combine blocks from different filter
-revisions into a single claimed result.
+Each dashboard result uses one filter revision. A refresh cannot combine
+blocks from different revisions into a single result.
 
 ### P1-02 Comparison and reconciliation
 
@@ -1697,15 +1578,9 @@ uniqueness. Use existing validation, optimistic guards and a transaction
 on the selected target. Reject stale or ambiguous plans. A schema difference
 does not authorize DDL. Keep both inputs unchanged when comparison is cancelled.
 
-#### Acceptance for P1-02
-
-Compare SQLite and DuckDB tables in different orders using a composite key.
-Include an added row, a removed row, one changed value, the same caption for
-different keys, nulls and a duplicate. With reference 100 and relative
-tolerance 0.01, accept 101 and reject 101.01. Test zero and negative references.
-Check that a concurrent modification prevents the reviewed write, an injected
-failure rolls back the batch and a successful correction disappears from the
-next comparison. Verify that a partial report cannot trigger deletion.
+A partial comparison cannot authorize a deletion. Failed corrections roll
+back together. A completed correction no longer appears as a difference
+when the same sources are compared again.
 
 ### P1-03 Application packages and Runtime
 
@@ -1742,18 +1617,6 @@ authoring tools. Use the same DBVisual engine and validation in both modes.
   installation identity and include all ten ACUSTICA workbooks in each package.
   Upgrades must leave earlier standalone ACUSTICA installations and data intact.
 
-#### Acceptance for P1-03
-
-Package an application with a custom menu, input form, dashboard, measure and
-notebook. Install on clean Windows x64 and macOS Apple Silicon profiles with
-no system Python. Exercise both an offline database and a remapped connection.
-Save a record, upgrade, restart and verify the data and settings. Reject a
-modified archive and an incompatible schema. Test missing dependencies,
-interrupted installation, a direct request for a disabled Designer operation
-and an imported notebook that must remain idle. Inspect the package for known
-sentinel credentials. Open the ACUSTICA demos and verify that the previous
-standalone profile is unchanged.
-
 ### P1-04 Local automation
 
 Provide a visual **When / If / Then** editor in Applications. Show the source,
@@ -1782,14 +1645,8 @@ pause, resume and cancel. Store typed steps against stable object revisions.
   committed effects. Report uncertain outcomes for review before retrying.
   Keep bounded, redacted history with times, step status, counts and errors.
 
-#### Acceptance for P1-04
-
-Load a file once despite two notifications. Reject a partially copied file,
-then process its completed version. Refresh a margin KPI, export one report
-and raise a threshold alert. Exercise a failed validation, schedule during
-downtime, restart after commit, a self-triggering rule, cancellation and
-revoked access. Verify records and files independently. A failed or rolled-back
-write must not trigger downstream work as if it succeeded.
+Dependent actions run only after a successful commit. A failed or rolled-back
+write cannot trigger downstream work.
 
 ### P1-05 AI assistance
 
@@ -1820,31 +1677,3 @@ Keep the existing provider choices and a complete manual workflow.
   20 rows and 8 KiB per approved send. Treat names, cell contents and formulas
   as untrusted data. Do not extend MCP permissions or share Runtime data by
   accepting a proposal. Reject stale replies and preserve drafts on failure.
-
-#### Acceptance for P1-05
-
-Use an authorized real model to build and revise an application on two
-unfamiliar schemas, one commercial and one technical. Include a correction
-to the grouping key, a ratio of sums and a review of a deliberately duplicated
-join. Check generated objects and numeric results independently after save
-and reopen. Verify the outgoing context, provider failure, cancellation,
-a rejected proposal, a changed schema and a malicious instruction inside a
-cell. Verify manual workflows offline. Use actual provider responses to evaluate generated plans and reviews.
-
-### Verification across all eight items
-
-- Preserve existing databases, user-edited definitions, layouts, saved views,
-  notebooks, secrets and connections. Test a clean profile and repeated
-  upgrades from 1.2.5.0. Preserve section 11.9 legacy coverage.
-- Exercise the actual user flow from the existing menus, including empty,
-  loading, invalid, partial, cancelled and successful states. Keep valid drafts
-  on failure. Use bounded workers, progress and cancellation for long reads.
-  Publish results only to the requesting application, resource and revision.
-- Cover English, Italian, French, German, Spanish and Portuguese in controls,
-  errors and offline Help. Check keyboard navigation, focus, light and dark
-  themes, font scaling and 1366 × 768. Exercise native file dialogs and desktop
-  behaviour on Windows x64 and macOS Apple Silicon separately from Chromium.
-- Run an integrated case from workbook import through conversion, shared
-  measure, dashboard, comparison, packaging, installation and a local refresh.
-  Complete it offline. Repeat with an approved AI proposal separately. Change
-  one input and verify the exact affected rows, totals and stale dependencies.

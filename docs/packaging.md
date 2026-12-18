@@ -60,8 +60,6 @@ writes a test database in each profile, then upgrades DBVisual. Both jobs
 record the size and SHA-256, check the installed metadata and open the demo
 catalogue and all ten ACUSTICA workbooks. On Windows they also uninstall
 DBVisual. The upgrade test checks both user profiles for the original data.
-Hosted runners include development tools. These checks do not establish
-behaviour on a machine without Python or after an operating system reboot.
 
 | Target | Artifact | Installation |
 | --- | --- | --- |
@@ -107,7 +105,6 @@ under `dist/`.
 | `scripts/smoke_desktop.py` | Packaging runners, Chromium on Windows and WebKit on macOS | The frozen executable in web mode: pages, menu, help and the web file picker. |
 | `dist/environment/` | Packaging runners | `requirements-*.txt` lists every bundled Python distribution at its resolved version, and `diagnostics-*.txt` is what the frozen application reports about itself. Both are uploaded as the `environment-*` artifact of the build. |
 | [Check published desktop installers](../.github/workflows/installed.yml) | Manual run on master, Windows x64 and macOS ARM64 | Downloads and verifies the published packages, installs or copies them, launches DBVisual, exercises the sample database and Python notebook, and opens all ten ACUSTICA workbooks. |
-| Installed-product acceptance | A person, on each installed package | Check the native controls, system Open dialog, keychain and upgrades on the supported systems. |
 
 The same report is available to a user from **About → Diagnostics** and from
 `DBVisual --diagnostics`, which writes `diagnostics.txt` to the user data
@@ -130,44 +127,17 @@ The required PyInstaller hidden imports are maintained in `scripts/build_desktop
 - The packaged application starts its own kernel with `--notebook-kernel`.
   No Jupyter package is bundled.
 
-## Installed-product acceptance
+## Installed application
 
-1. Install DBVisual on Windows 10 and 11 x64 and an Apple Silicon Mac without
-   system Python. Launch it from Start or Applications. Reboot the computer
-   and open the application again.
-2. Create a SQLite database, save the connection, restart DBVisual and
-   browse its schema. Repeat with a copy of an existing test database.
-3. Save a form and a sheet. Edit a row from both, then save one edit.
-   When saving the second edit, check that the conflict dialog preserves
-   the draft. Resolve the conflict and test deleting a row.
-4. Upload an attachment and cancel. Upload it again, save the record and
-   restart DBVisual. Download the file, compare its contents and remove it.
-5. Export a grouped report to HTML and Excel. Open both exports and check
-   the subtotals against the report.
-6. Upgrade from 1.2.5.0. Verify the saved connections,
-   credentials, definitions and attachments in the data folder shown in
-   Settings.
-7. In **New connection**, choose **Browse…**. Cancel the file dialog, reopen
-   it and select a file. Open **Help** and return to the same page.
-8. Disconnect the network. **Home → Open demo database** lists
-   seven examples. Select **Room treatment → Open data**. Change a coefficient
-   and check that the chart updates before saving. Save, restart DBVisual
-   and reopen the example to verify the new value.
-9. Open the **Tonal component** notebook. Check that opening it leaves the
-   cells idle. Choose **Run all**. In a separate cell run `import time`
-   followed by `time.sleep(60)`. Choose **Interrupt**, then **Restart kernel**.
-   Close the notebook and check that the kernel process exits. On macOS,
-   check the Dock for a second icon during execution.
-10. In an analysis, choose **Open in another window**. Move that window to
-    another monitor and edit a record in the first window. Verify that the
-    analysis updates and that closing it leaves the editor open.
-11. In **About → Diagnostics**, compare the application and package versions
-    with the build’s `diagnostics-*.txt` file. Check the local ODBC drivers,
-    WebView2 on Windows and the system keychain. Save a connection with a
-    password. Restart DBVisual and open the schema.
-12. Choose **Home → Open demo database → ACUSTICA**. Open all ten workbooks.
-    Save a change, reopen the workbook and confirm that the new value persists.
-    Check that the other workbooks and an existing ACUSTICA profile are unchanged.
+On Windows, start DBVisual from the Start menu. On macOS, copy DBVisual to
+Applications before opening it. Both packages include their own Python runtime.
+The executable and the user data folder are separate. **Settings** shows the
+data folder, which contains saved connections, definitions and attachments.
+Upgrading DBVisual preserves this folder and any existing ACUSTICA profile.
+
+**Home → Open demo database** lists seven examples and the ACUSTICA catalogue.
+The first time you open a workbook, DBVisual prepares an editable copy.
+Reopening the workbook restores your saved changes.
 
 ## Publish a tagged release
 

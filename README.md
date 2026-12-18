@@ -692,8 +692,8 @@ CSV export/reimport with the same format options.
 ## Full specification
 
 See the [functional specification](docs/spec.md) for forms, sheets, reports,
-analysis and notebooks. The [desktop package checks](docs/packaging.md#installed-product-acceptance)
-cover installation, upgrades and startup.
+analysis and notebooks. The [desktop package guide](docs/packaging.md#installed-application)
+covers installation, upgrades and startup.
 
 ---
 
