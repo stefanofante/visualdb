@@ -1,6 +1,41 @@
 # Desktop packages
 
-## Published packages for 1.2.5.0
+## DBVisual 1.2.6.0
+
+[DBVisual 1.2.6.0 · 18 December 2026](https://github.com/stefanofante/visualdb/releases/tag/v1.2.6.0)
+
+| Download | Bytes |
+| --- | ---: |
+| [Windows x64 (.exe)](https://github.com/stefanofante/visualdb/releases/download/v1.2.6.0/DBVisual-1.2.6.0-Windows-x64-Setup.exe) | 357500761 |
+| [macOS ARM64 (.dmg)](https://github.com/stefanofante/visualdb/releases/download/v1.2.6.0/DBVisual-1.2.6.0-macOS-arm64.dmg) | 81619524 |
+
+Each package includes Python, NiceGUI, SQLite, DuckDB, the drivers in
+`all-drivers` and all ten ACUSTICA workbooks. Open the catalogue from
+**Home → Open demo database → ACUSTICA**. SQL Server requires a system ODBC
+driver. SQLCipher requires a separate driver. On Linux,
+[run DBVisual from source](../README.md#install-from-source-venv) in web mode.
+
+### SHA-256 for v1.2.6.0
+
+```text
+80e09cad4ba3cf5892d212a4ad10c0f7e4f5aba5445b7aa465b43320e656b475  DBVisual-1.2.6.0-Windows-x64-Setup.exe
+37849c041af27b8ee00243d4c65810ceff7776d0d9b952e3cface30ec7390580  DBVisual-1.2.6.0-macOS-arm64.dmg
+```
+
+## Download and verify
+
+To download both packages from a checkout, run
+`python scripts/download_installers.py --tag v1.2.6.0` with Python 3.11 or later.
+Choose `--platform windows` or `--platform macos` for one package.
+With no options the script uses the version in `pyproject.toml` and writes
+the packages to `installers/<tag>/`. The script checks size and SHA-256
+before replacing an existing file. To inspect a build name offline, use
+`python scripts/download_installers.py --print-name windows`.
+
+For a manual check, run `Get-FileHash -Algorithm SHA256 <file>` in PowerShell
+or `shasum -a 256 <file>` on macOS. Match the digest to the file above.
+
+## Previous release
 
 [DBVisual v1.2.5.0 · 15 December 2026](https://github.com/stefanofante/visualdb/releases/tag/v1.2.5.0)
 
@@ -11,25 +46,11 @@
 | ACUSTICA | [Windows x64 (.exe)](https://github.com/stefanofante/visualdb/releases/download/v1.2.5.0/DBVisual-ACUSTICA-1.2.5.0-Windows-x64-Setup.exe) | 357679711 |
 | ACUSTICA | [macOS ARM64 (.dmg)](https://github.com/stefanofante/visualdb/releases/download/v1.2.5.0/DBVisual-ACUSTICA-1.2.5.0-macOS-arm64.dmg) | 85148201 |
 
-In 1.2.5.0, Standard and ACUSTICA have separate installers. From 1.2.6.0
-onward, DBVisual includes the ACUSTICA catalogue under **Home → Open demo
-database**. The Windows and macOS packages include Python, NiceGUI, SQLite,
-DuckDB and the drivers in `all-drivers`. SQL Server requires a system ODBC
-driver. SQLCipher requires a separate driver.
-For Linux, [run DBVisual from source](../README.md#install-from-source-venv) in web mode.
-
-## Download and verify
-
-For the published packages above, run
-`python scripts/download_installers.py --tag v1.2.5.0` with Python 3.11 or later.
-With no options the script uses the version in `pyproject.toml` and writes
-the packages to `installers/<tag>/`. Choose `--platform windows` or
-`--platform macos` for one platform. Versions 1.2.4.x and 1.2.5.x also support
-`--edition standard` and `--edition acustica` for the separate installers.
-The script stops if a requested package is absent. It verifies size and SHA-256
-before replacing an existing file. To inspect a build name offline, use
-`python scripts/download_installers.py --print-name windows`. Build names use
-four version components and an optional `-rc.N` suffix.
+Version 1.2.5.0 used separate installers for Standard and ACUSTICA.
+Run `python scripts/download_installers.py --tag v1.2.5.0` to fetch all four,
+or add `--edition standard` or `--edition acustica` to choose one edition.
+On the 1.2.5.0 Mac images, Finder can show `0.0.0` from the bundle metadata.
+Use **About** in DBVisual to identify that version.
 
 ### SHA-256 for v1.2.5.0
 
@@ -39,11 +60,6 @@ four version components and an optional `-rc.N` suffix.
 bf3a7ad81210e222c34596fd69a7ebe1685d97d681f3dd80653b99c250d76033  DBVisual-ACUSTICA-1.2.5.0-Windows-x64-Setup.exe
 0f52a7f7cec8716531bbad75240bc9fd03ee2b6e4a86e9c7112fba4970359686  DBVisual-ACUSTICA-1.2.5.0-macOS-arm64.dmg
 ```
-
-For a manual check, run `Get-FileHash -Algorithm SHA256 <file>` in PowerShell
-or `shasum -a 256 <file>` on macOS. Compare the digest with the line for that
-filename. On both Mac images, Finder can show `0.0.0` from the bundle metadata.
-Use **About** in DBVisual to identify the application version.
 
 ## Building a candidate
 

@@ -26,42 +26,45 @@ before granting a client access to database values.
 
 ## Install the desktop application
 
-[DBVisual v1.2.5.0 · 15 December 2026](https://github.com/stefanofante/visualdb/releases/tag/v1.2.5.0) · [Checksums and installation details](docs/packaging.md)
+[DBVisual 1.2.6.0 · 18 December 2026](https://github.com/stefanofante/visualdb/releases/tag/v1.2.6.0) · [Installation details](docs/packaging.md#installed-application)
 
-The published 1.2.5.0 packages below have separate editions. Starting with
-1.2.6.0, install DBVisual once for your platform. Its demo catalogue includes
-ACUSTICA. An earlier ACUSTICA installation and its data stay in place.
+| Download | Bytes |
+| --- | ---: |
+| [Windows x64 (.exe)](https://github.com/stefanofante/visualdb/releases/download/v1.2.6.0/DBVisual-1.2.6.0-Windows-x64-Setup.exe) | 357500761 |
+| [macOS ARM64 (.dmg)](https://github.com/stefanofante/visualdb/releases/download/v1.2.6.0/DBVisual-1.2.6.0-macOS-arm64.dmg) | 81619524 |
 
-| Edition | Download | Bytes |
-| --- | --- | ---: |
-| Standard | [Windows x64 (.exe)](https://github.com/stefanofante/visualdb/releases/download/v1.2.5.0/DBVisual-1.2.5.0-Windows-x64-Setup.exe) | 356660100 |
-| Standard | [macOS ARM64 (.dmg)](https://github.com/stefanofante/visualdb/releases/download/v1.2.5.0/DBVisual-1.2.5.0-macOS-arm64.dmg) | 84347752 |
-| ACUSTICA | [Windows x64 (.exe)](https://github.com/stefanofante/visualdb/releases/download/v1.2.5.0/DBVisual-ACUSTICA-1.2.5.0-Windows-x64-Setup.exe) | 357679711 |
-| ACUSTICA | [macOS ARM64 (.dmg)](https://github.com/stefanofante/visualdb/releases/download/v1.2.5.0/DBVisual-ACUSTICA-1.2.5.0-macOS-arm64.dmg) | 85148201 |
+Both packages include Python and the ten ACUSTICA workbooks. Open the catalogue
+from **Home → Open demo database → ACUSTICA**. Upgrading keeps your DBVisual
+data and leaves any earlier ACUSTICA installation and its profile intact.
 
-On Windows 10 or 11 x64, run the installer and open the edition from Start.
-It installs for the current user and supplies WebView2 offline when needed.
-On Apple Silicon, open the disk image and drag the app into Applications.
-The Windows packages are unsigned. The Mac apps have no Apple notarization.
-Upgrades retain the per-user folder shown in **Settings**.
+On Windows 10 or 11 x64, run the installer and open DBVisual from Start.
+Setup installs for the current user and supplies WebView2 offline when needed.
+On Apple Silicon, open the disk image and drag DBVisual into Applications.
+The Windows installer is unsigned. The macOS app has an ad hoc signature
+and no Apple notarization.
+
+### SHA-256
+
+```text
+80e09cad4ba3cf5892d212a4ad10c0f7e4f5aba5445b7aa465b43320e656b475  DBVisual-1.2.6.0-Windows-x64-Setup.exe
+37849c041af27b8ee00243d4c65810ceff7776d0d9b952e3cface30ec7390580  DBVisual-1.2.6.0-macOS-arm64.dmg
+```
 
 ### Download from a checkout
 
-Run the helper with Python 3.11 or later. It checks the byte count and SHA-256
-of each file, including cached downloads, against the GitHub release metadata.
-The first command downloads all four published packages to
-`installers/v1.2.5.0/`. The other commands select a subset.
+With Python 3.11 or later, run the first command for both packages or select
+one platform. The script checks the size and SHA-256 against GitHub metadata,
+including for files already in `installers/v1.2.6.0/`.
 
 ```sh
-python scripts/download_installers.py --tag v1.2.5.0
-python scripts/download_installers.py --tag v1.2.5.0 --edition standard
-python scripts/download_installers.py --tag v1.2.5.0 --edition acustica --platform macos
+python scripts/download_installers.py --tag v1.2.6.0
+python scripts/download_installers.py --tag v1.2.6.0 --platform windows
+python scripts/download_installers.py --tag v1.2.6.0 --platform macos
 ```
 
-For 1.2.6.0 and later the default is one installer per platform. Use
-`--platform windows` or `--platform macos` to select one. Omit `--tag` to
-request the version in `pyproject.toml` once it has been published.
-[Package details](docs/packaging.md) cover filenames and `--print-name`.
+Omit `--tag` to use the version in `pyproject.toml`. [DBVisual 1.2.5.0](https://github.com/stefanofante/visualdb/releases/tag/v1.2.5.0)
+has separate Standard and ACUSTICA installers. See [package details](docs/packaging.md)
+for those downloads, edition selection and `--print-name`.
 
 SQLite and DuckDB work locally. SQL Server requires an installed ODBC driver.
 SQLCipher requires a separate driver. Paradox files require an adapter and
@@ -227,10 +230,7 @@ store are ordinary files in the per-user data directory.
 
 ## Features
 
-### Working from the development branch
-
-The following tools are available in the **1.2.6.0** source on **master**.
-The desktop downloads above contain version 1.2.5.0.
+### Excel, measures and applications in 1.2.6.0
 
 - **Import Excel** opens XLS, XLSX and XLSM workbooks locally. Check each range,
   key and proposed relationship before loading. A composite key identifies a
